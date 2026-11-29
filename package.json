@@ -1,0 +1,7 @@
+{
+  "name": "open-hoikuict-assets",
+  "private": true,
+  "scripts": {
+    "build:css": "npx tailwindcss@3 -c tailwind.config.js -i static/css/tailwind.input.css -o static/css/tailwind.built.css --minify"
+  }
+}
