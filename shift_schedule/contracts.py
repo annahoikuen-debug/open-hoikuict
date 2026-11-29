@@ -28,12 +28,17 @@ class EmploymentType(StrEnum):
 
 
 class StaffingStandardKey(StrEnum):
-    """自治体配置基準キー。"""
+    """自治体・施設種別の配置基準キー。"""
 
     FUKUOKA_CITY = "fukuoka_city"
     OSAKA_CITY = "osaka_city"
     TOKYO = "tokyo"
     GENERIC = "generic"
+    NATIONAL_MIN = "national_min"
+    KODOMO_EN = "kodomo_en"
+    SMALL_SCALE = "small_scale"
+    ENTERPRISE_LED = "enterprise_led"
+    UNLICENSED = "unlicensed"
 
 
 class SolveJobStatus(StrEnum):

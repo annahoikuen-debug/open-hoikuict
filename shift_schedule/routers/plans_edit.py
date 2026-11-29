@@ -8,8 +8,8 @@ from __future__ import annotations
 from datetime import date
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Form, HTTPException
-from fastapi.responses import RedirectResponse
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import JSONResponse, RedirectResponse
 
 from ..contracts import PlanStatus
 from ..db_models import ShiftPlanCells
@@ -20,6 +20,7 @@ router = APIRouter(prefix="/shifts", tags=["shift_schedule"])
 
 @router.post("/plans/{plan_id}/cells")
 def plans_edit_cell(
+    request: Request,
     plan_id: int,
     staff_user_id: str = Form(...),
     target_date: str = Form(...),
@@ -28,7 +29,7 @@ def plans_edit_cell(
     is_pinned: bool = Form(False),
     lock_version: Optional[int] = Form(None),
     repo: ShiftRepository = Depends(ShiftRepositoryDep),
-) -> RedirectResponse:
+):
     from sqlmodel import select
     from time_utils import utc_now
     from ..contracts import SolveJobStatus
@@ -102,4 +103,16 @@ def plans_edit_cell(
     plan.updated_at = utc_now()
     repo.save_plan(plan)
 
+    if "application/json" in request.headers.get("accept", ""):
+        return JSONResponse(
+            {
+                "status": "ok",
+                "staff_user_id": staff_user_id,
+                "target_date": target_date,
+                "slot_label": slot_label,
+                "cell_state": cell_state,
+                "is_pinned": pinned_flag,
+                "lock_version": plan.lock_version,
+            }
+        )
     return RedirectResponse(url=f"/shifts/plans/{plan_id}", status_code=303)

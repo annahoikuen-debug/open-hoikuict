@@ -393,14 +393,14 @@
   <!-- 検出違反一覧 -->
   {% if violations %}
   <section class="rounded-xl border border-rose-200 bg-rose-50/80 p-4">
-    <h2 class="font-semibold text-rose-900 text-sm">検出された制約違反 ({{ violations|length }}件)</h2>
+    <h2 class="font-semibold text-rose-900 text-sm">確認が必要なポイント ({{ violations|length }}件)</h2>
     <div class="mt-2.5 grid gap-2 sm:grid-cols-2">
       {% for v in violations %}
       <span class="text-xs px-2.5 py-1.5 rounded-lg border
         {% if v.severity == 'BLOCKER' %}border-rose-400 bg-rose-100 text-rose-900 font-semibold
         {% elif v.severity == 'WARNING' %}border-amber-400 bg-amber-100 text-amber-900
         {% else %}border-slate-300 bg-white text-slate-700{% endif %}">
-        [{{ v.severity }}] {{ v.code }}: {{ v.message }}
+        {% if v.severity == 'BLOCKER' %}【承認不可】{% elif v.severity == 'WARNING' %}【注意】{% else %}【参考】{% endif %} {{ v.message }}
       </span>
       {% endfor %}
     </div>
@@ -410,10 +410,10 @@
   <!-- シフトセル一覧テーブル -->
   {% if cells %}
   <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-    <div class="flex items-center justify-between mb-3">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
       <div>
-        <h2 class="text-base font-bold text-slate-900">シフト割り当てセル ({{ cells|length }}件)</h2>
-        <p class="text-xs text-slate-500">ピン留めしたセルはソルバー再生成時にも変更されず保持されます。セルをクリックして編集できます。</p>
+        <h2 class="text-base font-bold text-slate-900">シフト表・微調整 ({{ cells|length }}件)</h2>
+        <p class="text-xs text-slate-500">セルをクリックして編集できます。矢印キーで移動・<kbd class="rounded border bg-slate-100 px-1">P</kbd>で固定切替・<kbd class="rounded border bg-slate-100 px-1">Del</kbd>で公休に変更できます。</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <input type="search" id="shift-staff-filter" placeholder="職員名で絞り込み..."
@@ -424,6 +424,19 @@
         </button>
       </div>
     </div>
+
+    {% if plan.status != "approved" %}
+    <div id="quick-paint-toolbar" class="mb-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-indigo-100 bg-indigo-50/60 px-3 py-2 text-xs">
+      <span class="font-bold text-indigo-900 mr-1">⚡ クイック連続入力:</span>
+      <button type="button" data-paint-mode="dialog" class="quick-paint-btn rounded-lg border border-indigo-500 bg-indigo-600 text-white px-2.5 py-1 font-semibold">詳細モーダル</button>
+      {% for opt in slot_options %}
+      <button type="button" data-paint-mode="slot" data-paint-slot="{{ opt }}" data-paint-state="WORK" class="quick-paint-btn rounded-lg border border-slate-300 bg-white text-slate-700 px-2.5 py-1 font-medium hover:bg-slate-100">{{ opt }}</button>
+      {% endfor %}
+      <button type="button" data-paint-mode="slot" data-paint-slot="OFF" data-paint-state="OFF" class="quick-paint-btn rounded-lg border border-slate-300 bg-white text-slate-700 px-2.5 py-1 font-medium hover:bg-slate-100">公休</button>
+      <button type="button" data-paint-mode="pin" class="quick-paint-btn rounded-lg border border-purple-300 bg-purple-50 text-purple-800 px-2.5 py-1 font-medium hover:bg-purple-100">📌 固定切替</button>
+      <span id="quick-paint-status" class="ml-auto text-[11px] font-medium text-indigo-700"></span>
+    </div>
+    {% endif %}
 
     <!-- 2次元シフト表（職員 × 日付） -->
     <div id="shift-matrix-panel" class="overflow-x-auto max-h-[560px] overflow-y-auto rounded-xl border border-slate-200">
@@ -620,31 +633,122 @@
         });
       }
       const dialog = document.getElementById('shift-cell-edit-dialog');
+      let paintMode = 'dialog';
+      let paintSlot = '';
+      let paintState = 'WORK';
+      const paintStatus = document.getElementById('quick-paint-status');
+
+      document.querySelectorAll('.quick-paint-btn').forEach(pbtn => {
+        pbtn.addEventListener('click', () => {
+          paintMode = pbtn.dataset.paintMode || 'dialog';
+          paintSlot = pbtn.dataset.paintSlot || '';
+          paintState = pbtn.dataset.paintState || 'WORK';
+          document.querySelectorAll('.quick-paint-btn').forEach(b => {
+            b.classList.remove('bg-indigo-600', 'text-white', 'border-indigo-500');
+          });
+          pbtn.classList.add('bg-indigo-600', 'text-white', 'border-indigo-500');
+          if (paintStatus) {
+            paintStatus.textContent = paintMode === 'dialog' ? '' : 'セルをクリックすると即時保存されます';
+          }
+        });
+      });
+
+      function openCellDialogFor(btn) {
+        if (!dialog) return;
+        document.getElementById('modal-staff-user-id').value = btn.dataset.staffId;
+        document.getElementById('modal-target-date').value = btn.dataset.targetDate;
+        document.getElementById('modal-lock-version').value = btn.dataset.lockVersion || '1';
+        document.getElementById('cell-dialog-subtitle').textContent = `${btn.dataset.staffName} ／ ${btn.dataset.targetDate}`;
+        const slotSel = document.getElementById('modal-slot-label');
+        const val = btn.dataset.slotLabel;
+        if (!Array.from(slotSel.options).some(o => o.value === val)) {
+          slotSel.add(new Option(val, val), 0);
+        }
+        slotSel.value = val;
+        const st = btn.dataset.cellState;
+        document.getElementById('modal-cell-state').value = (st === 'OFF' || st === 'BREAK') ? st : 'WORK';
+        document.getElementById('modal-is-pinned').checked = btn.dataset.isPinned === 'true';
+        dialog.showModal();
+      }
+
+      async function quickSaveCell(btn, nextSlot, nextState, nextPinned) {
+        const body = new URLSearchParams({
+          staff_user_id: btn.dataset.staffId,
+          target_date: btn.dataset.targetDate,
+          slot_label: nextSlot,
+          cell_state: nextState,
+          is_pinned: nextPinned ? 'true' : 'false',
+          lock_version: btn.dataset.lockVersion || '1',
+        });
+        const csrfMatch = document.cookie.match(/(?:^|;\s*)hoikuict_csrf=([^;]+)/);
+        const headers = { 'Accept': 'application/json', 'X-Requested-With': 'fetch' };
+        if (csrfMatch) headers['X-CSRF-Token'] = decodeURIComponent(csrfMatch[1]);
+        if (paintStatus) paintStatus.textContent = '保存中...';
+        const resp = await fetch(`/shifts/plans/{{ plan.id }}/cells`, { method: 'POST', headers, body });
+        if (!resp.ok) {
+          const err = await resp.json().catch(() => ({}));
+          alert(err.detail || 'セルの保存に失敗しました');
+          if (paintStatus) paintStatus.textContent = '';
+          return;
+        }
+        const data = await resp.json();
+        document.querySelectorAll('.shift-matrix-cell-btn').forEach(b => {
+          b.dataset.lockVersion = String(data.lock_version);
+        });
+        btn.dataset.slotLabel = data.slot_label;
+        btn.dataset.cellState = data.cell_state;
+        btn.dataset.isPinned = data.is_pinned ? 'true' : 'false';
+        const isOff = data.cell_state === 'OFF' || data.slot_label === 'OFF';
+        btn.textContent = (data.is_pinned ? '📌' : '') + (isOff ? '公休' : data.slot_label);
+        btn.className = 'shift-matrix-cell-btn w-full rounded-md border px-1.5 py-1.5 text-[11px] leading-tight transition hover:ring-2 hover:ring-indigo-400 ' + (
+          isOff ? 'bg-slate-100 text-slate-500 border-slate-200' :
+          data.is_pinned ? 'bg-purple-50 text-purple-800 border-purple-300 font-bold' :
+          'bg-indigo-50 text-indigo-800 border-indigo-200 font-semibold'
+        );
+        if (paintStatus) paintStatus.textContent = '✓ 保存しました';
+      }
+
       if (dialog) {
         const closeBtn = document.getElementById('close-cell-dialog-btn');
         const cancelBtn = document.getElementById('cancel-cell-dialog-btn');
         if (closeBtn) closeBtn.addEventListener('click', () => dialog.close());
         if (cancelBtn) cancelBtn.addEventListener('click', () => dialog.close());
-        document.querySelectorAll('.shift-matrix-cell-btn').forEach(btn => {
-          btn.addEventListener('click', () => {
-            document.getElementById('modal-staff-user-id').value = btn.dataset.staffId;
-            document.getElementById('modal-target-date').value = btn.dataset.targetDate;
-            document.getElementById('modal-lock-version').value = btn.dataset.lockVersion || '1';
-            document.getElementById('cell-dialog-subtitle').textContent = `${btn.dataset.staffName} ／ ${btn.dataset.targetDate}`;
-            const slotSel = document.getElementById('modal-slot-label');
-            const val = btn.dataset.slotLabel;
-            if (!Array.from(slotSel.options).some(o => o.value === val)) {
-              const opt = new Option(val, val);
-              slotSel.add(opt, 0);
-            }
-            slotSel.value = val;
-            const st = btn.dataset.cellState;
-            document.getElementById('modal-cell-state').value = (st === 'OFF' || st === 'BREAK') ? st : 'WORK';
-            document.getElementById('modal-is-pinned').checked = btn.dataset.isPinned === 'true';
-            dialog.showModal();
-          });
-        });
       }
+
+      const matrixButtons = Array.from(document.querySelectorAll('.shift-matrix-cell-btn'));
+      matrixButtons.forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (paintMode === 'slot') {
+            quickSaveCell(btn, paintSlot, paintState, true);
+          } else if (paintMode === 'pin') {
+            const nextPin = btn.dataset.isPinned !== 'true';
+            quickSaveCell(btn, btn.dataset.slotLabel, btn.dataset.cellState || 'WORK', nextPin);
+          } else {
+            openCellDialogFor(btn);
+          }
+        });
+        btn.addEventListener('keydown', (e) => {
+          const td = btn.closest('td');
+          const tr = btn.closest('tr');
+          if (!td || !tr) return;
+          const colIdx = Array.from(tr.children).indexOf(td);
+          if (e.key === 'ArrowRight') {
+            tr.children[colIdx + 1]?.querySelector('.shift-matrix-cell-btn')?.focus();
+          } else if (e.key === 'ArrowLeft') {
+            tr.children[colIdx - 1]?.querySelector('.shift-matrix-cell-btn')?.focus();
+          } else if (e.key === 'ArrowDown') {
+            tr.nextElementSibling?.children[colIdx]?.querySelector('.shift-matrix-cell-btn')?.focus();
+          } else if (e.key === 'ArrowUp') {
+            tr.previousElementSibling?.children[colIdx]?.querySelector('.shift-matrix-cell-btn')?.focus();
+          } else if (e.key === 'p' || e.key === 'P') {
+            e.preventDefault();
+            quickSaveCell(btn, btn.dataset.slotLabel, btn.dataset.cellState || 'WORK', btn.dataset.isPinned !== 'true');
+          } else if (e.key === 'Delete' || e.key === 'Backspace') {
+            e.preventDefault();
+            quickSaveCell(btn, 'OFF', 'OFF', true);
+          }
+        });
+      });
     })();
     </script>
   </section>

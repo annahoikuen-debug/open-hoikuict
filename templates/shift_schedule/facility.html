@@ -44,9 +44,11 @@
             <option value="fukuoka_city" {% if settings.staffing_standard_key == 'fukuoka_city' %}selected{% endif %}>福岡市（認可保育所）</option>
             <option value="osaka_city" {% if settings.staffing_standard_key == 'osaka_city' %}selected{% endif %}>大阪市（認可保育所）</option>
             <option value="tokyo" {% if settings.staffing_standard_key == 'tokyo' %}selected{% endif %}>東京都（認可保育所）</option>
-            <option value="generic" {% if settings.staffing_standard_key == 'generic' %}selected{% endif %}>全国基準（認可保育所）</option>
-            <option value="enterprise_led" {% if settings.staffing_standard_key == 'enterprise_led' %}selected{% endif %}>企業主導型保育事業（目安）</option>
-            <option value="small_scale" {% if settings.staffing_standard_key == 'small_scale' %}selected{% endif %}>小規模保育事業（目安）</option>
+            <option value="generic" {% if settings.staffing_standard_key in ('generic', 'national_min') %}selected{% endif %}>全国基準（認可保育所）</option>
+            <option value="kodomo_en" {% if settings.staffing_standard_key == 'kodomo_en' %}selected{% endif %}>認定こども園（幼保連携型）</option>
+            <option value="small_scale" {% if settings.staffing_standard_key == 'small_scale' %}selected{% endif %}>小規模保育事業（A型・B型）</option>
+            <option value="enterprise_led" {% if settings.staffing_standard_key == 'enterprise_led' %}selected{% endif %}>企業主導型保育事業（単独枠）</option>
+            <option value="unlicensed" {% if settings.staffing_standard_key == 'unlicensed' %}selected{% endif %}>認可外保育施設（指導監督基準）</option>
           </select>
         </div>
         <div>
