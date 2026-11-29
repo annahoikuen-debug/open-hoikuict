@@ -1,0 +1,261 @@
+{% extends "base.html" %}
+{% block title %}初期セットアップウィザード | open-hoikuict{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto space-y-6">
+  <div class="flex flex-wrap items-start justify-between gap-4">
+    <div>
+      <p class="text-xs font-bold uppercase tracking-wider text-indigo-600">Setup Wizard</p>
+      <h1 class="mt-1 text-2xl font-bold text-slate-900">初期セットアップウィザード</h1>
+      <p class="mt-1 text-sm text-slate-600">開園・導入時に必要な4つの設定を、この画面から迷わず順番に完了できます。</p>
+    </div>
+    <a href="/settings" class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+      ← 設定一覧へ戻る
+    </a>
+  </div>
+
+  <!-- 進捗ステップバー -->
+  <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+    <div class="flex items-center justify-between text-xs font-semibold text-slate-600 mb-3">
+      <span>セットアップ進捗</span>
+      <span class="text-indigo-700">{{ completed_count }} / 4 項目完了</span>
+    </div>
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+      {% set steps_meta = [
+        (1, '1. 園の基本設定', checks.facility),
+        (2, '2. クラス作成', checks.classrooms),
+        (3, '3. 職員登録', checks.staff),
+        (4, '4. 園児名簿・完了', checks.children),
+      ] %}
+      {% for num, label, done in steps_meta %}
+      <a href="/settings/setup-wizard?step={{ num }}"
+        class="flex items-center justify-between rounded-xl border px-3 py-2.5 text-xs font-semibold transition
+        {% if step == num %}border-indigo-500 bg-indigo-50 text-indigo-800 ring-2 ring-indigo-200
+        {% elif done %}border-emerald-200 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-50
+        {% else %}border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100{% endif %}">
+        <span>{{ label }}</span>
+        <span class="text-xs">{% if done %}✓{% else %}・{% endif %}</span>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% if saved_msg %}
+  <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+    {{ saved_msg }}
+  </div>
+  {% endif %}
+  {% if error_msg %}
+  <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
+    {{ error_msg }}
+  </div>
+  {% endif %}
+
+  {% if step == 1 %}
+  <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-5">
+    <div>
+      <h2 class="text-lg font-bold text-slate-900">Step 1: 園の基本情報と開所時刻</h2>
+      <p class="mt-1 text-xs text-slate-500">施設設定・キオスク閉園時刻・シフト配置基準を一括で初期設定します。</p>
+    </div>
+    <form method="post" action="/settings/setup-wizard/facility" class="space-y-4">
+      <div class="grid gap-4 sm:grid-cols-2">
+        <label class="block text-sm font-medium text-slate-700">
+          定員（名）
+          <input type="number" name="capacity" min="1" max="500" value="{{ shift_facility.capacity }}" required
+            class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+        </label>
+        <label class="block text-sm font-medium text-slate-700">
+          職員配置基準プリセット
+          <select name="staffing_standard_key" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+            <option value="national_min" {% if shift_facility.staffing_standard_key in ('national_min', 'generic') %}selected{% endif %}>国基準（厚生労働省告示第49号・認可保育所）</option>
+            <option value="fukuoka_city" {% if shift_facility.staffing_standard_key == 'fukuoka_city' %}selected{% endif %}>福岡市独自基準（認可保育所）</option>
+            <option value="tokyo" {% if shift_facility.staffing_standard_key == 'tokyo' %}selected{% endif %}>東京都独自基準（認可保育所）</option>
+            <option value="kodomo_en" {% if shift_facility.staffing_standard_key == 'kodomo_en' %}selected{% endif %}>認定こども園（幼保連携型）</option>
+            <option value="small_scale" {% if shift_facility.staffing_standard_key == 'small_scale' %}selected{% endif %}>小規模保育事業（A型・B型）</option>
+            <option value="enterprise_led" {% if shift_facility.staffing_standard_key == 'enterprise_led' %}selected{% endif %}>企業主導型保育事業（単独枠）</option>
+            <option value="unlicensed" {% if shift_facility.staffing_standard_key == 'unlicensed' %}selected{% endif %}>認可外保育施設（指導監督基準）</option>
+          </select>
+        </label>
+        <label class="block text-sm font-medium text-slate-700">
+          開所時刻
+          <input type="time" name="day_open" value="{{ shift_facility.day_open }}" required
+            class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+        </label>
+        <label class="block text-sm font-medium text-slate-700">
+          閉所時刻（キオスク受付終了）
+          <input type="time" name="day_close" value="{{ shift_facility.day_close }}" required
+            class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+        </label>
+        <label class="block text-sm font-medium text-slate-700">
+          お迎え最終時刻（延長判定基準）
+          <input type="time" name="final_pickup_time" value="{{ facility_settings.final_pickup_time }}" required
+            class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+        </label>
+        <label class="block text-sm font-medium text-slate-700">
+          補食判定時刻
+          <input type="time" name="supplementary_meal_time" value="{{ facility_settings.supplementary_meal_time }}" required
+            class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+        </label>
+      </div>
+      <div class="flex items-center justify-end gap-3 pt-2">
+        <button type="submit" class="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700">
+          保存して Step 2 へ進む →
+        </button>
+      </div>
+    </form>
+  </section>
+
+  {% elif step == 2 %}
+  <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 class="text-lg font-bold text-slate-900">Step 2: クラスの作成</h2>
+        <p class="mt-1 text-xs text-slate-500">0〜5歳児の標準クラスを一括追加するか、園独自のクラス名を登録します。</p>
+      </div>
+      <form method="post" action="/settings/setup-wizard/classrooms" class="m-0">
+        <input type="hidden" name="action" value="preset">
+        <button type="submit" class="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700">
+          ✨ 標準6クラス（0〜5歳）を一括追加
+        </button>
+      </form>
+    </div>
+
+    <form method="post" action="/settings/setup-wizard/classrooms" class="flex flex-wrap items-end gap-3 rounded-xl bg-slate-50 p-4 border border-slate-200">
+      <input type="hidden" name="action" value="add_one">
+      <label class="flex-1 min-w-[200px] text-xs font-semibold text-slate-700">
+        クラス名
+        <input type="text" name="classroom_name" placeholder="例: さくら組" required
+          class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+      </label>
+      <label class="w-28 text-xs font-semibold text-slate-700">
+        表示順
+        <input type="number" name="display_order" value="{{ classrooms|length + 1 }}" min="1"
+          class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+      </label>
+      <button type="submit" class="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800">
+        追加する
+      </button>
+    </form>
+
+    <div>
+      <h3 class="text-xs font-bold text-slate-600 mb-2">登録済みクラス（{{ classrooms|length }}件）</h3>
+      {% if classrooms %}
+      <div class="flex flex-wrap gap-2">
+        {% for room in classrooms %}
+        <span class="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800">
+          {{ room.display_order }}. {{ room.name }}
+        </span>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="text-xs text-amber-700">まだクラスが登録されていません。上のボタンから一括追加または個別登録してください。</p>
+      {% endif %}
+    </div>
+
+    <div class="flex items-center justify-between pt-2">
+      <a href="/settings/setup-wizard?step=1" class="text-xs font-semibold text-slate-600 hover:text-slate-900">← Step 1 に戻る</a>
+      <a href="/settings/setup-wizard?step=3" class="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700">
+        Step 3（職員登録）へ進む →
+      </a>
+    </div>
+  </section>
+
+  {% elif step == 3 %}
+  <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-5">
+    <div>
+      <h2 class="text-lg font-bold text-slate-900">Step 3: 職員の最小登録</h2>
+      <p class="mt-1 text-xs text-slate-500">まずは氏名・メールアドレス・役割の3項目だけで職員を登録できます（詳細な勤務契約はあとから設定できます）。</p>
+    </div>
+
+    <form method="post" action="/settings/setup-wizard/staff" class="grid gap-3 sm:grid-cols-4 items-end rounded-xl bg-slate-50 p-4 border border-slate-200">
+      <label class="text-xs font-semibold text-slate-700">
+        氏名
+        <input type="text" name="display_name" placeholder="例: 保育 花子" required
+          class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+      </label>
+      <label class="text-xs font-semibold text-slate-700">
+        メールアドレス
+        <input type="email" name="email" placeholder="hanako@example.jp" required
+          class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+      </label>
+      <label class="text-xs font-semibold text-slate-700">
+        役割
+        <select name="staff_role" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+          <option value="can_edit">一般保育士（編集可）</option>
+          <option value="admin">園長・主任（管理者）</option>
+          <option value="view_only">閲覧のみ</option>
+        </select>
+      </label>
+      <button type="submit" class="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800">
+        職員を追加
+      </button>
+    </form>
+
+    <div>
+      <h3 class="text-xs font-bold text-slate-600 mb-2">有効な職員一覧（{{ active_staff|length }}名）</h3>
+      {% if active_staff %}
+      <ul class="divide-y divide-slate-100 rounded-xl border border-slate-200">
+        {% for u in active_staff[:12] %}
+        <li class="flex items-center justify-between px-4 py-2 text-xs">
+          <span class="font-semibold text-slate-800">{{ u.display_name }} <span class="text-slate-400 font-normal">({{ u.email }})</span></span>
+          <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-slate-600">{{ u.staff_role }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% if active_staff|length > 12 %}
+      <p class="mt-1 text-xs text-slate-500">ほか {{ active_staff|length - 12 }} 名は「職員管理」で確認できます。</p>
+      {% endif %}
+      {% else %}
+      <p class="text-xs text-amber-700">まだ職員が登録されていません。</p>
+      {% endif %}
+    </div>
+
+    <div class="flex items-center justify-between pt-2">
+      <a href="/settings/setup-wizard?step=2" class="text-xs font-semibold text-slate-600 hover:text-slate-900">← Step 2 に戻る</a>
+      <a href="/settings/setup-wizard?step=4" class="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700">
+        Step 4（園児名簿・完了）へ進む →
+      </a>
+    </div>
+  </section>
+
+  {% else %}
+  <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-5">
+    <div>
+      <h2 class="text-lg font-bold text-slate-900">Step 4: 園児名簿の登録と運用開始チェック</h2>
+      <p class="mt-1 text-xs text-slate-500">現在の在籍園児数: <strong class="text-indigo-700">{{ enrolled_children_count }} 名</strong></p>
+    </div>
+
+    <div class="grid gap-4 sm:grid-cols-2">
+      <a href="/initial-ledger/" class="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-5 hover:bg-indigo-50 transition">
+        <div class="text-sm font-bold text-indigo-900">📊 Excel初期台帳でまとめて登録（おすすめ）</div>
+        <p class="mt-1 text-xs text-indigo-700">園児・保護者・クラスをExcelテンプレートから一括取り込みできます。</p>
+      </a>
+      <a href="/children/new" class="rounded-2xl border border-slate-200 bg-slate-50 p-5 hover:bg-slate-100 transition">
+        <div class="text-sm font-bold text-slate-900">👶 園児を1名ずつ登録する</div>
+        <p class="mt-1 text-xs text-slate-600">少人数の追加や、まずはテスト園児を1名だけ登録したい場合はこちら。</p>
+      </a>
+    </div>
+
+    <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2 text-xs text-slate-700">
+      <div class="font-bold text-slate-800">導入チェックリスト</div>
+      <div>{% if checks.facility %}✅{% else %}⬜{% endif %} 園の開所時間・定員（{{ shift_facility.day_open }}〜{{ shift_facility.day_close }} / 定員 {{ shift_facility.capacity }} 名）</div>
+      <div>{% if checks.classrooms %}✅{% else %}⬜{% endif %} クラス登録（{{ classrooms|length }} クラス）</div>
+      <div>{% if checks.staff %}✅{% else %}⬜{% endif %} 職員登録（{{ active_staff|length }} 名）</div>
+      <div>{% if checks.children %}✅{% else %}⬜{% endif %} 園児登録（{{ enrolled_children_count }} 名）</div>
+    </div>
+
+    <div class="flex items-center justify-between pt-2">
+      <a href="/settings/setup-wizard?step=3" class="text-xs font-semibold text-slate-600 hover:text-slate-900">← Step 3 に戻る</a>
+      <div class="flex items-center gap-3">
+        <a href="/settings/health-check" class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+          詳細ヘルスチェックへ
+        </a>
+        <a href="/" class="rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700">
+          ✓ セットアップを完了してホームへ
+        </a>
+      </div>
+    </div>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

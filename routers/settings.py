@@ -418,3 +418,250 @@ def download_diagnostics_pack(
         media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+# ---------------------------------------------------------------------------
+# 統合初期セットアップウィザード (#3 初期セットアップ簡素化)
+# ---------------------------------------------------------------------------
+
+STANDARD_CLASSROOMS: tuple[tuple[str, int], ...] = (
+    ("ひよこ組（0歳児）", 1),
+    ("りす組（1歳児）", 2),
+    ("うさぎ組（2歳児）", 3),
+    ("ぱんだ組（3歳児）", 4),
+    ("きりん組（4歳児）", 5),
+    ("ぞう組（5歳児）", 6),
+)
+
+
+def _setup_wizard_context(
+    request: Request,
+    session: Session,
+    current_user,
+    *,
+    step: int = 1,
+    saved_msg: str = "",
+    error_msg: str = "",
+) -> dict:
+    from cache_service import invalidate_classrooms_cache  # noqa: F401
+    from models import Child, ChildStatus, Classroom, User
+    from shift_schedule.services.facility import get_or_create_settings as get_shift_facility
+    from shift_schedule.store import SqlModelShiftRepository
+
+    step = max(1, min(4, int(step)))
+    facility_settings = session.exec(select(FacilitySettings).where(FacilitySettings.id == 1)).first()
+    if facility_settings is None:
+        facility_settings = FacilitySettings(id=1, **FACILITY_DEFAULTS, updated_at=utc_now())
+        session.add(facility_settings)
+        session.commit()
+        session.refresh(facility_settings)
+
+    shift_repo = SqlModelShiftRepository(session)
+    shift_facility = get_shift_facility(shift_repo)
+    classrooms = session.exec(select(Classroom).order_by(Classroom.display_order, Classroom.id)).all()
+    active_staff = session.exec(
+        select(User).where(User.is_active == True).order_by(User.staff_sort_order, User.display_name)  # noqa: E712
+    ).all()
+    enrolled_children_count = len(
+        session.exec(select(Child.id).where(Child.status == ChildStatus.enrolled)).all()
+    )
+    guardian_close = closing_time(session)
+
+    checks = {
+        "facility": bool(shift_facility.day_open and shift_facility.day_close and shift_facility.capacity),
+        "classrooms": len(classrooms) > 0,
+        "staff": len(active_staff) > 0,
+        "children": enrolled_children_count > 0,
+    }
+    completed_count = sum(1 for v in checks.values() if v)
+    return {
+        "request": request,
+        "current_user": current_user,
+        "step": step,
+        "saved_msg": saved_msg,
+        "error_msg": error_msg,
+        "facility_settings": facility_settings,
+        "shift_facility": shift_facility,
+        "guardian_close": guardian_close,
+        "classrooms": classrooms,
+        "active_staff": active_staff,
+        "enrolled_children_count": enrolled_children_count,
+        "checks": checks,
+        "completed_count": completed_count,
+    }
+
+
+@router.get("/setup-wizard", response_class=HTMLResponse)
+def setup_wizard_view(
+    request: Request,
+    step: int = Query(1, ge=1, le=4),
+    msg: str = Query(""),
+    err: str = Query(""),
+    session: Session = Depends(get_session),
+    current_user=Depends(get_current_staff_user),
+):
+    """施設・クラス・職員・園児名簿を一気通貫で設定する初期セットアップウィザード。"""
+    require_live_admin(session, current_user)
+    ctx = _setup_wizard_context(request, session, current_user, step=step, saved_msg=msg, error_msg=err)
+    return templates.TemplateResponse(
+        request,
+        "settings/setup_wizard.html",
+        ctx,
+        headers={"Cache-Control": "private, no-store"},
+    )
+
+
+@router.post("/setup-wizard/facility")
+def setup_wizard_save_facility(
+    request: Request,
+    day_open: str = Form("07:30"),
+    day_close: str = Form("19:30"),
+    final_pickup_time: str = Form("18:30"),
+    supplementary_meal_time: str = Form("18:30"),
+    capacity: int = Form(60),
+    staffing_standard_key: str = Form("national_min"),
+    session: Session = Depends(get_session),
+    current_user=Depends(get_current_staff_user),
+):
+    """Step 1: 施設基本情報・開所時間・配置基準を統合保存する。"""
+    from urllib.parse import quote
+    from facility_settings_service import parse_hhmm
+    from shift_schedule.services.facility import update_settings as update_shift_facility
+    from shift_schedule.store import SqlModelShiftRepository
+
+    actor = require_live_admin(session, current_user)
+    try:
+        parse_hhmm(day_open, "開所時刻")
+        parse_hhmm(day_close, "閉所時刻")
+        parse_hhmm(final_pickup_time, "お迎え最終時刻")
+        parse_hhmm(supplementary_meal_time, "補食判定時刻")
+        close_parsed = parse_closing_time(day_close)
+    except ValueError as exc:
+        return RedirectResponse(
+            f"/settings/setup-wizard?step=1&err={quote(str(exc))}",
+            status_code=303,
+        )
+
+    fs = session.exec(select(FacilitySettings).where(FacilitySettings.id == 1)).first()
+    if fs is None:
+        fs = FacilitySettings(id=1, **FACILITY_DEFAULTS, updated_at=utc_now())
+    previous_fs = {
+        "final_pickup_time": fs.final_pickup_time,
+        "supplementary_meal_time": fs.supplementary_meal_time,
+    }
+    fs.final_pickup_time = final_pickup_time
+    fs.supplementary_meal_time = supplementary_meal_time
+    fs.updated_at = utc_now()
+    session.add(fs)
+
+    gs = session.exec(select(GuardianHoursSetting).where(GuardianHoursSetting.id == 1)).first()
+    if gs is None:
+        gs = GuardianHoursSetting(id=1, closing_time=close_parsed, updated_at=utc_now())
+    else:
+        gs.closing_time = close_parsed
+        gs.updated_at = utc_now()
+    session.add(gs)
+
+    shift_repo = SqlModelShiftRepository(session)
+    update_shift_facility(
+        shift_repo,
+        day_open=day_open,
+        day_close=day_close,
+        capacity=max(1, capacity),
+        staffing_standard_key=staffing_standard_key,
+    )
+    record_change_history(
+        session,
+        fs,
+        previous_fs,
+        actor_name=actor.display_name,
+        actor_user_id=actor.id,
+    )
+    session.commit()
+    return RedirectResponse(
+        f"/settings/setup-wizard?step=2&msg={quote('園の基本設定を保存しました。次はクラスを設定しましょう。')}",
+        status_code=303,
+    )
+
+
+@router.post("/setup-wizard/classrooms")
+def setup_wizard_save_classrooms(
+    action: str = Form("add_one"),
+    classroom_name: str = Form(""),
+    display_order: int = Form(10),
+    session: Session = Depends(get_session),
+    current_user=Depends(get_current_staff_user),
+):
+    """Step 2: 標準6クラス一括追加または個別クラス追加。"""
+    from urllib.parse import quote
+    from cache_service import invalidate_classrooms_cache
+    from models import Classroom
+
+    require_live_admin(session, current_user)
+    added = 0
+    if action == "preset":
+        existing_names = {c.name for c in session.exec(select(Classroom)).all()}
+        for name, order in STANDARD_CLASSROOMS:
+            if name not in existing_names:
+                session.add(Classroom(name=name, display_order=order, updated_at=utc_now()))
+                added += 1
+        session.commit()
+        invalidate_classrooms_cache()
+        msg = f"標準クラスを {added} 件追加しました。" if added else "標準クラスはすでに登録済みです。"
+        return RedirectResponse(f"/settings/setup-wizard?step=2&msg={quote(msg)}", status_code=303)
+
+    name_clean = classroom_name.strip()
+    if not name_clean:
+        return RedirectResponse(f"/settings/setup-wizard?step=2&err={quote('クラス名を入力してください。')}", status_code=303)
+    if session.exec(select(Classroom).where(Classroom.name == name_clean)).first():
+        return RedirectResponse(f"/settings/setup-wizard?step=2&err={quote('同じ名前のクラスがすでに存在します。')}", status_code=303)
+
+    session.add(Classroom(name=name_clean, display_order=max(1, display_order), updated_at=utc_now()))
+    session.commit()
+    invalidate_classrooms_cache()
+    return RedirectResponse(f"/settings/setup-wizard?step=2&msg={quote(f'クラス「{name_clean}」を追加しました。')}", status_code=303)
+
+
+@router.post("/setup-wizard/staff")
+def setup_wizard_add_staff(
+    display_name: str = Form(...),
+    email: str = Form(...),
+    staff_role: str = Form("can_edit"),
+    session: Session = Depends(get_session),
+    current_user=Depends(get_current_staff_user),
+):
+    """Step 3: 最小入力（氏名・メール・役割）で職員を即時追加する。"""
+    from urllib.parse import quote
+    from models import User
+
+    require_live_admin(session, current_user)
+    name_clean = display_name.strip()
+    email_clean = email.strip()
+    if not name_clean or not email_clean or "@" not in email_clean:
+        return RedirectResponse(
+            f"/settings/setup-wizard?step=3&err={quote('氏名と有効なメールアドレスを入力してください。')}",
+            status_code=303,
+        )
+    if session.exec(select(User).where(User.email == email_clean)).first():
+        return RedirectResponse(
+            f"/settings/setup-wizard?step=3&err={quote('このメールアドレスはすでに登録されています。')}",
+            status_code=303,
+        )
+    role_clean = staff_role if staff_role in {"admin", "can_edit", "view_only"} else "can_edit"
+    session.add(
+        User(
+            display_name=name_clean,
+            email=email_clean,
+            staff_role=role_clean,
+            can_manage_child_records=role_clean in {"admin", "can_edit"},
+            provisioning_source="manual",
+            staff_sort_order=100,
+            is_calendar_admin=role_clean == "admin",
+            is_active=True,
+        )
+    )
+    session.commit()
+    return RedirectResponse(
+        f"/settings/setup-wizard?step=3&msg={quote(f'職員「{name_clean}」を登録しました。')}",
+        status_code=303,
+    )

@@ -11,6 +11,20 @@
   <div><h1 class="text-2xl font-bold text-slate-800">設定</h1><p class="mt-2 text-sm text-slate-500">園の運用や職員の管理に使う設定をまとめています。利用できる項目を表示しています。</p></div>
 
   {% if current_user.is_admin %}
+  <!-- 初期セットアップウィザードバナー (#3) -->
+  <div class="rounded-xl border border-emerald-200 bg-gradient-to-r from-emerald-50/90 via-white to-emerald-50/50 p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div class="space-y-1">
+      <div class="flex items-center gap-2">
+        <span class="bg-emerald-600 text-white text-2xs font-bold px-2 py-0.5 rounded uppercase tracking-wider">Quick Setup</span>
+        <h2 class="text-sm font-bold text-slate-800">🚀 初期セットアップウィザード</h2>
+      </div>
+      <p class="text-xs text-slate-600">園の基本情報・クラス・職員・園児名簿を4ステップでまとめて初期設定できます。</p>
+    </div>
+    <a href="/settings/setup-wizard" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-4 py-2 rounded-xl shadow-xs transition whitespace-nowrap self-start sm:self-center">
+      ウィザードを開く →
+    </a>
+  </div>
+
   <!-- 設定ヘルスチェック診断バナー (P1-1) -->
   <div class="rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50/90 via-white to-indigo-50/50 p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
     <div class="space-y-1">
