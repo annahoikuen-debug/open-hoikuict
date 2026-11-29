@@ -6,6 +6,8 @@ import hashlib
 import json
 import re
 
+from rust_core_bridge import get_core as _get_rust_core
+
 SIDES = {"morning": "前延長", "evening": "あと延長"}
 
 
@@ -34,6 +36,14 @@ def day(value, label):
 
 
 def normalize_plan(raw):
+    core = _get_rust_core()
+    if core is not None and isinstance(raw, dict):
+        try:
+            raw_json = json.dumps(raw, ensure_ascii=False)
+        except TypeError:
+            raw_json = None
+        if raw_json is not None:
+            return json.loads(core.extended_care_normalize_plan_json(raw_json))
     if not isinstance(raw, dict):
         raise ValueError("設定の形式が正しくありません。")
     p = {key: raw.get(key, "") for key in ("name", "from", "to", "normalStart", "normalEnd", "cap")}
@@ -97,6 +107,18 @@ def normalize_plan(raw):
 
 
 def evaluate_plan(plan, target_date, arrival, departure):
+    core = _get_rust_core()
+    if core is not None and isinstance(plan, dict) and all(
+        isinstance(x, str) for x in (target_date, arrival, departure)
+    ):
+        try:
+            plan_json = json.dumps(plan, ensure_ascii=False)
+        except TypeError:
+            plan_json = None
+        if plan_json is not None:
+            return json.loads(
+                core.extended_care_evaluate_plan_json(plan_json, target_date, arrival, departure)
+            )
     p = normalize_plan(plan)
     if not p["active"] or target_date < p["from"] or (p["to"] and target_date > p["to"]):
         raise ValueError("利用日に有効な料金ルールではありません。")

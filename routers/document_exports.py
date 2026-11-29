@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import json
 import logging
 import os
 import re
@@ -23,9 +24,12 @@ from models.organization import Facility
 from plan_docs.contracts import DocumentType
 from plan_docs.db_models import PlanDailyReflectionRow, PlanDocumentAttachmentRow, PlanDocumentRow
 from plan_docs.services.monthly_export import pdf_bytes
-from plan_docs.services.monthly_export_layout import make_layout
+from plan_docs.services.monthly_export_layout import FONT_PATH, make_layout
 from plan_docs.services.monthly_library import new_sheet
+from rust_core_bridge import get_core as _get_rust_core
 from staff_permissions import require_document_exporter
+
+_ORIG_MONTHLY_PDF_BYTES = pdf_bytes
 from template_utils import create_templates
 from time_utils import utc_now
 
@@ -398,43 +402,59 @@ def download_monthly_class_batch(
     if not classrooms:
         raise HTTPException(status_code=404, detail="指定されたクラスが見つかりません")
 
-    zip_buffer = io.BytesIO()
-    record_count = 0
+    layouts_for_batch: list[dict[str, Any]] = []
+    for classroom in classrooms:
+        row = session.exec(
+            select(PlanDocumentRow).where(
+                PlanDocumentRow.document_type == DocumentType.MONTHLY_PLAN.value,
+                PlanDocumentRow.classroom_ref == classroom.name,
+                PlanDocumentRow.target_month == month_str,
+            )
+        ).first()
 
-    with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
-        for classroom in classrooms:
-            row = session.exec(
-                select(PlanDocumentRow).where(
-                    PlanDocumentRow.document_type == DocumentType.MONTHLY_PLAN.value,
-                    PlanDocumentRow.classroom_ref == classroom.name,
-                    PlanDocumentRow.target_month == month_str,
-                )
-            ).first()
+        if row and row.monthly_sheet:
+            sheet = row.monthly_sheet
+            owner_name = row.owner_name or (getattr(current_user, "name", None) or "担任")
+            age = sheet.get("age", 3)
+        else:
+            age = _determine_classroom_age(session, classroom, month_str)
+            sheet = new_sheet(session, classroom, month_str, age)
+            owner_name = getattr(current_user, "name", None) or "担任"
 
-            if row and row.monthly_sheet:
-                sheet = row.monthly_sheet
-                owner_name = row.owner_name or (getattr(current_user, "name", None) or "担任")
-                age = sheet.get("age", 3)
-            else:
-                age = _determine_classroom_age(session, classroom, month_str)
-                sheet = new_sheet(session, classroom, month_str, age)
-                owner_name = getattr(current_user, "name", None) or "担任"
+        context = {
+            "target_month": month_str,
+            "age": age,
+            "classroom_name": classroom.name,
+            "owner_name": owner_name,
+            "sheet": sheet,
+        }
+        layout = make_layout(context)
+        pdf_filename = f"{month_str}_{age}歳児_{classroom.name}_月案.pdf"
+        layouts_for_batch.append({"filename": pdf_filename, "layout": layout})
 
-            context = {
-                "target_month": month_str,
-                "age": age,
-                "classroom_name": classroom.name,
-                "owner_name": owner_name,
-                "sheet": sheet,
-            }
-            layout = make_layout(context)
-            pdf_data = pdf_bytes(layout)
-
-            pdf_filename = f"{month_str}_{age}歳児_{classroom.name}_月案.pdf"
-            zf.writestr(pdf_filename, pdf_data)
-            record_count += 1
-
-    zip_bytes = zip_buffer.getvalue()
+    record_count = len(layouts_for_batch)
+    core = _get_rust_core()
+    if (
+        core is not None
+        and hasattr(core, "render_monthly_batch_zip")
+        and pdf_bytes is _ORIG_MONTHLY_PDF_BYTES
+        and FONT_PATH.exists()
+    ):
+        zip_bytes = core.render_monthly_batch_zip(
+            json.dumps(layouts_for_batch, ensure_ascii=False),
+            str(FONT_PATH),
+            False,
+        )
+    else:
+        entries = [(item["filename"], pdf_bytes(item["layout"])) for item in layouts_for_batch]
+        if core is not None:
+            zip_bytes = core.build_zip_archive(entries)
+        else:
+            zip_buffer = io.BytesIO()
+            with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
+                for pdf_filename, pdf_data in entries:
+                    zf.writestr(pdf_filename, pdf_data)
+            zip_bytes = zip_buffer.getvalue()
     file_size = len(zip_bytes)
 
     log_export(

@@ -84,3 +84,7 @@ coverage_baseline.log
 # Temporary scripts
 _tmp_*.py
 check_tables_out.txt
+
+# Rust build artifacts
+target/
+*.whl

@@ -15,10 +15,13 @@ from typing import Any
 from shiftai.domain import (
     CellState,
     FacilitySettings,
+    ObjectiveWeights,
     RequirementTable,
+    Role,
     ShiftDay,
     ShiftScore,
     Slot,
+    SlotKind,
     SolveResult,
     SolveStatus,
     StaffingStandard,
@@ -29,6 +32,8 @@ from shiftai.domain import (
 from shiftai.gap_analysis import check_violations
 from shiftai.score import compute_shift_score
 from shiftai.shift_patterns import ShiftPattern, default_patterns
+from shiftai.statutory_rules import daily_cap_minutes
+from shiftai import rust_bridge
 
 
 def _apply_pattern_to_day(
@@ -103,6 +108,163 @@ def _clone_shift_days(
     return res
 
 
+def _build_rust_lahc_payload(
+    shift_days: Sequence[ShiftDay],
+    requirements: RequirementTable,
+    staff: Sequence[StaffMember],
+    prefs: Mapping[str, StaffPreferences],
+    standard: StaffingStandard | None,
+    settings: FacilitySettings | None,
+    fixed: Mapping[tuple[str, date, str], CellState],
+    cand_patterns: Sequence[ShiftPattern],
+    weights: Any | None,
+    max_iterations: int,
+    lahc_size: int,
+) -> dict[str, Any]:
+    slots = tuple(requirements.slots)
+    fac = settings or FacilitySettings()
+    w = weights or ObjectiveWeights()
+    cell_to_u8 = {CellState.OFF: 0, CellState.WORK: 1, CellState.BREAK: 2}
+
+    slot_infos = []
+    for sl in slots:
+        kind = standard.slot_kind(sl) if standard else SlotKind.NORMAL
+        kind_u8 = 1 if kind is SlotKind.EARLY else (2 if kind in (SlotKind.LATE, SlotKind.LATE_STRICT) else 0)
+        slot_infos.append(
+            {
+                "start_minutes": sl.start_minutes,
+                "end_minutes": sl.end_minutes,
+                "minutes": sl.minutes,
+                "kind": kind_u8,
+            }
+        )
+
+    staff_infos = []
+    for sm in staff:
+        c = sm.contract
+        p = prefs.get(sm.staff_id)
+        min_daily_h = 0.0
+        if c.min_daily_hours is not None:
+            min_daily_h = float(c.min_daily_hours)
+        elif getattr(c.employment_type, "value", str(c.employment_type)) == "正社員":
+            min_daily_h = float(getattr(fac, "sei_min_daily_hours", 4.0))
+
+        max_daily_h = 0.0
+        if c.max_daily_hours is not None:
+            max_daily_h = float(c.max_daily_hours)
+        elif getattr(c.employment_type, "value", str(c.employment_type)) == "正社員":
+            max_daily_h = float(getattr(fac, "sei_max_daily_hours", 8.0))
+
+        target_brk = (
+            int(c.break_minutes)
+            if c.break_minutes is not None
+            else int(getattr(fac, "break_minutes", 60) or (int(standard.break_minutes) if standard else 60))
+        )
+        max_blocks = (
+            int(c.max_work_blocks_per_day)
+            if c.max_work_blocks_per_day is not None
+            else int(getattr(fac, "max_work_blocks_per_day", 2))
+        )
+        staff_infos.append(
+            {
+                "is_placeable": bool(sm.is_placeable),
+                "is_hoikushi": bool(sm.has_role(Role.HOIKUSHI)),
+                "is_nurse": bool(sm.is_nurse),
+                "daily_cap_minutes": int(daily_cap_minutes(c)),
+                "overtime_allowed": bool(c.overtime_allowed),
+                "has_36_agreement": bool(c.has_36_agreement),
+                "earliest_start_min": to_minutes(c.earliest_start),
+                "latest_end_min": to_minutes(c.latest_end),
+                "min_daily_minutes": int(round(min_daily_h * 60)),
+                "max_daily_minutes": int(round(max_daily_h * 60)),
+                "max_consecutive_days": int(c.max_consecutive_days),
+                "max_weekly_days": int(c.max_weekly_days),
+                "min_rest_minutes": int(round(c.min_rest_hours * 60)),
+                "target_break_minutes": target_brk,
+                "max_work_blocks": max_blocks,
+                "avoid_early": bool(p.avoid_early) if p else False,
+                "max_early_shifts": int(p.max_early_shifts) if p else 4,
+                "avoid_late": bool(p.avoid_late) if p else False,
+                "max_late_shifts": int(p.max_late_shifts) if p else 4,
+            }
+        )
+
+    needed_staff: list[int] = []
+    needed_qualified: list[int] = []
+    is_binding: list[bool] = []
+    is_closed_day: list[bool] = []
+    day_epochs: list[int] = []
+    initial_assignments: list[int] = []
+    fixed_flags: list[bool] = []
+    unavailable_flags: list[bool] = []
+
+    closed_set = set(getattr(fac, "closed_days", ()) or ())
+    for sd in shift_days:
+        d = sd.day
+        day_epochs.append(d.toordinal())
+        is_closed_day.append(d in closed_set)
+        rows_for_day = requirements.rows.get(d, ()) if hasattr(requirements, "rows") else ()
+        day_binding = any(getattr(r, "is_binding", True) for r in rows_for_day) if rows_for_day else True
+        for sl in slots:
+            needed_staff.append(int(requirements.needed_staff(d, sl)))
+            needed_qualified.append(int(requirements.needed_qualified(d, sl)))
+            is_binding.append(day_binding)
+
+        for sm in staff:
+            s_assign = sd.assignments.get(sm.staff_id, {})
+            p = prefs.get(sm.staff_id)
+            for sl in slots:
+                initial_assignments.append(cell_to_u8.get(s_assign.get(sl.label, CellState.OFF), 0))
+                fixed_flags.append((sm.staff_id, d, sl.label) in fixed)
+                unavailable_flags.append(bool(p and p.is_unavailable(d, sl)))
+
+    # 勤務パターンをスロット列に事前展開
+    dummy_staff = staff[0] if staff else None
+    pattern_specs = []
+    for pat in cand_patterns:
+        if dummy_staff is not None:
+            tmp: dict[str, dict[str, CellState]] = {}
+            _apply_pattern_to_day(tmp, dummy_staff, pat, slots, settings)
+            smap = tmp[dummy_staff.staff_id]
+            pattern_specs.append({"cells": [cell_to_u8.get(smap.get(sl.label, CellState.OFF), 0) for sl in slots]})
+
+    opening_over_11h = (to_minutes(fac.day_close) - to_minutes(fac.day_open)) > 11 * 60
+    nurse_cap = int(standard.nurse_as_qualified_cap) if standard else 0
+    extra_nurses = bool(standard and getattr(standard, "qualified_extra_roles", None))
+
+    return {
+        "problem": {
+            "num_days": len(shift_days),
+            "num_staff": len(staff),
+            "num_slots": len(slots),
+            "slots": slot_infos,
+            "staff": staff_infos,
+            "needed_staff": needed_staff,
+            "needed_qualified": needed_qualified,
+            "is_binding": is_binding,
+            "is_closed_day": is_closed_day,
+            "unavailable": unavailable_flags,
+            "day_epochs": day_epochs,
+            "nurse_as_qualified_cap": nurse_cap,
+            "qualified_extra_nurses": extra_nurses,
+            "opening_over_11h": opening_over_11h,
+            "weights": {
+                "shortfall_penalty": float(w.shortfall_penalty),
+                "overstaff_penalty": float(w.overstaff_penalty),
+                "break_deficit_penalty": float(w.break_deficit_penalty),
+                "split_duty_penalty": float(w.split_duty_penalty),
+                "preference_miss_penalty": float(w.preference_miss_penalty),
+                "break_conflict_penalty": float(w.break_conflict_penalty),
+            },
+        },
+        "initial_assignments": initial_assignments,
+        "fixed": fixed_flags,
+        "patterns": pattern_specs,
+        "max_iterations": int(max_iterations),
+        "lahc_size": int(lahc_size),
+    }
+
+
 def ruin_and_recreate(
     initial_result: SolveResult,
     requirements: RequirementTable,
@@ -138,6 +300,80 @@ def ruin_and_recreate(
                     s_map[sl.label] = fixed_val if fixed_val is not None else CellState.OFF
                 day_assign[s.staff_id] = s_map
             current_shift_days.append(ShiftDay(day=d, assignments=day_assign))
+
+    # Rust コア (nushift_core) が利用可能な場合は高速 LAHC を実行し、
+    # 最後に公式の check_violations / compute_shift_score で互換レポートを生成する
+    if rust_bridge.RUST_CORE_AVAILABLE and current_shift_days and staff and slots and cand_patterns:
+        payload = _build_rust_lahc_payload(
+            shift_days=current_shift_days,
+            requirements=requirements,
+            staff=staff,
+            prefs=prefs,
+            standard=standard,
+            settings=settings,
+            fixed=fixed,
+            cand_patterns=cand_patterns,
+            weights=weights,
+            max_iterations=max_iterations,
+            lahc_size=lahc_size,
+        )
+        rust_res = rust_bridge.ruin_and_recreate_json(payload)
+        if rust_res is not None:
+            u8_to_cell = (CellState.OFF, CellState.WORK, CellState.BREAK)
+            flat = rust_res["assignments"]
+            n_cnt = len(staff)
+            s_cnt = len(slots)
+            best_shift_days = []
+            for d_idx, sd in enumerate(current_shift_days):
+                new_assign: dict[str, dict[str, CellState]] = {}
+                for n_idx, sm in enumerate(staff):
+                    base = (d_idx * n_cnt + n_idx) * s_cnt
+                    new_assign[sm.staff_id] = {
+                        slots[s_idx].label: u8_to_cell[flat[base + s_idx]]
+                        for s_idx in range(s_cnt)
+                    }
+                best_shift_days.append(ShiftDay(day=sd.day, assignments=new_assign))
+
+            best_violations = check_violations(
+                requirements,
+                SolveResult(status=initial_result.status, shift_days=best_shift_days, violations=[]),
+                staff,
+                prefs,
+                standard=standard,
+                settings=settings,
+            )
+            best_score = compute_shift_score(
+                shift_days=best_shift_days,
+                violations=best_violations,
+                requirements=requirements,
+                staff=staff,
+                preferences=prefs,
+                weights=weights,
+                standard=standard,
+            )
+            improved = bool(rust_res.get("improved", False))
+            step = int(rust_res.get("steps", 0))
+            final_status = SolveStatus.FEASIBLE if best_score.hard_score == 0 else SolveStatus.PARTIAL
+            if best_score.hard_score == 0 and best_score.soft_score >= 0 and best_score.medium_score >= 0:
+                final_status = SolveStatus.OPTIMAL
+            return SolveResult(
+                status=final_status,
+                shift_days=best_shift_days,
+                violations=best_violations,
+                messages=[
+                    f"高度近傍探索 (Rust nushift_core LAHC) を実行しました (改善: {improved}, 探索ステップ: {step})",
+                    *initial_result.messages,
+                ],
+                stats={
+                    "local_search_improved": improved,
+                    "local_search_steps": step,
+                    "best_hard_score": best_score.hard_score,
+                    "best_medium_score": best_score.medium_score,
+                    "best_soft_score": best_score.soft_score,
+                    "rust_core": True,
+                },
+                score=best_score,
+            )
 
     # 初期スコアを算出
     current_violations = check_violations(

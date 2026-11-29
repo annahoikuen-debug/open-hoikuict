@@ -1,11 +1,14 @@
 """Monthly document snapshots: no database writes or persistent export files."""
 from __future__ import annotations
 
+import json
 import time
 from io import BytesIO
 from threading import BoundedSemaphore
 from typing import Literal
 from urllib.parse import quote
+
+from rust_core_bridge import get_core as _get_rust_core
 
 from fastapi import HTTPException
 from fastapi.responses import JSONResponse, Response
@@ -87,6 +90,16 @@ def export_context(
 
 
 def pdf_bytes(layout, fixture=False):
+    from .monthly_export_layout import FONT_PATH
+
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "render_monthly_pdf") and FONT_PATH.exists():
+        return core.render_monthly_pdf(
+            json.dumps(layout, ensure_ascii=False),
+            str(FONT_PATH),
+            bool(fixture),
+        )
+
     from reportlab.lib.pagesizes import A4, landscape
     from reportlab.pdfgen.canvas import Canvas
     from .monthly_export_layout import FONT

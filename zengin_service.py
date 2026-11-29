@@ -24,6 +24,7 @@ from models import (
     ZenginExportStatus,
 )
 from models.core import Child, Family
+from rust_core_bridge import get_core as _get_rust_core
 from time_utils import utc_now
 
 
@@ -69,6 +70,12 @@ class ParsedResultFile:
 
 def format_n(value: str | int | None, length: int) -> str:
     raw = "" if value is None else str(value)
+    core = _get_rust_core()
+    if core is not None:
+        try:
+            return core.zengin_format_n(raw, length)
+        except ValueError as exc:
+            raise ZenginError(str(exc)) from exc
     if not raw.isdigit():
         raise ZenginError("N項目には数字のみ指定できます")
     if len(raw) > length:
@@ -77,12 +84,25 @@ def format_n(value: str | int | None, length: int) -> str:
 
 
 def validate_zengin_c_chars(raw: str) -> None:
+    core = _get_rust_core()
+    if core is not None:
+        try:
+            core.zengin_validate_c_chars(raw)
+            return
+        except ValueError as exc:
+            raise ZenginError(str(exc)) from exc
     if not ZENGIN_C_ALLOWED_RE.fullmatch(raw):
         raise ZenginError("C項目に許容されない文字が含まれています")
 
 
 def format_c(value: str | None, length: int, encoding: str = "cp932") -> str:
     raw = "" if value is None else value
+    core = _get_rust_core()
+    if core is not None and encoding.lower() == "cp932":
+        try:
+            return core.zengin_format_c(raw, length)
+        except ValueError as exc:
+            raise ZenginError(str(exc)) from exc
     validate_zengin_c_chars(raw)
     encoded = raw.encode(encoding, errors="strict")
     if len(encoded) > length:
@@ -94,11 +114,24 @@ def format_c(value: str | None, length: int, encoding: str = "cp932") -> str:
 
 
 def validate_record(record: str, encoding: str = "cp932") -> None:
+    core = _get_rust_core()
+    if core is not None and encoding.lower() == "cp932":
+        try:
+            core.zengin_validate_record(record)
+            return
+        except ValueError as exc:
+            raise ZenginError(str(exc)) from exc
     if len(record.encode(encoding, errors="strict")) != 120:
         raise ZenginError("レコード長が120バイトではありません")
 
 
 def build_file_bytes(records: list[str], encoding: str, line_separator: str) -> bytes:
+    core = _get_rust_core()
+    if core is not None and encoding.lower() == "cp932":
+        try:
+            return core.zengin_build_file_bytes(records, line_separator)
+        except ValueError as exc:
+            raise ZenginError(str(exc)) from exc
     encoded_records = []
     for record in records:
         validate_record(record, encoding)
@@ -112,10 +145,19 @@ def build_file_bytes(records: list[str], encoding: str, line_separator: str) -> 
 
 
 def calculate_content_hash(file_bytes: bytes) -> str:
+    core = _get_rust_core()
+    if core is not None:
+        return core.zengin_calculate_content_hash(file_bytes)
     return hashlib.sha256(file_bytes).hexdigest()
 
 
 def create_customer_number(facility_code: str, family_id: int) -> str:
+    core = _get_rust_core()
+    if core is not None:
+        try:
+            return core.zengin_create_customer_number(facility_code, family_id)
+        except ValueError as exc:
+            raise ZenginError(str(exc)) from exc
     if not facility_code.isdigit() or len(facility_code) != 3:
         raise ZenginError("施設コードは3桁数字で指定してください")
     return facility_code + str(family_id).zfill(17)
@@ -756,6 +798,12 @@ def supersede_zengin_export(
 
 
 def _normalize_result_records(file_bytes: bytes) -> list[bytes]:
+    core = _get_rust_core()
+    if core is not None:
+        try:
+            return core.zengin_normalize_result_records(file_bytes)
+        except ValueError as exc:
+            raise ZenginError(str(exc)) from exc
     if b"\r\n" in file_bytes:
         parts = file_bytes.split(b"\r\n")
         if parts and parts[-1] == b"":
@@ -774,6 +822,24 @@ def _normalize_result_records(file_bytes: bytes) -> list[bytes]:
 
 
 def _parse_data_result_record(record: str) -> ParsedResultRecord:
+    core = _get_rust_core()
+    if core is not None:
+        try:
+            import json as _json
+
+            parsed = _json.loads(core.zengin_parse_data_result_record_json(record))
+            return ParsedResultRecord(
+                customer_number=parsed["customer_number"],
+                amount=parsed["amount"],
+                result_code=parsed["result_code"],
+            )
+        except ValueError as exc:
+            msg = str(exc)
+            if msg.startswith("VALIDATION:"):
+                raise ZenginFileValidationError(msg[len("VALIDATION:") :]) from exc
+            if msg.startswith("ERROR:"):
+                raise ZenginError(msg[len("ERROR:") :]) from exc
+            raise ZenginError(msg) from exc
     if record[0] != "2":
         raise ZenginError("データレコードではありません")
     result_code = record[111:112]
@@ -791,6 +857,19 @@ def _parse_data_result_record(record: str) -> ParsedResultRecord:
 
 
 def _parse_trailer(record: str) -> dict[str, int]:
+    core = _get_rust_core()
+    if core is not None:
+        try:
+            import json as _json
+
+            return _json.loads(core.zengin_parse_trailer_json(record))
+        except ValueError as exc:
+            msg = str(exc)
+            if msg.startswith("VALIDATION:"):
+                raise ZenginFileValidationError(msg[len("VALIDATION:") :]) from exc
+            if msg.startswith("ERROR:"):
+                raise ZenginError(msg[len("ERROR:") :]) from exc
+            raise ZenginError(msg) from exc
     if record[0] != "8":
         raise ZenginError("トレーラーレコードではありません")
     try:
