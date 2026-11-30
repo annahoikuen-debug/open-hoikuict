@@ -530,7 +530,10 @@ def test_phase4_shift_requests_workflow_and_nav(client):
         # (1) 一般職員による希望休申請
         client.get("/staff/shift-requests")
         csrf_token = client.cookies.get("csrf_token") or ""
-        target_date = date.today().replace(day=28)  # 当月28日
+        # 当月28日は今日より前になることがあるため、来月28日を対象にする
+        _today = date.today()
+        target_date = date(_today.year + (1 if _today.month == 12 else 0),
+                           1 if _today.month == 12 else _today.month + 1, 28)
         resp_apply = client.post(
             "/staff/shift-requests",
             data={

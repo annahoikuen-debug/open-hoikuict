@@ -285,6 +285,65 @@ def _save_merged(payload, user, repository):
     raise HTTPException(409, "更新が続いています。入力は保持しています。もう一度保存してください")
 
 
+def _previous_month(target_month: str) -> str:
+    target = month_date(target_month)
+    index = target.year * 12 + target.month - 2
+    return f"{index // 12:04d}-{index % 12 + 1:02d}"
+
+
+def _common_field_keys(age: int) -> set[str]:
+    keys = {"common:goal", "common:home", "common:review"}
+    if age < 3:
+        keys.add("common:events")
+    return keys
+
+
+@router.post("/carry-over")
+def carry_over(request: Request, user: CurrentUser, repository: DocumentRepositoryDep,
+               classroom_id: int = Form(), target_month: str = Form(), age: int = Form()):
+    """前月の月案から共通欄と在籍園児の個人欄を引き継いだ対象月シートを返す。
+
+    対象月のシートは保存せず、クライアント側でプレビュー→保存するフローを想定。
+    """
+    require_can_edit(user, request)
+    require_actor(user, request)
+    _begin_snapshot(repository, write=False)
+    classroom, document, sheet = _scope(user, repository, classroom_id, target_month, age)
+    if document is not None:
+        raise HTTPException(409, "対象月の月案が既に存在します")
+    require_monthly_edit(repository.session, user, classroom_id, target_month)
+    prev_month = _previous_month(target_month)
+    prev_rows = repository.session.exec(select(PlanDocumentRow).where(
+        PlanDocumentRow.nursery_ref == user.nursery_ref,
+        PlanDocumentRow.classroom_ref == classroom.name,
+        PlanDocumentRow.target_month == prev_month,
+        PlanDocumentRow.document_type == DocumentType.MONTHLY_PLAN,
+    )).all()
+    prev_row = next((r for r in prev_rows if r.monthly_sheet), None)
+    if prev_row is None:
+        raise HTTPException(404, "引き継ぎ元の前月月案が見つかりません")
+    require_classroom_access(user, prev_row.classroom_ref)
+    prev_fields = prev_row.monthly_sheet.get("fields", {})
+    common_keys = _common_field_keys(age) & _common_field_keys(prev_row.monthly_sheet.get("age", age))
+    child_refs = {c["ref"] for c in sheet["children"]}
+    for key, cell in prev_fields.items():
+        prefix, ref, _rest = (key.split(":", 2) + ["", ""])[:3]
+        is_common = prefix == "common" and key in common_keys
+        is_child = prefix == "child" and f"{prefix}:{ref}" in child_refs
+        if not (is_common or is_child):
+            continue
+        entry = sheet["fields"].setdefault(key, {"body": "", "origins": []})
+        if entry.get("body"):
+            continue
+        entry["body"] = cell.get("body", "")
+        entry["origins"] = deepcopy(cell.get("origins", []))
+        entry["carried_from"] = prev_month
+    result = _context(user, repository, classroom_id, target_month, age)
+    result["sheet"] = sheet
+    result["carried_from_month"] = prev_month
+    return result
+
+
 @router.post("/save")
 def save(payload: SaveInput, request: Request, user: CurrentUser, repository: DocumentRepositoryDep):
     require_can_edit(user, request)

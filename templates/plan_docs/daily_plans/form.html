@@ -1,289 +1,362 @@
 {% extends "base.html" %}
 {% block title %}日案作成 | hoiku-plan-docs{% endblock %}
 {% block content %}
-  <link rel="stylesheet" href="{{ static_asset_url('css/daily-example-list.css') }}">
-  <link rel="stylesheet" href="{{ static_asset_url('css/daily-plan-validation.css') }}">
-  {% set field_errors = field_errors|default({}) %}
-  <section class="form-header">
-    <div>
-      <p class="eyebrow">daily_plan</p>
-      <h1>日案を作成</h1>
-      <p class="lead">主な活動の一覧から詳細を開いて確認し、「時間・子どもの様子・保育士の援助・配慮事項」の4列を下書きへコピーして編集できます。</p>
+<link rel="stylesheet" href="{{ static_asset_url('css/daily-example-list.css') }}">
+<link rel="stylesheet" href="{{ static_asset_url('css/daily-plan-validation.css') }}">
+{% set field_errors = field_errors|default({}) %}
+<section class="form-header">
+  <div>
+    <p class="eyebrow">daily_plan</p>
+    <h1>日案を作成</h1>
+    <p class="lead">主な活動の一覧から詳細を開いて確認し、「時間・子どもの様子・保育士の援助・配慮事項」の4列を下書きへコピーして編集できます。</p>
+  </div>
+</section>
+
+{% if errors %}
+<div class="notice notice--error" role="alert">
+  {% for message in errors %}
+  <p>{{ message }}</p>
+  {% endfor %}
+</div>
+{% endif %}
+
+<section class="form-panel daily-example-panel">
+  <h2>匿名化された過去の日案例から選ぶ</h2>
+  <p class="field-note">主な活動を選ぶと詳細が開きます。内容を確認し、必要な候補を下書きへコピーできます。</p>
+  {% if corpus_info.get("development_review_data") == "1" %}
+  <div class="notice">
+    <strong>開発用の匿名化レビューDBを使用中</strong>
+    <span>人手レビュー前の候補を含みます。この表示は development 環境だけで有効です。</span>
+  </div>
+  {% endif %}
+  {% if corpus_error %}
+  <div class="notice"><strong>文例DBを読み込めません</strong><span>{{ corpus_error }}</span></div>
+  {% endif %}
+  <p class="field-note">年齢・月は、それぞれ「すべて」で絞り込みを外せます。</p>
+  <form method="get" action="/plans/daily-plans/new" class="form-layout compact">
+    <input name="target_date" type="hidden" value="{{ form_values.get('target_date', '') }}">
+    <input name="classroom_ref" type="hidden" value="{{ form_values.get('classroom_ref', default_classroom_ref) }}">
+    <div class="field-grid">
+      <label>
+        <span>年齢</span>
+        <select name="age_class">
+          <option value="" {% if not selected_age_class %}selected{% endif %}>すべて</option>
+          {% for option in age_class_options %}
+          <option value="{{ option }}" {% if selected_age_class==option %}selected{% endif %}>{{ option }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>
+        <span>月</span>
+        <select name="month">
+          <option value="" {% if selected_month is none %}selected{% endif %}>すべて</option>
+          {% for value in range(1, 13) %}
+          <option value="{{ value }}" {% if selected_month==value %}selected{% endif %}>{{ value }}月</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>
+        <span>キーワード</span>
+        <input name="q" type="search" value="{{ search_query }}" placeholder="活動、時間、援助、配慮など">
+      </label>
     </div>
-  </section>
-
-  <section class="form-panel daily-example-panel">
-    <h2>匿名化された過去の日案例から選ぶ</h2>
-    <p class="field-note">主な活動を選ぶと詳細が開きます。内容を確認し、必要な候補を下書きへコピーできます。</p>
-    {% if corpus_info.get("development_review_data") == "1" %}
-      <div class="notice">
-        <strong>開発用の匿名化レビューDBを使用中</strong>
-        <span>人手レビュー前の候補を含みます。この表示は development 環境だけで有効です。</span>
-      </div>
-    {% endif %}
-    {% if corpus_error %}
-      <div class="notice"><strong>文例DBを読み込めません</strong><span>{{ corpus_error }}</span></div>
-    {% endif %}
-    <p class="field-note">年齢・月は、それぞれ「すべて」で絞り込みを外せます。</p>
-    <form method="get" action="/plans/daily-plans/new" class="form-layout compact">
-      <input name="target_date" type="hidden" value="{{ form_values.get('target_date', '') }}">
-      <input name="classroom_ref" type="hidden" value="{{ form_values.get('classroom_ref', default_classroom_ref) }}">
-      <div class="field-grid">
-        <label>
-          <span>年齢</span>
-          <select name="age_class">
-            <option value="" {% if not selected_age_class %}selected{% endif %}>すべて</option>
-            {% for option in age_class_options %}
-              <option value="{{ option }}" {% if selected_age_class == option %}selected{% endif %}>{{ option }}</option>
-            {% endfor %}
-          </select>
-        </label>
-        <label>
-          <span>月</span>
-          <select name="month">
-            <option value="" {% if selected_month is none %}selected{% endif %}>すべて</option>
-            {% for value in range(1, 13) %}
-              <option value="{{ value }}" {% if selected_month == value %}selected{% endif %}>{{ value }}月</option>
-            {% endfor %}
-          </select>
-        </label>
-        <label>
-          <span>キーワード</span>
-          <input name="q" type="search" value="{{ search_query }}" placeholder="活動、時間、援助、配慮など">
-        </label>
-      </div>
-      <button class="button button--secondary" type="submit">日案例を検索</button>
-    </form>
-
-    {% if examples %}
-      <div class="daily-example-list-heading"><strong>主な活動　{{ examples|length }}件</strong><span>年齢・月</span><span>詳細</span></div>
-      <div class="daily-example-list">
-        {% for example in examples %}
-          <details class="daily-example-card">
-            <summary class="daily-example-summary">
-              <span class="daily-example-activity">{{ example.main_activity or "主な活動の記載なし" }}</span>
-              <span class="daily-example-age-month">{{ example.age_class }} / {{ example.month }}月</span>
-              <span class="daily-example-toggle" aria-hidden="true"></span>
-            </summary>
-            <div class="daily-example-detail">
-              <div class="daily-example-detail-heading"><span>{{ example.title }}</span><span>時系列 {{ example.activity_blocks|length }}行{% if example.review_pending %} / 開発レビュー中{% endif %}</span></div>
-              <div class="daily-example-purpose">
-                <div><h3>ねらい</h3><p>{{ example.aims|join('\n') or "記載なし" }}</p></div>
-                <div><h3>内容</h3><p>{{ example.content or "記載なし" }}</p></div>
-              </div>
-              <div class="daily-plan-grid-scroll daily-plan-grid-preview" tabindex="0" role="region" aria-label="{{ example.main_activity or '主な活動の記載なし' }}の1日の流れ">
-                <table class="daily-plan-edit-grid">
-                  <thead>
-                    <tr><th>時間</th><th>子どもの様子</th><th>保育士の援助</th><th>配慮事項</th></tr>
-                  </thead>
-                  <tbody>
-                    {% for block in example.activity_blocks %}
-                      <tr>
-                        <td>{{ block.time_and_activity }}</td>
-                        <td>{{ block.child_state }}</td>
-                        <td>{{ block.support }}</td>
-                        <td>{{ block.considerations }}</td>
-                      </tr>
-                    {% endfor %}
-                  </tbody>
-                </table>
-              </div>
-              <div class="daily-example-actions">
-                <a class="button button--secondary daily-example-copy" href="/plans/daily-plans/new?age_class={{ selected_age_class|urlencode }}&month={{ selected_month if selected_month is not none else '' }}&q={{ search_query|urlencode }}&example_id={{ example.id|urlencode }}&target_date={{ form_values.get('target_date', '')|urlencode }}&classroom_ref={{ form_values.get('classroom_ref', default_classroom_ref)|urlencode }}#daily-draft" target="_blank" rel="noopener">この候補を下書きへコピー</a>
-                <button class="button button--ghost close-daily-example" type="button">詳細を閉じる</button>
-              </div>
-            </div>
-          </details>
-        {% endfor %}
-      </div>
-      {% if examples|length == 30 %}
-        <p class="field-note">候補は最大30件まで表示しています。必要に応じて年齢・月・キーワードで絞り込んでください。</p>
-      {% endif %}
-      {% if corpus_info %}
-        <p class="field-note">コーパス版: {{ corpus_info.get("corpus_version", corpus_info.get("generated_at", "不明")) }} / スキーマ: {{ corpus_info.get("schema_version", "不明") }}</p>
-      {% endif %}
-    {% elif not corpus_error %}
-      <p class="field-note">条件に合う日案例がありません。下の表へ手入力して作成できます。</p>
-    {% endif %}
-  </section>
-
-  <div class="notice" id="daily-example-feedback" role="status" hidden></div>
-  <dialog id="daily-copy-choice" aria-labelledby="daily-copy-heading" aria-describedby="daily-copy-example">
-    <h2 id="daily-copy-heading">この文例をどう使いますか？</h2>
-    <p id="daily-copy-example"></p>
-    <form method="dialog">
-      <button value="append"><strong>文末に追加する</strong><span>文章は改行して続きに、活動は最後の行の下に足します。今の年齢を使います。</span></button>
-      <button value="replace"><strong>置き換える</strong><span>年齢・ねらい・内容・1日の流れを、この文例に入れ替えます。</span></button>
-      <button value="cancel" autofocus><strong>入力を続ける</strong><span>文例を取り込まず、書きかけの日案に戻ります。</span></button>
-    </form>
-  </dialog>
-  <form class="form-layout" method="post" action="/plans/daily-plans" id="daily-draft" novalidate>
-    <input name="example_id" type="hidden" value="{{ form_values.get('example_id', '') }}">
-    <input name="example_source_ref" type="hidden" value="{{ form_values.get('example_source_ref', '') }}">
-    <input name="search_age_class" type="hidden" value="{{ selected_age_class }}">
-    <input name="search_month" type="hidden" value="{{ selected_month if selected_month is not none else '' }}">
-    <input name="search_query" type="hidden" value="{{ search_query }}">
-
-    <section class="form-panel">
-      <h2>下書きの基本情報</h2>
-      <div class="field-grid">
-        <label>
-          <span>対象日</span>
-          <input name="target_date" type="date" required value="{{ form_values.get('target_date', '') }}" id="daily-target-date" aria-describedby="daily-error-target_date" {% if field_errors.get('target_date') %}aria-invalid="true"{% endif %}>
-          <span id="daily-error-target_date" class="daily-field-error">{{ field_errors.get('target_date', '') }}</span>
-        </label>
-        <label>
-          <span>クラス</span>
-          {% set selected_classroom_ref = form_values.get('classroom_ref', default_classroom_ref) %}
-          <select name="classroom_ref">
-            {% for classroom_ref in user.classroom_refs %}
-              <option value="{{ classroom_ref }}" {% if classroom_ref == selected_classroom_ref %}selected{% endif %}>{{ classroom_ref }}</option>
-            {% endfor %}
-          </select>
-        </label>
-        <label>
-          <span>年齢</span>
-          <select name="age_class" required id="daily-age-class" aria-describedby="daily-error-age_class" {% if field_errors.get('age_class') %}aria-invalid="true"{% endif %}>
-            <option value="">選択してください</option>
-            {% for option in age_class_options %}
-              <option value="{{ option }}" {% if form_values.get('age_class') == option %}selected{% endif %}>{{ option }}</option>
-            {% endfor %}
-          </select>
-          <span id="daily-error-age_class" class="daily-field-error">{{ field_errors.get('age_class', '') }}</span>
-        </label>
-        <label>
-          <span>作成者</span>
-          <input name="owner_name" type="text" value="{{ form_values.get('owner_name', user.name) }}">
-        </label>
-      </div>
-    </section>
-
-    <section class="form-panel">
-      <h2>ねらい・内容</h2>
-      <div class="daily-plan-purpose-grid">
-        <label>
-          <span>ねらい</span>
-          <textarea name="daily_aims" rows="4" placeholder="この日に大切にしたい育ちや経験">{{ form_values.get('daily_aims', '') }}</textarea>
-        </label>
-        <label>
-          <span>内容</span>
-          <textarea name="daily_content" rows="4" placeholder="ねらいにつながる活動や経験の内容">{{ form_values.get('daily_content', '') }}</textarea>
-        </label>
-      </div>
-    </section>
-
-    <section class="form-panel">
-      <div class="report-section__heading">
-        <div>
-          <h2>1日の流れ</h2>
-          <p class="field-note">候補からコピーした各セルは、この下書き専用の値です。追加・削除・書き換えができます。</p>
-        </div>
-        <button class="button button--secondary" id="add-daily-row" type="button">行を追加</button>
-      </div>
-      <div class="daily-plan-grid-scroll" id="daily-timeline-input" tabindex="-1" role="group" aria-label="1日の流れ" aria-describedby="daily-error-timeline" {% if field_errors.get('timeline') %}aria-invalid="true"{% endif %}>
-        <table class="daily-plan-edit-grid">
-          <colgroup><col class="daily-plan-time-column"><col><col><col></colgroup>
-          <thead>
-            <tr><th>時間</th><th>子どもの様子</th><th>保育士の援助</th><th>配慮事項</th></tr>
-          </thead>
-          <tbody id="daily-timeline-rows">
-            {% for row in form_values.get('timeline_rows', []) %}
-              <tr class="daily-timeline-row">
-                <td>
-                  <input name="timeline_row_key" type="hidden" value="{{ row.get('row_key', 'row_' ~ loop.index) }}">
-                  <input name="timeline_activity" type="hidden" value="{{ row.get('activity_name', '') }}">
-                  <input aria-label="時刻" name="timeline_time" type="text" value="{{ row.get('time_label', '') }}" placeholder="10:00〜10:45 / 随時">
-                  <div class="daily-row-actions">
-                    <button class="button button--secondary insert-daily-row" type="button">下に行を追加</button>
-                    <button class="button button--ghost remove-daily-row" type="button">削除</button>
-                  </div>
-                </td>
-                <td><label><span class="visually-hidden">子どもの様子</span><textarea name="timeline_children" rows="4">{{ row.get('child_state', '') }}</textarea></label></td>
-                <td><label><span class="visually-hidden">保育士の援助</span><textarea name="timeline_support" rows="4">{{ row.get('support', '') }}</textarea></label></td>
-                <td><label><span class="visually-hidden">配慮事項</span><textarea name="timeline_considerations" rows="4">{{ row.get('considerations', '') }}</textarea></label></td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      <p id="daily-error-timeline" class="daily-field-error">{{ field_errors.get('timeline', '') }}</p>
-    </section>
-
-    <div id="daily-save-area">
-      <div id="daily-save-feedback" class="daily-validation-summary" tabindex="-1" role="alert" {% if field_errors %}autofocus{% else %}hidden{% endif %}>
-        {% if field_errors %}
-          <strong>まだ保存できません（確認が必要な項目 {{ field_errors|length }}件）</strong>
-          <p>入力内容は残っています。項目名を押すと記入欄へ移動できます。</p>
-          <ul>
-            {% set targets = {'target_date': 'daily-target-date', 'age_class': 'daily-age-class', 'timeline': 'daily-timeline-input'} %}
-            {% for field, message in field_errors.items() %}
-              <li><a href="#{{ targets[field] }}" data-error-field="{{ field }}">{{ message }}</a></li>
-            {% endfor %}
-          </ul>
-        {% endif %}
-      </div>
-      <div class="form-actions">
-        <a class="button button--ghost" href="/plans/">戻る</a>
-        <button class="button button--primary" type="submit" {% if not user.can_edit %}disabled{% endif %}>下書きを保存</button>
-      </div>
-    </div>
+    <button class="button button--secondary" type="submit">日案例を検索</button>
   </form>
 
-  <template id="daily-row-template">
-    <tr class="daily-timeline-row">
-      <td>
-        <input name="timeline_row_key" type="hidden" value="">
-        <input name="timeline_activity" type="hidden" value="">
-        <input aria-label="時刻" name="timeline_time" type="text" value="" placeholder="10:00〜10:45 / 随時">
-        <div class="daily-row-actions">
-          <button class="button button--secondary insert-daily-row" type="button">下に行を追加</button>
-          <button class="button button--ghost remove-daily-row" type="button">削除</button>
+  {% if examples %}
+  <div class="daily-example-list-heading"><strong>主な活動　{{ examples|length }}件</strong><span>年齢・月</span><span>詳細</span>
+  </div>
+  <div class="daily-example-list">
+    {% for example in examples %}
+    <details class="daily-example-card">
+      <summary class="daily-example-summary">
+        <span class="daily-example-activity">{{ example.main_activity or "主な活動の記載なし" }}</span>
+        <span class="daily-example-age-month">{{ example.age_class }} / {{ example.month }}月</span>
+        <span class="daily-example-toggle" aria-hidden="true"></span>
+      </summary>
+      <div class="daily-example-detail">
+        <div class="daily-example-detail-heading"><span>{{ example.title }}</span><span>時系列 {{
+            example.activity_blocks|length }}行{% if example.review_pending %} / 開発レビュー中{% endif %}</span></div>
+        <div class="daily-example-purpose">
+          <div>
+            <h3>ねらい</h3>
+            <p>{{ example.aims|join('\n') or "記載なし" }}</p>
+          </div>
+          <div>
+            <h3>内容</h3>
+            <p>{{ example.content or "記載なし" }}</p>
+          </div>
         </div>
-      </td>
-      <td><label><span class="visually-hidden">子どもの様子</span><textarea name="timeline_children" rows="4"></textarea></label></td>
-      <td><label><span class="visually-hidden">保育士の援助</span><textarea name="timeline_support" rows="4"></textarea></label></td>
-      <td><label><span class="visually-hidden">配慮事項</span><textarea name="timeline_considerations" rows="4"></textarea></label></td>
-    </tr>
-  </template>
-  <script>
-    (() => {
-      document.querySelector(".daily-example-panel")?.addEventListener("click", (event) => {
-        const closeButton = event.target.closest(".close-daily-example");
-        if (!closeButton) return;
-        const card = closeButton.closest(".daily-example-card");
-        card.open = false;
-        card.querySelector("summary").focus();
+        <div class="daily-plan-grid-scroll daily-plan-grid-preview" tabindex="0" role="region"
+          aria-label="{{ example.main_activity or '主な活動の記載なし' }}の1日の流れ">
+          <table class="daily-plan-edit-grid">
+            <thead>
+              <tr>
+                <th>時間</th>
+                <th>子どもの様子</th>
+                <th>保育士の援助</th>
+                <th>配慮事項</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for block in example.activity_blocks %}
+              <tr>
+                <td>{{ block.time_and_activity }}</td>
+                <td>{{ block.child_state }}</td>
+                <td>{{ block.support }}</td>
+                <td>{{ block.considerations }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <div class="daily-example-actions">
+          <a class="button button--secondary daily-example-copy"
+            href="/plans/daily-plans/new?age_class={{ selected_age_class|urlencode }}&month={{ selected_month if selected_month is not none else '' }}&q={{ search_query|urlencode }}&example_id={{ example.id|urlencode }}&target_date={{ form_values.get('target_date', '')|urlencode }}&classroom_ref={{ form_values.get('classroom_ref', default_classroom_ref)|urlencode }}#daily-draft"
+            target="_blank" rel="noopener">この候補を下書きへコピー</a>
+          <button class="button button--ghost close-daily-example" type="button">詳細を閉じる</button>
+        </div>
+      </div>
+    </details>
+    {% endfor %}
+  </div>
+  {% if examples|length == 30 %}
+  <p class="field-note">候補は最大30件まで表示しています。必要に応じて年齢・月・キーワードで絞り込んでください。</p>
+  {% endif %}
+  {% if corpus_info %}
+  <p class="field-note">コーパス版: {{ corpus_info.get("corpus_version", corpus_info.get("generated_at", "不明")) }} / スキーマ: {{
+    corpus_info.get("schema_version", "不明") }}</p>
+  {% endif %}
+  {% elif not corpus_error %}
+  <p class="field-note">条件に合う日案例がありません。下の表へ手入力して作成できます。</p>
+  {% endif %}
+</section>
+
+<div class="notice" id="daily-example-feedback" role="status" hidden></div>
+<dialog id="daily-copy-choice" aria-labelledby="daily-copy-heading" aria-describedby="daily-copy-example">
+  <h2 id="daily-copy-heading">この文例をどう使いますか？</h2>
+  <p id="daily-copy-example"></p>
+  <form method="dialog">
+    <button value="append"><strong>文末に追加する</strong><span>文章は改行して続きに、活動は最後の行の下に足します。今の年齢を使います。</span></button>
+    <button value="replace"><strong>置き換える</strong><span>年齢・ねらい・内容・1日の流れを、この文例に入れ替えます。</span></button>
+    <button value="cancel" autofocus><strong>入力を続ける</strong><span>文例を取り込まず、書きかけの日案に戻ります。</span></button>
+  </form>
+</dialog>
+<form class="form-layout" method="post" action="/plans/daily-plans" id="daily-draft" novalidate>
+  <input name="example_id" type="hidden" value="{{ form_values.get('example_id', '') }}">
+  <input name="example_source_ref" type="hidden" value="{{ form_values.get('example_source_ref', '') }}">
+  <input name="parent_document_id" type="hidden"
+    value="{{ weekly_parent_id or form_values.get('weekly_parent_id', '') }}">
+  {% if weekly_source_ref %}
+  <p class="field-note" data-weekly-source-ref="{{ weekly_source_ref }}">週案から事前入力しました（{{ weekly_source_ref }}）。</p>
+  {% endif %}
+  <input name="search_age_class" type="hidden" value="{{ selected_age_class }}">
+  <input name="search_month" type="hidden" value="{{ selected_month if selected_month is not none else '' }}">
+  <input name="search_query" type="hidden" value="{{ search_query }}">
+
+  <section class="form-panel">
+    <h2>下書きの基本情報</h2>
+    <div class="field-grid">
+      <label>
+        <span>対象日</span>
+        <input name="target_date" type="date" required value="{{ form_values.get('target_date', '') }}"
+          id="daily-target-date" aria-describedby="daily-error-target_date" {% if field_errors.get('target_date')
+          %}aria-invalid="true" {% endif %}>
+        <span id="daily-error-target_date" class="daily-field-error">{{ field_errors.get('target_date', '') }}</span>
+      </label>
+      <label>
+        <span>クラス</span>
+        {% set selected_classroom_ref = form_values.get('classroom_ref', default_classroom_ref) %}
+        <select name="classroom_ref">
+          {% for classroom_ref in user.classroom_refs %}
+          <option value="{{ classroom_ref }}" {% if classroom_ref==selected_classroom_ref %}selected{% endif %}>{{
+            classroom_ref }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>
+        <span>年齢</span>
+        <select name="age_class" required id="daily-age-class" aria-describedby="daily-error-age_class" {% if
+          field_errors.get('age_class') %}aria-invalid="true" {% endif %}>
+          <option value="">選択してください</option>
+          {% for option in age_class_options %}
+          <option value="{{ option }}" {% if form_values.get('age_class')==option %}selected{% endif %}>{{ option }}
+          </option>
+          {% endfor %}
+        </select>
+        <span id="daily-error-age_class" class="daily-field-error">{{ field_errors.get('age_class', '') }}</span>
+      </label>
+      <label>
+        <span>作成者</span>
+        <input name="owner_name" type="text" value="{{ form_values.get('owner_name', user.name) }}">
+      </label>
+    </div>
+  </section>
+
+  <section class="form-panel">
+    <h2>ねらい・内容</h2>
+    {% if previous_day_reflection %}
+    <div class="daily-plan-previous-reflection" data-previous-day-reflection="{{ previous_day_reflection }}"
+      data-previous-day-date="{{ previous_day_date }}">
+      <p class="field-note">前日（{{ previous_day_date }}）の振り返り：</p>
+      <p>{{ previous_day_reflection }}</p>
+      <button type="button" id="insertPreviousDayReflection" class="button button--secondary"
+        data-target="daily_aims">前日の振り返りを挿入</button>
+    </div>
+    <script>
+      document.getElementById("insertPreviousDayReflection")?.addEventListener("click", () => {
+        const block = document.querySelector("[data-previous-day-reflection]");
+        const target = document.getElementById("daily_aims") || document.querySelector('textarea[name="daily_aims"]');
+        if (block && target && !target.value) target.value = block.dataset.previousDayReflection || "";
       });
-      const body = document.getElementById("daily-timeline-rows");
-      const template = document.getElementById("daily-row-template");
-      const addButton = document.getElementById("add-daily-row");
-      const assignKey = (row) => {
-        const key = row.querySelector('[name="timeline_row_key"]');
-        if (key && !key.value) key.value = `row_${Date.now()}_${Math.random().toString(16).slice(2)}`;
-      };
-      addButton?.addEventListener("click", () => {
+    </script>
+    {% endif %}
+    <div class="daily-plan-purpose-grid">
+      <label>
+        <span>ねらい</span>
+        <textarea name="daily_aims" rows="4"
+          placeholder="この日に大切にしたい育ちや経験">{{ form_values.get('daily_aims', '') }}</textarea>
+      </label>
+      <label>
+        <span>内容</span>
+        <textarea name="daily_content" rows="4"
+          placeholder="ねらいにつながる活動や経験の内容">{{ form_values.get('daily_content', '') }}</textarea>
+      </label>
+    </div>
+  </section>
+
+  <section class="form-panel">
+    <div class="report-section__heading">
+      <div>
+        <h2>1日の流れ</h2>
+        <p class="field-note">候補からコピーした各セルは、この下書き専用の値です。追加・削除・書き換えができます。</p>
+      </div>
+      <button class="button button--secondary" id="add-daily-row" type="button">行を追加</button>
+    </div>
+    <div class="daily-plan-grid-scroll" id="daily-timeline-input" tabindex="-1" role="group" aria-label="1日の流れ"
+      aria-describedby="daily-error-timeline" {% if field_errors.get('timeline') %}aria-invalid="true" {% endif %}>
+      <table class="daily-plan-edit-grid">
+        <colgroup>
+          <col class="daily-plan-time-column">
+          <col>
+          <col>
+          <col>
+        </colgroup>
+        <thead>
+          <tr>
+            <th>時間</th>
+            <th>子どもの様子</th>
+            <th>保育士の援助</th>
+            <th>配慮事項</th>
+          </tr>
+        </thead>
+        <tbody id="daily-timeline-rows">
+          {% for row in form_values.get('timeline_rows', []) %}
+          <tr class="daily-timeline-row">
+            <td>
+              <input name="timeline_row_key" type="hidden" value="{{ row.get('row_key', 'row_' ~ loop.index) }}">
+              <input name="timeline_activity" type="hidden" value="{{ row.get('activity_name', '') }}">
+              <input aria-label="時刻" name="timeline_time" type="text" value="{{ row.get('time_label', '') }}"
+                placeholder="10:00〜10:45 / 随時">
+              <div class="daily-row-actions">
+                <button class="button button--secondary insert-daily-row" type="button">下に行を追加</button>
+                <button class="button button--ghost remove-daily-row" type="button">削除</button>
+              </div>
+            </td>
+            <td><label><span class="visually-hidden">子どもの様子</span><textarea name="timeline_children"
+                  rows="4">{{ row.get('child_state', '') }}</textarea></label></td>
+            <td><label><span class="visually-hidden">保育士の援助</span><textarea name="timeline_support"
+                  rows="4">{{ row.get('support', '') }}</textarea></label></td>
+            <td><label><span class="visually-hidden">配慮事項</span><textarea name="timeline_considerations"
+                  rows="4">{{ row.get('considerations', '') }}</textarea></label></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p id="daily-error-timeline" class="daily-field-error">{{ field_errors.get('timeline', '') }}</p>
+  </section>
+
+  <div id="daily-save-area">
+    <div id="daily-save-feedback" class="daily-validation-summary" tabindex="-1" role="alert" {% if field_errors
+      %}autofocus{% else %}hidden{% endif %}>
+      {% if field_errors %}
+      <strong>まだ保存できません（確認が必要な項目 {{ field_errors|length }}件）</strong>
+      <p>入力内容は残っています。項目名を押すと記入欄へ移動できます。</p>
+      <ul>
+        {% set targets = {'target_date': 'daily-target-date', 'age_class': 'daily-age-class', 'timeline':
+        'daily-timeline-input'} %}
+        {% for field, message in field_errors.items() %}
+        <li><a href="#{{ targets[field] }}" data-error-field="{{ field }}">{{ message }}</a></li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </div>
+    <div class="form-actions">
+      <a class="button button--ghost" href="/plans/">戻る</a>
+      <button class="button button--primary" type="submit" {% if not user.can_edit %}disabled{% endif %}>下書きを保存</button>
+    </div>
+  </div>
+</form>
+
+<template id="daily-row-template">
+  <tr class="daily-timeline-row">
+    <td>
+      <input name="timeline_row_key" type="hidden" value="">
+      <input name="timeline_activity" type="hidden" value="">
+      <input aria-label="時刻" name="timeline_time" type="text" value="" placeholder="10:00〜10:45 / 随時">
+      <div class="daily-row-actions">
+        <button class="button button--secondary insert-daily-row" type="button">下に行を追加</button>
+        <button class="button button--ghost remove-daily-row" type="button">削除</button>
+      </div>
+    </td>
+    <td><label><span class="visually-hidden">子どもの様子</span><textarea name="timeline_children"
+          rows="4"></textarea></label></td>
+    <td><label><span class="visually-hidden">保育士の援助</span><textarea name="timeline_support" rows="4"></textarea></label>
+    </td>
+    <td><label><span class="visually-hidden">配慮事項</span><textarea name="timeline_considerations"
+          rows="4"></textarea></label></td>
+  </tr>
+</template>
+<script>
+  (() => {
+    document.querySelector(".daily-example-panel")?.addEventListener("click", (event) => {
+      const closeButton = event.target.closest(".close-daily-example");
+      if (!closeButton) return;
+      const card = closeButton.closest(".daily-example-card");
+      card.open = false;
+      card.querySelector("summary").focus();
+    });
+    const body = document.getElementById("daily-timeline-rows");
+    const template = document.getElementById("daily-row-template");
+    const addButton = document.getElementById("add-daily-row");
+    const assignKey = (row) => {
+      const key = row.querySelector('[name="timeline_row_key"]');
+      if (key && !key.value) key.value = `row_${Date.now()}_${Math.random().toString(16).slice(2)}`;
+    };
+    addButton?.addEventListener("click", () => {
+      const row = template.content.firstElementChild.cloneNode(true);
+      assignKey(row);
+      body.appendChild(row);
+      row.querySelector('[name="timeline_time"]')?.focus();
+    });
+    body?.addEventListener("click", (event) => {
+      const insertButton = event.target.closest(".insert-daily-row");
+      if (insertButton) {
+        const currentRow = insertButton.closest(".daily-timeline-row");
         const row = template.content.firstElementChild.cloneNode(true);
         assignKey(row);
-        body.appendChild(row);
+        currentRow.after(row);
         row.querySelector('[name="timeline_time"]')?.focus();
-      });
-      body?.addEventListener("click", (event) => {
-        const insertButton = event.target.closest(".insert-daily-row");
-        if (insertButton) {
-          const currentRow = insertButton.closest(".daily-timeline-row");
-          const row = template.content.firstElementChild.cloneNode(true);
-          assignKey(row);
-          currentRow.after(row);
-          row.querySelector('[name="timeline_time"]')?.focus();
-          return;
-        }
-        const removeButton = event.target.closest(".remove-daily-row");
-        if (!removeButton) return;
-        removeButton.closest(".daily-timeline-row")?.remove();
-        if (!body.querySelector(".daily-timeline-row")) addButton.click();
-      });
-    })();
-  </script>
-  <script src="{{ static_asset_url('js/daily-example-search.js') }}"></script>
-  <script src="{{ static_asset_url('js/daily-plan-validation.js') }}"></script>
+        return;
+      }
+      const removeButton = event.target.closest(".remove-daily-row");
+      if (!removeButton) return;
+      removeButton.closest(".daily-timeline-row")?.remove();
+      if (!body.querySelector(".daily-timeline-row")) addButton.click();
+    });
+  })();
+</script>
+<script src="{{ static_asset_url('js/daily-example-search.js') }}"></script>
+<script src="{{ static_asset_url('js/daily-plan-validation.js') }}"></script>
 {% endblock %}

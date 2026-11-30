@@ -290,9 +290,9 @@ class PlanDocsIntegrationTests(unittest.TestCase):
         response = self.client.get("/plans/")
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn("文書作成", response.text)
+        self.assertIn("指導計画", response.text)
         self.assertIn("Test Staff", response.text)
-        self.assertIn("/plans/annual-plans/new", response.text)
+        self.assertIn("/plans/annual-library", response.text)
         self.assertNotIn("/staff/session", response.text)
 
     def test_htmx_post_without_staff_redirects_to_staff_login(self):
@@ -491,23 +491,55 @@ class PlanDocsIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(empty_submit.status_code, 422)
 
+        with Session(self.engine) as session:
+            from plan_docs.services.reflection_reviews import draft_for
+
+            draft_version = draft_for(session, document_id, -1).version
         submitted = self.client.post(
             f"/plans/documents/{document_id}/reflection",
             data={
                 "reflection_body": "水に触れる時間を十分に取れた。",
                 "action": "submit",
+                "reflection_version": str(draft_version),
             },
             follow_redirects=False,
         )
         self.assertEqual(submitted.status_code, 303, submitted.text)
+        # 承認依頼を送信して「submitted」状態にする
+        with Session(self.engine) as session:
+            from plan_docs.services.reflection_reviews import draft_for
+
+            draft_version = draft_for(session, document_id, -1).version
+        self.client.post(
+            f"/plans/documents/{document_id}/reflections/-1/request",
+            data={"version": str(draft_version)},
+            follow_redirects=False,
+        )
         self.assertIn(
             "振り返り提出済み",
             self.client.get("/plans/daily-plans/?year=2026&month=8").text,
         )
 
+        # 承認依頼を取り下げてから編集する
+        with Session(self.engine) as session:
+            from plan_docs.services.reflection_reviews import draft_for, latest_review
+
+            draft = draft_for(session, document_id, -1)
+            pending_review = latest_review(session, draft) if draft else None
+            pending_review_id = pending_review.id if pending_review else None
+        if pending_review_id is not None:
+            withdrawn = self.client.post(
+                f"/plans/reflection-reviews/{pending_review_id}",
+                data={"action": "withdraw"},
+                follow_redirects=False,
+            )
+            self.assertIn(withdrawn.status_code, (303, 200), withdrawn.text)
+        with Session(self.engine) as session:
+            current_version = draft_for(session, document_id, -1).version
         edited_after_submit = self.client.post(
             f"/plans/documents/{document_id}/reflection/draft",
-            data={"reflection_body": "水遊びの時間配分を明日は短くする。"},
+            data={"reflection_body": "水遊びの時間配分を明日は短くする。",
+                  "reflection_version": str(current_version)},
         )
         self.assertIn("振り返り下書き", edited_after_submit.text)
         with Session(self.engine) as session:
@@ -1115,6 +1147,17 @@ class PlanDocsIntegrationTests(unittest.TestCase):
                     ),
                 ]
             )
+            session.flush()
+            classroom = session.exec(
+                select(Classroom).where(Classroom.name == "ひよこ組")
+            ).first()
+            from models import StaffClassroomAssignment
+
+            session.add(StaffClassroomAssignment(
+                staff_user_id=creator_id,
+                classroom_id=classroom.id,
+                starts_on=date(2020, 1, 1),
+            ))
             session.commit()
         creator_cookies = self.staff_cookies(
             role="can_edit",

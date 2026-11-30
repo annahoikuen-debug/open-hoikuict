@@ -85,15 +85,3 @@ def validate_staff_day(payload: dict[str, Any]) -> dict[str, Any]:
         "ok": not any(i["level"] == "error" for i in issues),
         "issues": issues,
     }
-
-
-def evaluate_schedule_json(payload: dict[str, Any]) -> dict[str, Any] | None:
-    if _rust_core is None or not hasattr(_rust_core, "evaluate_schedule_json"):
-        return None
-    return json.loads(_rust_core.evaluate_schedule_json(json.dumps(payload)))
-
-
-def ruin_and_recreate_json(payload: dict[str, Any]) -> dict[str, Any] | None:
-    if _rust_core is None or not hasattr(_rust_core, "ruin_and_recreate_json"):
-        return None
-    return json.loads(_rust_core.ruin_and_recreate_json(json.dumps(payload)))

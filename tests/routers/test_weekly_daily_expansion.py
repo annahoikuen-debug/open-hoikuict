@@ -100,7 +100,10 @@ class WeeklyDailyExpansionTests(unittest.TestCase):
         self.assertIn("粘土遊び", html)
         self.assertIn("週案から事前入力しました", html)
         # hidden parent_document_id
-        self.assertIn(f'name="parent_document_id" type="hidden" value="{weekly_id}"', html)
+        self.assertRegex(
+            html.replace("\n", "").replace("    ", " "),
+            rf'name="parent_document_id" type="hidden" *value="{weekly_id}"',
+        )
 
     def test_daily_plan_no_weekly_no_prefill(self):
         resp = self.client.get("/plans/daily-plans/new?target_date=2026-09-28&classroom_ref=A組",

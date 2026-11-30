@@ -44,12 +44,21 @@ def portal(monkeypatch):
     app.dependency_overrides[database.get_session] = sessions
     users = {}
     with Session(engine) as session:
-        session.add(Classroom(name="ひよこ組"))
+        classroom = Classroom(name="ひよこ組")
+        session.add(classroom)
+        session.flush()
         for name, role in [("作成者", "can_edit"), ("園長", "admin"), ("別の職員", "can_edit")]:
             user = User(email=f"{role}-{len(users)}@example.test", display_name=name, staff_role=role)
             session.add(user)
             session.flush()
             users[name] = user.id
+            if role == "can_edit":
+                from models import StaffClassroomAssignment
+
+                session.add(StaffClassroomAssignment(
+                    staff_user_id=user.id, classroom_id=classroom.id,
+                    starts_on=utc_now().date(),
+                ))
         session.commit()
     with TestClient(app) as client:
         yield client, engine, users

@@ -1,6 +1,6 @@
 {
   "source_repo": "E:\\nushift\\nushift",
-  "source_commit": "4ecf8d2",
+  "source_commit": "ae18482",
   "files": {
     "__init__.py": "2b60071fd84e877a49d9505f7f5e571a28aef58ec8a513ff0014d9d0576595b7",
     "__main__.py": "0b89873abf98b990c0cc0e3a72b0ff10a5505a8ea047ab4bd68cbfeebf69ac1d",
@@ -25,7 +25,7 @@
     "highs_start.py": "1726cbfb4b4943c46da1dd89a286e6fefc96f3b74be025d9b482db97b800f6e8",
     "importers.py": "51622fa47dbdeadc0cfb974a0e8cca4e96ec7892c5f3e692712f6919b8eca162",
     "live_validation.py": "0a032f98034bcc5f0d8a67c5e3d6e412d352df3b22e7bcca50783c1fc979b28b",
-    "local_rules.py": "a59c1363fdfff2fe45a7d26483106516d469db0c919ff3b9595da3d28adfbedc",
+    "local_rules.py": "f1acba6cc21e17b2ff6195ec66e98e015b19216325f3a6c944588fe00fed9d53",
     "local_search.py": "a05c6f341891eff26b257f87e2d69c6c94527f85152e9d171a5ac98bbaa444d8",
     "model_builder.py": "fb4169f7dda408c9766f5315aff078cc023b4ef74728227558bdefb405ae686b",
     "monthly.py": "eea7424e30d73891a22415121d3c6a58311ad35afda994c14b55438fc9a86aff",

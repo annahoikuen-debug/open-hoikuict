@@ -36,7 +36,10 @@ class MonthlyExportTests(unittest.TestCase):
         return self.client.post('/plans/monthly-library/export', json=payload or self.payload)
 
     def saved(self):
-        saved = self.fixture.save(self.fixture.payload(self.context, self.payload['fields'])).json()
+        context = self.context
+        required = {item['key']: {'body': f"【架空】{item['label']}"} for item in context['review_fields']}
+        fields = required | self.payload['fields']
+        saved = self.fixture.save(self.fixture.payload(context, fields)).json()
         return {k: saved[k] for k in ('document_id','lock_version','classroom_id','target_month','age')} | {'kind':'pdf','mode':'saved'}
 
     def dump(self):
@@ -68,6 +71,7 @@ class MonthlyExportTests(unittest.TestCase):
         for name in ('js', 'css'):
             (root / name).mkdir(parents=True)
             (root / name / f'monthly-library.{name}').write_bytes(b'original asset')
+        (root / 'js' / 'monthly-review-feedback.js').write_bytes(b'original feedback asset')
         with patch('template_utils._STATIC_ROOT', root):
             before = self.client.get('/plans/monthly-library').text
             (root / 'js/monthly-library.js').write_bytes(b'updated asset!')

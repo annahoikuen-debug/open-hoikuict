@@ -1114,7 +1114,7 @@ async def create_child_progress_record(
             if not matches:
                 raise
             return invalid("同じ期間の児童票はすでに作成されています。入力内容を確認してから作成済み児童票を開いてください", 409, matches[0].id)
-    destination = continue_url or _progress_form_url(child_id, start, end, document_id=saved_id, saved=1)
+    destination = continue_url or f"/plans/documents/{saved_id}"
     if saving_to_detail:
         return JSONResponse({"location": destination})
     return RedirectResponse(url=destination, status_code=303)
