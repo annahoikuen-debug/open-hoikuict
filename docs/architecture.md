@@ -1,6 +1,6 @@
 # コード構成・データ保存
 
-確認日: 2026年9月13日。起動入口はリポジトリ直下の **`main:app`** です。`routers/main.py` を本体の入口として起動しません。
+確認日: 2026年12月1日。起動入口はリポジトリ直下の **`main:app`** です。`routers/main.py` を本体の入口として起動しません。
 
 ## リクエストの流れ
 
@@ -20,7 +20,7 @@
 | 場所 | 主な責務 |
 | --- | --- |
 | `main.py` | dotenv読込、起動時の初期化、background task、ルーター統合 |
-| `models.py` / `database.py` | 業務モデル、エンジン、テーブル作成、組み込みスキーマ更新 |
+| `models/` / `database.py` | 業務モデル、エンジン、テーブル作成、組み込みスキーマ更新 |
 | `routers/` | 園児・登降園・保護者・請求・職員等のHTTP入口 |
 | 直下の `*_service.py` など | 業務処理、料金計算、同期、配送、認可 |
 | `auth.py` / `local_auth.py` / `parent_auth.py` / `staff_recovery.py` | 認証バックエンド、資格情報、セッション、登録・復旧 |
@@ -30,7 +30,7 @@
 | `templates/` / `assets/` | 画面・静的アセット |
 | `scripts/` | 初期管理者CLI、デモ投入、バックアップ、通知構成確認 |
 | `deploy/truenas/` | 現行の初期導入ComposeとWeb Push追加構成 |
-| `test_*.py` / `tests/` | 自動テスト |
+| `tests/` | 自動テスト（旧ルート直下の回帰テストは `tests/root_regression/` に移設済み） |
 | `docs/` / `mkdocs.yml` | このドキュメントサイト |
 
 `gen_bunnrei/` は文例関連の資産・処理を含みます。CIのアプリテストでは `--ignore=gen_bunnrei` を指定します。

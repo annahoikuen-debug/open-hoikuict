@@ -89,6 +89,9 @@ exclude_docs: |
   /shift-organic-integration-implementation-plan-27steps-2026-11-10.md
   /soft_centric_product_roadmap.md
   /commercial-release-9-improvements-implementation-plan-2026-11-27.md
+  /db-schema-change-paths.md
+  /nusoft-v0.9.0-implementation-plan-2026-11-28.md
+  /session-commit-inventory.md
   /archive/
 validation:
   nav:
