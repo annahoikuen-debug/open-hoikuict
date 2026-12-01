@@ -13,6 +13,7 @@ from sqlmodel import Session, select
 from auth import get_current_staff_user, require_can_edit
 from database import get_session
 from models import Classroom, Message, MessageAttachment
+from notice_content import _detected_file_type
 from time_utils import utc_now
 
 router = APIRouter(prefix="/staff-rooms", tags=["staff_rooms"])
@@ -20,6 +21,7 @@ from template_utils import create_templates
 
 templates = create_templates()
 MESSAGE_UPLOAD_ROOT = Path("storage") / "message_attachments"
+MAX_ATTACHMENT_SIZE = 5 * 1024 * 1024
 
 
 def can_delete_message(message: Message, current_user) -> bool:
@@ -153,19 +155,40 @@ def _store_attachments(uploaded_files: list[UploadFile]) -> list[StoredAttachmen
             if not content:
                 continue
 
-            safe_filename = _safe_filename(original_filename)
-            storage_name = f"{uuid4().hex}{Path(safe_filename).suffix}"
+            if len(content) > MAX_ATTACHMENT_SIZE:
+                raise HTTPException(
+                    status_code=413,
+                    detail=f"添付ファイルは {MAX_ATTACHMENT_SIZE // (1024 * 1024)} MB までです。",
+                )
+
+            detected = _detected_file_type(content)
+            if detected is not None:
+                _suffix, content_type, is_image = detected
+            else:
+                # クライアント申告の Content-Type は信用せず、マジックバイトで判定。
+                # SVG/XML は XSS ベクトルとなるため拒否し、それ以外は octet-stream として保存。
+                head = content.lstrip()
+                if head.lower().startswith(b"<svg") or head.startswith(b"<?xml"):
+                    raise HTTPException(
+                        status_code=400,
+                        detail="サポートされていないファイル形式です。",
+                    )
+                _suffix = Path(original_filename).suffix or ".bin"
+                content_type = "application/octet-stream"
+                is_image = False
+
+            storage_name = f"{uuid4().hex}{_suffix}"
             absolute_path = MESSAGE_UPLOAD_ROOT / storage_name
             absolute_path.write_bytes(content)
             created_paths.append(absolute_path)
 
             stored_attachments.append(
                 StoredAttachment(
-                    original_filename=safe_filename,
+                    original_filename=_safe_filename(original_filename),
                     storage_path=storage_name,
-                    content_type=uploaded_file.content_type,
+                    content_type=content_type,
                     file_size=len(content),
-                    is_image=(uploaded_file.content_type or "").startswith("image/"),
+                    is_image=is_image,
                 )
             )
     except Exception:
@@ -460,11 +483,16 @@ def download_attachment(
     if not absolute_path.exists():
         raise HTTPException(status_code=404, detail="添付ファイルの保存先が見つかりません。")
 
+    resolved_root = MESSAGE_UPLOAD_ROOT.resolve()
+    resolved_path = absolute_path.resolve()
+    if not resolved_path.is_relative_to(resolved_root):
+        raise HTTPException(status_code=404, detail="添付ファイルが見つかりません。")
+
     return FileResponse(
-        absolute_path,
+        resolved_path,
         media_type=attachment.content_type or "application/octet-stream",
         filename=attachment.original_filename,
-        content_disposition_type="inline" if attachment.is_image else "attachment",
+        content_disposition_type="attachment",
     )
 
 

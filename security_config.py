@@ -194,6 +194,8 @@ def validate_runtime_security() -> None:
         errors.append("HOIKUICT_CSRF_ENFORCE=1 が必要です")
     if len(os.getenv("HOIKUICT_SECRET_KEY", "")) < 32:
         errors.append("32文字以上の HOIKUICT_SECRET_KEY が必要です")
+    if os.getenv("HOIKUICT_SECRET_KEY", "") == "replace-with-random-secret-key-at-least-32-bytes":
+        errors.append("HOIKUICT_SECRET_KEY に .env.example の例値をそのまま使用できません。ランダムな値を設定してください")
     if auth_mode != "local_password":
         errors.append("HOIKUICT_STAFF_AUTH_MODE=local_password が必要です")
     if parent_mode != "local_password":
