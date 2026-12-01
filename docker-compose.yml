@@ -1,5 +1,11 @@
 version: '3.8'
 
+# 開発専用・未使用の compose ファイル。
+# 本番/運用では deploy/truenas/compose.yaml（SQLite 単一園、app サービス）を使用し、
+# 本ファイルはどこからも参照されていません。PostgreSQL / Redis は本ファイルでのみ
+# 定義され、requirements.txt に psycopg / redis は含まれていません。
+# ポートは 127.0.0.1 にバインドし、外部へ公開しません。
+
 services:
   db:
     image: postgres:16-alpine
@@ -11,7 +17,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hoikuict_secret}
       TZ: Asia/Tokyo
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -26,7 +32,7 @@ services:
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes"]
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     volumes:
       - redisdata:/data
     healthcheck:
