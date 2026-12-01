@@ -92,9 +92,9 @@
 
 ---
 
-## 2. システム構成とバージョン情報 (v0.8.2 / nusoft v0.8.2)
+## 2. システム構成とバージョン情報 (v0.9.0 / nusoft v0.9.0)
 
-本リポジトリは **v0.8.2 (nusoft v0.8.2)** として、保育現場の利便性向上、段階的締め解除ワークフロー、出欠・健康・職員ポータル強化、および最新機能統合が完了しています。
+本リポジトリは **v0.9.0 (nusoft v0.9.0)** として、保育現場の利便性向上、段階的締め解除ワークフロー、出欠・健康・職員ポータル強化、および最新機能統合が完了しています。
 
 | 指標 | 実績値 | 備考 |
 | :--- | :--- | :--- |
@@ -105,7 +105,7 @@
 | **ストレージ基盤** | `StorageDriver` 抽象化 | ローカル保存 / 将来の S3 オブジェクトストレージ対応 |
 | **APIルーター (`routers/`)** | 41 ファイル (全50+ルーター) | FastAPI 構成 (QR打刻・保護者請求・医療同意含む) |
 | **テストスイート** | 210+ ファイル / 1,600+ 件 | pytest / 全件パス・回帰防止テスト完備 |
-| **シフトソルバー統合** | `vendor/nushift/shiftai` | NuShift v0.8.1 独自MILP最適化・突発リペア・即時Re-plan・分散ワーカー連動 |
+| **シフトソルバー統合** | `vendor/nushift/shiftai` | NuShift v0.9.0 独自MILP最適化・突発リペア・即時Re-plan・分散ワーカー連動 |
 
 ### アーキテクチャ概要図
 
@@ -161,7 +161,7 @@ open-hoikuict/
 ├── security_config.py      # セキュリティ設定・環境バリデーション
 ├── security_headers.py     # セキュリティHTTPレスポンスヘッダー (動的 CSP Nonce 対応)
 ├── storage_driver.py       # ストレージ抽象化レイヤー (Local / S3)
-├── version.py              # バージョン定義 (v0.8.2)
+├── version.py              # バージョン定義 (v0.9.0)
 ├── youtube_utils.py        # YouTube 動画ID解析 & oEmbed メタデータ自動取得
 ├── zengin_service.py       # 全銀協標準フォーマット口座振替サービス
 └── LICENSE                 # 商用プロプライエタリ ライセンス
@@ -180,7 +180,7 @@ open-hoikuict/
 | **メモリ** | 4 GB 以上推奨 | ソルバー実行時は 8 GB 推奨 |
 | **ディスク空き容量** | 5 GB 以上 | データベース・バックアップ・ログを含む |
 | **ソルバー** | COIN-OR CBC ソルバー (PuLP 経由で同梱、またはシステムインストール) | MILP 最適化用 |
-| **データベース** | SQLite（**v0.8.2 公式サポート：単一園オールインワン** `HOIKUICT_PROFILE=embedded`） / PostgreSQL（実験的・サポート対象外） | Alembic マイグレーション対応 |
+| **データベース** | SQLite（**v0.9.0 公式サポート：単一園オールインワン** `HOIKUICT_PROFILE=embedded`） / PostgreSQL（実験的・サポート対象外） | Alembic マイグレーション対応 |
 | **ブラウザ** | Chrome / Edge / Safari 最新版 | 保護者ポータル・管理画面 |
 
 ### 3.2 インストール手順
@@ -385,4 +385,4 @@ python -m mkdocs build --strict
 
 ---
 
-> nusoft open-hoikuict v0.8.2 | 商用プロプライエタリ | 最終更新: 2026年
+> nusoft open-hoikuict v0.9.0 | 商用プロプライエタリ | 最終更新: 2026年
