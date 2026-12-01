@@ -155,7 +155,7 @@ def _seed_export(
     return export
 
 
-def _set_line_amounts(session: Session, export: "ZenginExport", meal_amount: int, extension_amount: int):
+def _set_line_amounts(session: Session, export: ZenginExport, meal_amount: int, extension_amount: int):
     """明細行だけを変更して差額（L1）を作る。"""
     from models import BillingChargeLine
 
