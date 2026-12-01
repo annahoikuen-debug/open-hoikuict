@@ -75,7 +75,13 @@ def _take_rate_slot(session, value, kind, *, limit, cooldown=timedelta(0)):
     )
     if result.rowcount != 1:
         throttle = session.get(LoginThrottle, key)
-        logger.debug("DEBUG RECOVERY: rowcount %s! key=%s, throttle missing", result.rowcount, kind)
+        logger.debug(
+            "DEBUG RECOVERY: rowcount %s! key=%s, updated_at=%s, failure_count=%s",
+            result.rowcount,
+            kind,
+            throttle.updated_at if throttle else None,
+            throttle.failure_count if throttle else None,
+        )
         return False
     return True
 
