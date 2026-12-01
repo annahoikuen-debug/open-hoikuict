@@ -6,6 +6,7 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
+from sqlalchemy import func
 from sqlmodel import Session, select
 
 from auth import get_current_staff_user, require_admin, require_can_edit
@@ -547,12 +548,18 @@ async def billing_dashboard(
 ):
     def _fetch_dashboard_data():
         cycles = session.exec(select(BillingCycle).order_by(BillingCycle.year_month.desc())).all()
-        claims = session.exec(select(BillingClaim)).all()
-        exports = session.exec(select(ZenginExport).order_by(ZenginExport.created_at.desc())).all()
+        claim_stats_rows = session.exec(
+            select(
+                BillingClaim.billing_cycle_id,
+                func.count(BillingClaim.id).label("claim_count"),
+                func.coalesce(func.sum(BillingClaim.total_amount), 0).label("total_amount"),
+            ).group_by(BillingClaim.billing_cycle_id)
+        ).all()
+        claim_stats_by_cycle: dict[int, dict] = {}
+        for cycle_id, count, total in claim_stats_rows:
+            claim_stats_by_cycle[cycle_id] = {"count": count, "total": int(total or 0)}
 
-        claims_by_cycle: dict[int, list[BillingClaim]] = {}
-        for claim in claims:
-            claims_by_cycle.setdefault(claim.billing_cycle_id, []).append(claim)
+        exports = session.exec(select(ZenginExport).order_by(ZenginExport.created_at.desc())).all()
 
         exports_by_cycle: dict[int, list[ZenginExport]] = {}
         for export in exports:
@@ -560,7 +567,7 @@ async def billing_dashboard(
 
         cycle_rows = []
         for cycle in cycles:
-            cycle_claims = claims_by_cycle.get(cycle.id or 0, [])
+            cycle_claims = claim_stats_by_cycle.get(cycle.id or 0, {"count": 0, "total": 0})
             cycle_exports = exports_by_cycle.get(cycle.id or 0, [])
             reopen_export = reopenable_export(cycle, cycle_exports)
             reopen_estimate = {}
@@ -572,9 +579,9 @@ async def billing_dashboard(
             cycle_rows.append(
                 {
                     "cycle": cycle,
-                    "claims": cycle_claims,
-                    "claim_count": len(cycle_claims),
-                    "total_amount": sum(claim.total_amount for claim in cycle_claims),
+                    "claims": [],
+                    "claim_count": cycle_claims["count"],
+                    "total_amount": cycle_claims["total"],
                     "exports": cycle_exports,
                     "status_label": BILLING_CYCLE_STATUS_LABELS.get(cycle.status, cycle.status.value),
                     "reopen_export": reopen_export,
@@ -588,19 +595,22 @@ async def billing_dashboard(
         reopen_ids = {row["reopen_export"].id for row in cycle_rows if row["reopen_export"]}
         cycles_by_id = {cycle.id: cycle for cycle in cycles}
         export_ids = [export.id for export in exports if export.id is not None]
-        lines_by_export: dict[int, list[ZenginExportLine]] = {}
+        line_counts_by_export: dict[int, int] = {}
         if export_ids:
-            all_lines = session.exec(
-                select(ZenginExportLine).where(ZenginExportLine.zengin_export_id.in_(export_ids))
-            ).all()
-            for line in all_lines:
-                lines_by_export.setdefault(line.zengin_export_id, []).append(line)
+            for export_id, count in session.exec(
+                select(
+                    ZenginExportLine.zengin_export_id,
+                    func.count(ZenginExportLine.id),
+                ).where(ZenginExportLine.zengin_export_id.in_(export_ids)).group_by(
+                    ZenginExportLine.zengin_export_id
+                )
+            ).all():
+                line_counts_by_export[export_id] = int(count)
         for export in exports:
-            lines = lines_by_export.get(export.id or 0, [])
             export_rows.append(
                 {
                     "export": export,
-                    "line_count": len(lines),
+                    "line_count": line_counts_by_export.get(export.id or 0, 0),
                     "status_label": ZENGIN_EXPORT_STATUS_LABELS.get(export.status, export.status.value),
                     "can_reopen": export.id in reopen_ids,
                     "year_month": cycles_by_id[export.billing_cycle_id].year_month if export.billing_cycle_id in cycles_by_id else "",
