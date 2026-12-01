@@ -49,7 +49,11 @@ class TenantEngineRegistry:
 
     def get_db_path(self, facility_id: Union[UUID, str]) -> Path:
         """指定施設IDに対応する SQLite DB ファイルの絶対パスを返す。"""
-        normalized_id = str(facility_id).replace("-", "").lower()
+        try:
+            uuid_obj = UUID(str(facility_id))
+        except (ValueError, AttributeError) as exc:
+            raise ValueError(f"不正な facility_id です: {facility_id!r}") from exc
+        normalized_id = str(uuid_obj).replace("-", "").lower()
         return self.base_dir / f"{normalized_id}.db"
 
     def get_engine(self, facility_id: Union[UUID, str]) -> Engine:

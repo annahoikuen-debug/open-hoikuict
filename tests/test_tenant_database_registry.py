@@ -96,3 +96,12 @@ def test_tenant_provisioning_and_isolation():
             assert len(children_b) == 0, "園Bには園Aのデータが一切漏洩・混入してはならない"
 
         registry.close_all()
+
+
+def test_tenant_registry_rejects_invalid_facility_id():
+    """不正な facility_id（パストラベラルの原因となりうる値）は例外になること"""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        registry = TenantEngineRegistry(base_dir=Path(tmp_dir))
+        for bad in ["not-a-uuid", "../../../etc/passwd", "", "zzzz", None]:
+            with pytest.raises(ValueError):
+                registry.get_db_path(bad)
