@@ -28,7 +28,7 @@ ignore = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["vendor/nushift", ".", "tests", "tests/routers", "tests/services", "tests/system", "tests/auth"]
+pythonpath = ["vendor/nushift", ".", "tests", "tests/routers", "tests/services", "tests/system", "tests/auth", "tests/root_regression"]
 python_files = ["test_*.py"]
 addopts = ["--import-mode=importlib", "-n", "auto"]
 norecursedirs = [".*", "venv", ".venv", ".demo-port", "gen_bunnrei", "tmp*", "storage"]

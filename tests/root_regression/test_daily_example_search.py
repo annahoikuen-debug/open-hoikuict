@@ -66,7 +66,7 @@ class DailyExampleSearchTests(unittest.TestCase):
 
     def test_copy_link_keeps_filters_and_sets_only_draft_age(self):
         result = self.search(age_class="", month="", q="粘土")
-        links = re.findall(r'class="button button--secondary daily-example-copy" href="([^"]+)"', result.text)
+        links = re.findall(r'class="button button--secondary daily-example-copy"\s+href="([^"]+)"', result.text)
         selected_link = next(link for link in links if 'example_id=daily-001&' in unescape(link))
         copied = self.client.get(unescape(selected_link))
         query = parse_qs(urlsplit(unescape(selected_link)).query, keep_blank_values=True)
