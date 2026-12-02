@@ -228,7 +228,14 @@ def _save_merged(payload, user, repository):
         if attempt:
             repository.session.rollback()
             repository.session.expire_all()
-        _begin_snapshot(repository, write=True)
+        try:
+            _begin_snapshot(repository, write=True)
+        except OperationalError:
+            if attempt == 2:
+                raise
+            repository.session.rollback()
+            repository.session.expire_all()
+            continue
         require_monthly_edit(repository.session, user, payload.classroom_id, payload.target_month)
         latest = _context(user, repository, payload.classroom_id, payload.target_month,
                           payload.age, payload.document_id)
@@ -278,7 +285,14 @@ def _save_merged(payload, user, repository):
             continue
         except (ConcurrentUpdateError, IntegrityError):
             continue
-        result = _context(user, repository, payload.classroom_id, payload.target_month, payload.age, document.id)
+        try:
+            result = _context(user, repository, payload.classroom_id, payload.target_month, payload.age, document.id)
+        except OperationalError:
+            if attempt == 2:
+                raise
+            repository.session.rollback()
+            repository.session.expire_all()
+            continue
         result["merged_remote_fields"] = [field_label(key) for key in remote]
         return result
     repository.session.rollback()

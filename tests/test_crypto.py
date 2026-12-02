@@ -55,8 +55,9 @@ class CryptoUnitTests(unittest.TestCase):
         plain = "bank-account-number"
         encrypted = encrypt_string(plain)
         assert encrypted is not None
-        # ペイロードの一部をビット反転改ざん
-        corrupted = encrypted[:-2] + ("A" if encrypted[-2] != "A" else "B") + encrypted[-1]
+        # ペイロード先頭側（プレフィックス直後）の1文字をビット反転改ざん
+        idx = len(ENCRYPTION_PREFIX) + 1
+        corrupted = encrypted[:idx] + ("A" if encrypted[idx] != "A" else "B") + encrypted[idx + 1:]
         with pytest.raises(ValueError, match="復号に失敗しました"):
             decrypt_string(corrupted)
 

@@ -27,7 +27,7 @@ class MonthlyCollaborationTests(TestCase):
         self.f.app.include_router(plans_router, prefix='/plans')
         self.f.app.include_router(bunrei_router, prefix='/plans')
         self.a = self.f.user
-        self.b = self.staff('補助担当', assignments=[(1, date(2026, 10, 1), date(2026, 10, 31))])
+        self.b = self.staff('補助担当', assignments=[(1, date(2026, 10, 1), date(2026, 10, 31)), (2, date(2026, 10, 1), date(2026, 10, 31))])
         self.presence_path = patch('plan_docs.services.monthly_presence.cache_path',
                                    return_value=Path(self.f.temp.name) / 'presence.sqlite')
         self.presence_path.start()
@@ -146,7 +146,7 @@ class MonthlyCollaborationTests(TestCase):
         self.assertEqual(self.save(a,{},self.b).status_code,409)
         self.assertEqual(self.save(a,{},target_month='2026-11').status_code,409)
         self.assertEqual(self.save(a,{},base_token=a['base_token']+'x').status_code,409)
-        self.assertEqual(self.save(a,{},classroom_id=2).status_code,409)
+        self.assertEqual(self.save(a,{},classroom_id=2).status_code,403)
 
     def test_provenance_survives_peer_clear_and_unavailable_corpus(self):
         fields={'child:1:life':{'body':'原文','origins':[{'source_key':'fixture','phrase_id':2}]}}

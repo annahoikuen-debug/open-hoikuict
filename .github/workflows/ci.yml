@@ -19,9 +19,13 @@ jobs:
         run: python -m mkdocs build --strict
       - name: Lint
         run: ruff check .
+      - name: Vendor Integrity Check (before test)
+        run: python scripts/check_vendor_integrity.py
       - name: Test
         env:
           HOIKUICT_ENV: development
           HOIKUICT_ENABLE_MOCK_AUTH: "1"
           HOIKUICT_KIOSK_ACCESS_MODE: open
         run: python -m pytest -q --ignore=gen_bunnrei
+      - name: Vendor Integrity Check (after test)
+        run: python scripts/check_vendor_integrity.py
