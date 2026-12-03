@@ -6,8 +6,7 @@ import json
 from datetime import date
 from uuid import uuid4
 
-import pytest
-from sqlmodel import Session, select
+from sqlmodel import Session
 
 from database import engine
 from models import User

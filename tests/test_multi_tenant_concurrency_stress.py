@@ -12,7 +12,6 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from uuid import uuid4
-import pytest
 from sqlmodel import Session, select
 
 from database_tenants.registry import TenantEngineRegistry

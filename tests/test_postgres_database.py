@@ -2,10 +2,8 @@
 from __future__ import annotations
 
 import unittest
-from unittest.mock import MagicMock, patch
 
 from sqlalchemy.engine import make_url
-from sqlalchemy.pool import QueuePool
 
 
 class PostgresDatabaseConfigTests(unittest.TestCase):

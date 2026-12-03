@@ -12,7 +12,7 @@ from sqlmodel import Session, select
 from auth import get_current_staff_user, require_admin, require_can_edit
 from billing_calculation_service import BillingCalculationError, recalculate_claim_total, validate_charge_amount
 from billing_sibling_service import calculate_sibling_discount_for_child
-from database import get_session, run_db_async
+from database import commit_with_retry, get_session, run_db_async
 from models import (
     BillingChargeLine,
     BillingChargeSourceType,
@@ -902,7 +902,7 @@ async def update_child_charge_table(
         _recalculate_touched_claims(session, cycle=cycle, claims=touched_claims)
         cycle.updated_at = utc_now()
         session.add(cycle)
-        session.commit()
+        commit_with_retry(session)
     except BillingCalculationError as exc:
         session.rollback()
         response = child_charge_form(cycle_id, request, session, current_user)
@@ -1154,7 +1154,7 @@ def update_child_billing_profile(
                     changed_by_name_snapshot=billing_account_manager.display_name,
                 )
             )
-        session.commit()
+        commit_with_retry(session)
     except (BillingCalculationError, ValueError) as exc:
         return _child_charge_redirect(cycle_id, child_id, error=str(exc))
 
@@ -1193,7 +1193,7 @@ def add_child_charge_for_child(
         )
     except BillingCalculationError as exc:
         return _child_charge_redirect(cycle_id, child_id, error=str(exc))
-    session.commit()
+    commit_with_retry(session)
     return _child_charge_redirect(cycle_id, child_id, message="請求明細を追加しました")
 
 
@@ -1204,7 +1204,7 @@ def create_editable_cycle_for_table(
 ):
     require_can_edit(current_user)
     cycle = _create_blank_input_cycle(session, created_by=current_user.name)
-    session.commit()
+    commit_with_retry(session)
     return _cycle_redirect(cycle.id, message=f"{cycle.year_month} の新規請求月を作成しました")
 
 
@@ -1219,7 +1219,7 @@ def create_editable_cycle_for_child(
     if child is None:
         raise HTTPException(status_code=404, detail="園児が見つかりません")
     cycle = _create_blank_input_cycle(session, created_by=current_user.name)
-    session.commit()
+    commit_with_retry(session)
     return _child_charge_redirect(
         cycle.id,
         child.id,
@@ -1261,7 +1261,7 @@ def add_child_charge(
     except BillingCalculationError as exc:
         return _cycle_redirect(cycle_id, error=str(exc))
 
-    session.commit()
+    commit_with_retry(session)
     return _cycle_redirect(cycle_id, message="園児別の請求明細を追加しました")
 
 
@@ -1272,7 +1272,7 @@ def create_new_billing_cycle_from_dashboard(
 ):
     require_can_edit(current_user)
     cycle = _create_blank_input_cycle(session, created_by=current_user.name)
-    session.commit()
+    commit_with_retry(session)
     return _cycle_redirect(cycle.id, message=f"{cycle.year_month} の新規請求月を作成しました")
 
 
@@ -1283,7 +1283,7 @@ def seed_demo_billing_data(
 ):
     require_can_edit(current_user)
     cycle = _create_blank_input_cycle(session, created_by=current_user.name)
-    session.commit()
+    commit_with_retry(session)
     return _cycle_redirect(cycle.id, message=f"{cycle.year_month} の新規請求月を作成しました")
 
 
@@ -1549,7 +1549,7 @@ def create_cycle(
         due_date=due_date,
     )
     session.add(cycle)
-    session.commit()
+    commit_with_retry(session)
     session.refresh(cycle)
     return {"id": cycle.id, "year_month": cycle.year_month, "status": cycle.status.value}
 
@@ -1585,7 +1585,7 @@ def confirm_cycle(
         claim.updated_at = now
         session.add(claim)
 
-    session.commit()
+    commit_with_retry(session)
     return {
         "id": cycle.id,
         "status": cycle.status.value,
@@ -1632,7 +1632,7 @@ def unconfirm_cycle(
         claim.updated_at = now
         session.add(claim)
 
-    session.commit()
+    commit_with_retry(session)
     return {
         "id": cycle.id,
         "status": cycle.status.value,
@@ -1719,7 +1719,7 @@ def create_exemption_action(
         is_active=True,
     )
     session.add(exemption)
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url="/billing/settings?message=減免・免除措置を登録しました", status_code=303)
 
 
@@ -1736,7 +1736,7 @@ def delete_exemption_action(
         raise HTTPException(404, "減免設定が見つかりません")
 
     session.delete(exemption)
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url="/billing/settings?message=減免・免除設定を削除しました", status_code=303)
 
 
@@ -1774,7 +1774,7 @@ def create_fee_item_action(
         display_order=display_order,
     )
     session.add(item)
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url="/billing/settings?message=料金項目を追加しました", status_code=303)
 
 
@@ -1802,7 +1802,7 @@ def edit_fee_item_action(
     item.display_order = display_order
     item.updated_at = utc_now()
     session.add(item)
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url="/billing/settings?message=料金項目を更新しました", status_code=303)
 
 
@@ -1830,7 +1830,7 @@ def update_zengin_setting_action(
     setting.collector_account_type = collector_account_type
     setting.updated_at = utc_now()
     session.add(setting)
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url="/billing/settings?message=全銀設定を更新しました", status_code=303)
 
 
@@ -2119,7 +2119,7 @@ def carryover_unpaid_claim(
     next_claim.total_amount += carryover_amount
     next_claim.updated_at = utc_now()
     session.add(next_claim)
-    session.commit()
+    commit_with_retry(session)
 
     return {
         "status": "ok",

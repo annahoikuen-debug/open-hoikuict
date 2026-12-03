@@ -323,7 +323,7 @@ class BillingReopenMigrationAndRaceTests(unittest.TestCase):
                         cancel_zengin_export_for_edit(session, export_id, reason='訂正', confirmed_unsubmitted=True, canceled_by='fixture')
                 barrier = Barrier(2)
 
-                def work(operation):
+                def work(operation, engine=engine, export_id=export_id, cycle_id=cycle_id, barrier=barrier):
                     with Session(engine) as session:
                         # Deliberately keep stale instances in both identity maps.
                         held = (session.get(ZenginExport, export_id), session.get(BillingCycle, cycle_id))

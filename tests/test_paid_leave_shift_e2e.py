@@ -3,7 +3,7 @@
 職員が有給申請 → 園長承認 → 対象週のシフト自動計算実行 →
 該当職員の対象日が「公休（OFF）」として割り当てられる一連の流れを検証する。
 """
-from datetime import date, time
+from datetime import date
 from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient

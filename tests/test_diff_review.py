@@ -1,11 +1,10 @@
 """差分レビュー・提案適用ワークフロー (Diff Review) のテスト。"""
 
 import datetime as dt
-import pytest
 from sqlmodel import Session, select
 
 from database import engine
-from shift_schedule.db_models import ShiftPlanCells, ShiftPlanProposals, ShiftPlans, ShiftSolveJobs
+from shift_schedule.db_models import ShiftPlanCells, ShiftPlans, ShiftSolveJobs
 from shift_schedule.services.diff_review import (
     apply_proposal,
     compute_plan_diff,

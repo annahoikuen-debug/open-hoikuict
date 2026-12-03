@@ -1,12 +1,10 @@
 """突発欠勤に対するリアルタイム部分再計画 (Real-time Replan) のテスト。"""
 
 import datetime as dt
-import pytest
 from sqlmodel import Session, select
 
 from database import engine
 from models import User
-from shift_schedule.contracts import SolveJobStatus
 from shift_schedule.db_models import ShiftFacilitySettings, ShiftPlanCells, ShiftPlanProposals, ShiftPlans, ShiftSolveJobs
 from shift_schedule.services.replan import execute_realtime_replan
 
@@ -27,7 +25,7 @@ def test_realtime_replan_handles_sudden_absence():
         assert len(users) >= 3
         u1_id = users[0].id.hex
         u2_id = users[1].id.hex
-        u3_id = users[2].id.hex
+        u3_id = users[2].id.hex  # noqa: F841
 
         plan = ShiftPlans(target_month="2026-11", status="draft", staffing_standard_key="福岡市")
         session.add(plan)

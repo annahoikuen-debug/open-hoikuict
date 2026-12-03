@@ -89,3 +89,23 @@ create_db_and_tables()                     # database.py:267（_SCHEMA_INIT_LOCK
 | PostgreSQL 等で管理 | `alembic/versions/` にリビジョンを追加し、`HOIKUICT_AUTO_MIGRATE=1` で起動 |
 
 > 注意: 本ドキュメントは現状のコードを読んだ**読み取り専用の整理**であり、`alembic/`・`db_migrations/`・`database*.py` は変更していない。
+
+## 7. 検証コマンド
+
+スキーマ整合性テストを実行する:
+
+```bash
+python -m pytest tests/test_schema_comparison.py -q
+```
+
+スナップショット互換テストも併せて実行する:
+
+```bash
+python -m pytest tests/test_models_compat.py -q
+```
+
+全マイグレーション整合性テスト:
+
+```bash
+python -m pytest tests/test_migrations_integrity.py -q
+```

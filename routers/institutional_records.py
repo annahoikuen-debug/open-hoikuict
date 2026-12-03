@@ -7,7 +7,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlmodel import Session
 
 from auth import get_current_staff_user, require_can_edit
-from database import get_session
+from database import commit_with_retry, get_session
 from institutional_record_service import (
     add_highlight_comment,
     add_link,
@@ -199,7 +199,7 @@ def create_record_action(
         initial_target_id=initial_target_id,
         initial_target_label=initial_target_label,
     )
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url=f"/records/{record.id}", status_code=303)
 
 
@@ -298,7 +298,7 @@ def edit_record_action(
         fiscal_year=_optional_year(fiscal_year),
         review_due_on=_optional_date(review_due_on, field_label="次回確認日"),
     )
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url=f"/records/{record_id}", status_code=303)
 
 
@@ -326,7 +326,7 @@ def change_visibility_action(
         expected_revision_no=expected_revision_no,
         change_note=change_note,
     )
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url=f"/records/{record_id}", status_code=303)
 
 
@@ -347,7 +347,7 @@ def add_link_action(
         target_id=target_id,
         target_label=target_label,
     )
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url=f"/records/{record_id}", status_code=303)
 
 
@@ -362,7 +362,7 @@ def remove_link_action(
     if confirmed != "yes":
         raise HTTPException(status_code=400, detail="リンク解除後の公開範囲を確認してください")
     remove_link(session, current_user, record_id, link_id)
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url=f"/records/{record_id}", status_code=303)
 
 
@@ -384,7 +384,7 @@ def retire_record_action(
         expected_revision_no=expected_revision_no,
         change_note=change_note,
     )
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url=f"/records/{record_id}", status_code=303)
 
 
@@ -411,7 +411,7 @@ def add_review_action(
         note=note,
         next_review_due_on=_optional_date(next_review_due_on, field_label="次回確認日"),
     )
-    session.commit()
+    commit_with_retry(session)
     if request.headers.get("HX-Request", "").lower() == "true":
         return HTMLResponse(
             '<div class="rounded-lg bg-emerald-50 px-3 py-2 text-sm font-semibold '
@@ -443,7 +443,7 @@ def create_highlight_action(
         fiscal_year=_optional_year(fiscal_year),
         comment=comment,
     )
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url=f"/meeting-notes/{int(source_id)}#markings", status_code=303)
 
 
@@ -488,7 +488,7 @@ def promote_highlight_action(
             field_label="可視性",
         ),
     )
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url=f"/records/{record.id}", status_code=303)
 
 
@@ -534,7 +534,7 @@ def create_event_series_action(
         name=name,
         description=description,
     )
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url=f"/event-series/{series.id}", status_code=303)
 
 
@@ -596,5 +596,5 @@ def add_event_series_member_action(
         target_id=target_id,
         fiscal_year=fiscal_year,
     )
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url=f"/event-series/{series_id}", status_code=303)

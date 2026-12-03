@@ -22,6 +22,27 @@ if "HOIKUICT_DATABASE_URL" not in os.environ or (
 
 from cache_service import invalidate_all_caches
 
+# ワーカー開始時の HOIKUICT_* 環境変数スナップショット（テスト間の環境変数汚染を防止）
+_INITIAL_HOIKUICT_ENV = {k: v for k, v in os.environ.items() if k.startswith("HOIKUICT_")}
+
+
+def _restore_test_environment() -> None:
+    """テスト間で変更された HOIKUICT_* 環境変数と認証バックエンドを初期状態へ戻す。"""
+    for key in list(os.environ):
+        if key.startswith("HOIKUICT_") and key not in _INITIAL_HOIKUICT_ENV:
+            os.environ.pop(key, None)
+    for key, value in _INITIAL_HOIKUICT_ENV.items():
+        os.environ[key] = value
+    try:
+        from auth import configure_auth_backends_from_environment, reset_auth_backends
+
+        if os.environ.get("HOIKUICT_ENABLE_MOCK_AUTH") == "1":
+            reset_auth_backends()
+        else:
+            configure_auth_backends_from_environment()
+    except Exception:
+        pass
+
 
 def pytest_sessionstart(session):
     """各テストワーカーの起動時に DB スキーマを自動初期化"""
@@ -32,9 +53,11 @@ def pytest_sessionstart(session):
 
 @pytest.fixture(autouse=True)
 def clear_caches_between_tests():
+    _restore_test_environment()
     invalidate_all_caches()
     yield
     invalidate_all_caches()
+    _restore_test_environment()
 
 
 def pytest_sessionfinish(session, exitstatus):

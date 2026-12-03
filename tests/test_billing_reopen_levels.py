@@ -155,7 +155,7 @@ def _seed_export(
     return export
 
 
-def _set_line_amounts(session: Session, export: ZenginExport, meal_amount: int, extension_amount: int):
+def _set_line_amounts(session: Session, export, meal_amount: int, extension_amount: int):
     """明細行だけを変更して差額（L1）を作る。"""
     from models import BillingChargeLine
 
@@ -321,7 +321,7 @@ class ReopenRequestLifecycleTests(unittest.TestCase):
 
     def test_approve_cancels_with_stamped_columns(self):
         from models import BillingClaimStatus
-        from zengin_service import approve_reopen_and_cancel, has_pending_reopen_confirm
+        from zengin_service import approve_reopen_and_cancel
 
         with Session(self.engine) as session:
             export = _seed_export(session)
@@ -399,7 +399,6 @@ class BillingReopenRouteTests(unittest.TestCase):
 
     def setUp(self):
         import routers.billing as billing_module
-        from auth import get_current_staff_user
 
         self.billing_module = billing_module
         self.engine = _build_engine()

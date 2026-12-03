@@ -28,7 +28,7 @@ def test_build_standard_returns_standard() -> None:
 
 def test_build_standard_unknown_raises() -> None:
     """未定義の基準名では例外が発生すること。"""
-    with pytest.raises(Exception):
+    with pytest.raises((KeyError, ValueError)):
         build_standard("存在しない基準")
 
 

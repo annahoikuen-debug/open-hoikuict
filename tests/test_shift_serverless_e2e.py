@@ -9,13 +9,6 @@ from unittest.mock import MagicMock, patch
 from sqlmodel import Session
 
 from database import engine
-from shift_schedule.contracts import PlanStatus, SolveJobStatus
-from shift_schedule.db_models import ShiftPlans, ShiftSolveJobs
-from shift_schedule.services.serverless_client import (
-    execute_via_serverless_if_available,
-    is_serverless_configured,
-)
-from shift_schedule.services.solve_jobs import _run_solve_sync
 
 
 class TestShiftServerlessE2E(unittest.TestCase):
@@ -52,8 +45,7 @@ class TestShiftServerlessE2E(unittest.TestCase):
             ShiftSlotSchema,
             ShiftSolveResponse,
         )
-        from shiftai.domain import CellState, ShiftDay
-        from shiftai.monthly import SolveResult, SolveStatus
+        from shiftai.monthly import SolveStatus
 
         mock_resp = ShiftSolveResponse(
             status="OPTIMAL",

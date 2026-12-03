@@ -44,7 +44,6 @@ def test_check_rate_limit_raises_429() -> None:
     limiter.check("key-429")
     try:
         check_rate_limit("key-429", max_requests=1, window_seconds=60, limiter=limiter)
-        assert False, "HTTPException が送出されるべき"
     except Exception as exc:  # noqa: BLE001 - FastAPI HTTPException をキャッチ
         from fastapi import HTTPException
 

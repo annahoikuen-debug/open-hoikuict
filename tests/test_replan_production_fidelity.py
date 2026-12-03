@@ -1,22 +1,17 @@
 """突発欠勤リアルタイム再計画 (Real-time Replan) の本番データ完全準拠・動作テスト。"""
 
-from datetime import date, time, timedelta
+from datetime import date
 import pytest
 from sqlmodel import Session, select
 
 from database import engine
 from models import (
-    AttendanceRecord,
-    AttendanceVerification,
     Child,
-    ChildCareCertification,
     ChildStatus,
     User,
 )
 from shiftai.domain import CellState
 from shift_schedule.db_models import (
-    ChildPlannedArrivalDefaults,
-    ShiftFacilityClosedDays,
     ShiftFacilitySettings,
     ShiftPlanCells,
     ShiftPlanningAudits,

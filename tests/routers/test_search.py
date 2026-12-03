@@ -12,7 +12,7 @@ from auth import Role, StaffUser, get_current_staff_user
 from database import get_session
 from main import app
 import models  # noqa: F401
-from models.core import Child, ChildStatus, Classroom, DailyContactEntry, Family, ParentAccount
+from models.core import Child, ChildStatus, Classroom, ParentAccount
 from models.notice import Notice, NoticePriority, NoticeStatus
 
 

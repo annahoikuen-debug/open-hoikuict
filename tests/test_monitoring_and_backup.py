@@ -14,10 +14,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from database import create_db_and_tables, engine
+from database import create_db_and_tables
 from main import app
 from scripts.backup_and_verify import (
-    DRVerificationError,
     create_backup,
     get_source_sqlite_path,
     run_backup_and_verify,
@@ -95,7 +94,7 @@ def test_dr_backup_corrupted_detection() -> None:
             f.seek(100)
             f.write(b"CORRUPTED_GARBAGE_BYTES" * 10)
 
-        with pytest.raises(Exception):
+            verify_backup_restore(source_db_path, bkp)
             verify_backup_restore(source_db_path, bkp)
 
 

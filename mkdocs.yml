@@ -59,39 +59,6 @@ markdown_extensions:
       custom_checkbox: true
 # Local review notes are not part of the published guide. Keep their files intact.
 exclude_docs: |
-  /beta-implementation-policy-review-2026-09-05.md
-  /competitive-differentiation-analysis-2026-09-05.md
-  /comprehensive-project-review-2026-09-05.md
-  /daily-retrospective-2026-09-23.md
-  /kernel-main-consistency-review-2026-09-05.md
-  /next-direction-discussion-2026-09-06.md
-  /next-validation-milestone-2026-09-05.md
-  /parent-auth-registration-guide-2026-09-06.md
-  /spec-change-validity-review-2026-09-11.md
-  /spec-change-validity-review-2026-09-17.md
-  /staff-auth-registration-guide-2026-09-06.md
-  /implementation-plan-continuity-2026-11-05.md
-  /22_実装計画_コードレビュー指摘修正.md
-  /23_実装計画_未解決テスト修正.md
-  /code-review-fix-implementation-plan-2026-11-14.md
-  /codmon-pain-point-improvement-proposals-2026-11-16.md
-  /database-per-tenant-implementation-plan.md
-  /implementation-plan-codmon-inspired-improvements-2026-11-16.md
-  /implementation-plan-codmon-pain-point-improvements-2026-11-16.md
-  /implementation-plan-guide-polish-2026-11-20.md
-  /implementation-plan-mfa-notice-fixes-2026-11-07.md
-  /optimistic-lock-pattern.md
-  /parent-input-reduction-phase-a-implementation-plan-2026-11-21.md
-  /phase1-vendor-sync-and-audit-implementation-plan.md
-  /phase2-3-detailed-implementation-plan-24steps.md
-  /phase2-solver-unification-and-design-harmonization-plan.md
-  /serverless-solver-implementation-plan.md
-  /shift-organic-integration-implementation-plan-27steps-2026-11-10.md
-  /soft_centric_product_roadmap.md
-  /commercial-release-9-improvements-implementation-plan-2026-11-27.md
-  /db-schema-change-paths.md
-  /nusoft-v0.9.0-implementation-plan-2026-11-28.md
-  /session-commit-inventory.md
   /archive/
 validation:
   nav:
@@ -141,6 +108,7 @@ nav:
       - 運用:
           - 日常運用と障害対応: operations.md
           - 本番設定・セキュリティ: security.md
+          - セキュリティインシデント初動対応: security-incident-response.md
           - 個人情報・ダミーデータ: privacy.md
           - Web Pushの本番設定: parent-push-production-setup.md
           - Web Pushの実機確認: parent-push-real-device-test.md
@@ -150,6 +118,8 @@ nav:
           - 運用試験の構成と受入条件: pilot-deployment-spec-v2.md
           - リリース・更新時の確認: release-checklist.md
           - 園内運用テンプレート: templates.md
+          - 本番デプロイ手順: production-deploy-guide.md
+          - 保護者MFA切り替え時のセッション失効: parent-mfa-session-revocation.md
       - 仕様:
           - specifications.md
           - 仕様と実装の照合記録: spec-consistency-review-2026-09-13.md

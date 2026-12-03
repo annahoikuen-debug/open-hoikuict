@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import os
 
+import pytest
+
 os.environ.setdefault("HOIKUICT_ENV", "development")
 
 from fastapi import FastAPI, HTTPException
@@ -60,11 +62,9 @@ def test_check_rate_limit_raises_429() -> None:
     """check_rate_limit は超過時に HTTP 429 を送出すること。"""
     limiter = RateLimiter(max_requests=1, window_seconds=60)
     limiter.check("429-key")
-    try:
+    with pytest.raises(HTTPException) as exc_info:
         check_rate_limit("429-key", max_requests=1, window_seconds=60, limiter=limiter)
-        assert False, "HTTPException が送出されるべき"
-    except HTTPException as exc:
-        assert exc.status_code == 429
+    assert exc_info.value.status_code == 429
 
 
 def test_rate_limiter_reset_clears_limit() -> None:

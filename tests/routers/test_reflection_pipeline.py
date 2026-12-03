@@ -145,9 +145,8 @@ class ReflectionPipelineTests(unittest.TestCase):
         # 承認依頼を送信して「submitted」状態にする
         confirm_url = confirm_resp.headers.get("location", "")
         with Session(self.engine) as session:
-            from plan_docs.services.reflection_reviews import draft_for, latest_review
+            from plan_docs.services.reflection_reviews import draft_for
             draft = draft_for(session, doc_id, -1)
-            review = latest_review(session, draft) if draft else None
             version = draft.version if draft else 0
         if confirm_url and draft is not None:
             self.client.post(f"/plans/documents/{doc_id}/reflections/-1/request",

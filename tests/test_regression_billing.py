@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
+import pytest
+
 from extended_care_fee_service import (
     ChargeComputation,
     calculate_charge,
@@ -19,6 +21,7 @@ from models import (
 from zengin_service import (
     DEFAULT_RESULT_CODE_MAP,
     ParsedResultRecord,
+    ZenginError,
     build_data_record,
     build_end_record,
     build_file_bytes,
@@ -178,11 +181,8 @@ def test_format_n_zero_padding():
 
 def test_format_n_non_digit_rejected():
     """format_n は数字以外を拒否すること。"""
-    try:
+    with pytest.raises(ZenginError):
         format_n("abc", 5)
-        assert False, "ZenginError が送出されるべき"
-    except Exception:
-        pass
 
 
 def test_format_c_padding():
@@ -196,27 +196,18 @@ def test_format_c_padding():
 def test_validate_record_length():
     """validate_record は120バイトであることを検証すること。"""
     record = "1" + " " * 119
-    try:
-        validate_record(record)
-    except Exception:
-        assert False, "120バイトレコードは有効であるべき"
+    validate_record(record)
 
 
 def test_validate_zengin_c_chars_allowed():
     """C項目許容文字が正しく検証されること。"""
-    try:
-        validate_zengin_c_chars("ABC 123 -./()")
-    except Exception:
-        assert False, "許容文字はエラーにならないべき"
+    validate_zengin_c_chars("ABC 123 -./()")
 
 
 def test_validate_zengin_c_chars_rejected():
     """C項目非許容文字が拒否されること。"""
-    try:
+    with pytest.raises(ZenginError):
         validate_zengin_c_chars("abc")
-        assert False, "非許容文字はエラーになるべき"
-    except Exception:
-        pass
 
 
 # ---------------------------------------------------------------------------
@@ -366,10 +357,7 @@ def test_validate_billing_setting_valid():
         file_encoding="cp932",
         line_separator="CRLF",
     )
-    try:
-        validate_billing_setting(settings)
-    except Exception:
-        assert False, "正しい設定はエラーにならないべき"
+    validate_billing_setting(settings)
 
 
 def test_validate_profile_for_zengin_valid():
@@ -394,10 +382,7 @@ def test_validate_profile_for_zengin_valid():
         payment_method=BillingPaymentMethod.direct_debit,
         direct_debit_status=DirectDebitStatus.active,
     )
-    try:
-        validate_profile_for_zengin(profile)
-    except Exception:
-        assert False, "正しいプロファイルはエラーにならないべき"
+    validate_profile_for_zengin(profile)
 
 
 def test_default_result_code_map():

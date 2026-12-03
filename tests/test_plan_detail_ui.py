@@ -1,9 +1,8 @@
 """シフト詳細 UI (Timefold フロントエンド) の表示・結合テスト。"""
 
 import pytest
-from uuid import uuid4
 from fastapi.testclient import TestClient
-from sqlmodel import Session, select
+from sqlmodel import Session
 
 from database import engine
 from main import app

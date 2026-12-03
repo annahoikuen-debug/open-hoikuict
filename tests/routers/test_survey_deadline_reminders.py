@@ -20,7 +20,6 @@ from models import (
     ParentAccount,
     ParentAccountStatus,
     ParentChildLink,
-    ParentNotificationKind,
     Survey,
     SurveyAnswer,
     SurveyAnswerUnit,
@@ -30,7 +29,6 @@ from models import (
     SurveyStatus,
     SurveyTarget,
     SurveyTargetType,
-    User,
 )
 from notification_hub import send_survey_deadline_reminders
 import routers.surveys as surveys_module

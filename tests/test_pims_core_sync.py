@@ -8,7 +8,7 @@ from sqlalchemy.pool import StaticPool
 from sqlmodel import SQLModel, Session, create_engine, select
 
 import models  # noqa: F401
-from models.pims import PunchChild, PunchLog
+from models.pims import PunchLog
 from models.core import Child, ChildStatus, AttendanceRecord
 from pims_service import (
     sync_core_child_to_pims,

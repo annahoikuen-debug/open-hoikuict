@@ -1,12 +1,11 @@
 """案1〜6の実装を検証する統合テストスイート。"""
 
 import os
-os.environ["HOIKUICT_ENV"] = "development"
-os.environ["HOIKUICT_ENABLE_MOCK_AUTH"] = "1"
-os.environ["HOIKUICT_STAFF_AUTH_MODE"] = "mock"
-os.environ["HOIKUICT_PARENT_AUTH_MODE"] = "mock"
-os.environ["HOIKUICT_DATABASE_URL"] = "sqlite:///./simulation.db"
-os.environ["HOIKUICT_CSRF_ENFORCE"] = "0"
+os.environ.setdefault("HOIKUICT_ENV", "development")
+os.environ.setdefault("HOIKUICT_ENABLE_MOCK_AUTH", "1")
+os.environ.setdefault("HOIKUICT_STAFF_AUTH_MODE", "mock")
+os.environ.setdefault("HOIKUICT_PARENT_AUTH_MODE", "mock")
+os.environ.setdefault("HOIKUICT_CSRF_ENFORCE", "0")
 
 from datetime import date
 import pytest

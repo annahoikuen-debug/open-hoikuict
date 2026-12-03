@@ -41,7 +41,7 @@ class AtomicReplacementTests(unittest.TestCase):
                 handle = kernel.CreateFileW(str(target), 0x80000000, 3, None, 3, 0x80, None)
                 self.assertNotEqual(handle, ctypes.c_void_p(-1).value)
                 held = threading.Event()
-                def release():
+                def release(held=held, handle=handle):
                     held.wait(.15)
                     kernel.CloseHandle(handle)
                 reader = threading.Thread(target=release)

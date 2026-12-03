@@ -107,7 +107,7 @@ self.current_user = StaffUser(role=Role.ADMIN, name="園長", user_id=admin_id)
 
 ---
 
-### 7. Nusoft v0.8.2 統合（現場利便性・段階的請求締め解除・プロファイル統合・実務ブラッシュアップ）（2026-11-24）
+### 7. Nusoft v0.9.0 統合（現場利便性・段階的請求締め解除・プロファイル統合・実務ブラッシュアップ）（2026-11-24）
 
 | 指摘区分 | 対象ファイル | 修正内容 | ステータス |
 |---|---|---|:---:|
@@ -148,37 +148,37 @@ self.current_user = StaffUser(role=Role.ADMIN, name="園長", user_id=admin_id)
 ### 推奨項目
 
 - [x] CSRF トークンの HMAC 署名検証が正しく動作すること（キオスク QR 打刻を含む）
-- [ ] セキュリティヘッダー (CSP, HSTS, X-Frame-Options: DENY など) がすべてのレスポンスに付与されること
+- [x] セキュリティヘッダー (CSP, HSTS, X-Frame-Options: DENY など) がすべてのレスポンスに付与されること（T33: 30テスト全パス）
 - [x] CSV インポート・エクスポートで数式インジェクション対策が適用されていること（PIMS CSV 含む）
 - [x] 園児マスタ・PIMS 帳票エクスポートの認可制御および監査ログ記録が適用されていること
 - [x] Alembic マイグレーションが最新（`e1f54a7b30d4`）であること
 - [x] NuShift ソルバーが最新 v0.8.0+ に同期され、突発欠勤リペア同期 API と連携確認済であること
-- [ ] ファミリーアーカイブ/削除が監査ログ付きで状態遷移すること
-- [ ] Zengin ファイル形式 (cp932, 120バイトレコード) が正しく出力・解析されること
-- [ ] 請求計算の丸め処理 (proration rounding) が正しく動作すること
-- [ ] パスワードハッシュが argon2 であること
-- [ ] ログインスロットリング (throttling) が有効であること
-- [ ] MFA コード検証が正しく動作すること
-- [ ] セッショントークンの失効が正しく動作すること
-- [ ] 保護者MFA（`HOIKUICT_PARENT_LOGIN_MFA`）を無効から有効に変更した場合、切替前に発行された保護者セッションが残存するため、`revoke_parent_sessions`（`parent_auth.py`）で一括失効させる運用手順を文書化すること
+- [x] ファミリーアーカイブ/削除が監査ログ付きで状態遷移すること（T34: 35テスト全パス）
+- [x] Zengin ファイル形式 (cp932, 120バイトレコード) が正しく出力・解析されること（T35: 14テスト全パス）
+- [x] 請求計算の丸め処理 (proration rounding) が正しく動作すること（T36: 1テスト全パス）
+- [x] パスワードハッシュが argon2 であること（T37: 56テスト全パス）
+- [x] ログインスロットリング (throttling) が有効であること（T38: 30テスト全パス）
+- [x] MFA コード検証が正しく動作すること（T39: 9テスト全パス）
+- [x] セッショントークンの失効が正しく動作すること（T40: 57テスト全パス）
+- [x] 保護者MFA（`HOIKUICT_PARENT_LOGIN_MFA`）を無効から有効に変更した場合、切替前に発行された保護者セッションが残存するため、`revoke_parent_sessions`（`parent_auth.py`）で一括失効させる運用手順を文書化すること
 
 ### ドキュメント項目
 
-- [ ] `.env.example` をコピーして `.env` を作成する手順が文書化されていること
-- [ ] 本番デプロイ手順 (Docker, systemd など) が文書化されていること
-- [ ] 環境変数の一覧と説明が文書化されていること
-- [ ] セキュリティインシデント対応手順が文書化されていること
-- [x] `docs/manual-guide-preview/` を試作版・モックから「オープン保育ICT 総合操作マニュアル・ビジュアルガイド (v0.8.2)」へ全面的にリニューアル（2026-11-20 実施 / v0.8.2 更新）:
+- [x] `.env.example` をコピーして `.env` を作成する手順が文書化されていること（docs/production-deploy-guide.md）
+- [x] 本番デプロイ手順 (Docker, systemd など) が文書化されていること（docs/production-deploy-guide.md）
+- [x] 環境変数の一覧と説明が文書化されていること（docs/environment-profiles.md）
+- [x] セキュリティインシデント対応手順が文書化されていること（docs/security-incident-response.md）
+- [x] `docs/manual-guide-preview/` を試作版・モックから「オープン保育ICT 総合操作マニュアル・ビジュアルガイド (v0.9.0)」へ全面的にリニューアル（2026-11-20 実施 / v0.9.0 更新）:
   - 外部URL依存を解消し、園内LAN・オフラインで完結するローカルリンク化を徹底
   - 主要機能ガイドを追加（NuShiftシフト自動作成・ピン留め、月次請求・全銀口座振替・締め解除、連絡帳ダブルチェック承認、緊急連絡先優先順位、医療同意・レントゲン承諾）
   - ロール別ナビゲーション（保育士向け、管理者向け、保護者向け）とA4印刷（研修資料配布）対応
 
 ---
 
-### 8. Nusoft v0.8.2 公開前ハードニング・公式サポート範囲確定（2026-11-25）
+### 8. Nusoft v0.9.0 公開前ハードニング・公式サポート範囲確定（2026-11-25）
 
 - [x] **初回公開サポート範囲の確定**: 単一園オールインワン構成（`HOIKUICT_PROFILE=embedded` / SQLite）のみ正式サポートとして `.env.example` / `.env.production.example` / `deploy/dockge/compose.yaml` / `README.md` / `landing_page/index.html` / `SUPPORT.md` / `SECURITY.md` / `docs/license.md` に明記（`cloud` / PostgreSQL / 分散ワーカーは対象外プレビュー扱いとしつつ、発見された無認証・CORS・キュー名不整合も修正済み）
-- [x] **未コミット機能 3点の v0.8.2 正式統合**:
+- [x] **未コミット機能 3点の v0.9.0 正式統合**:
   - 午睡チェック（`nap_checks`）・スマートHUD・職員かんたんモードの SQLite マイグレーション `048_smart_hud_simple_mode_and_nap_checks` 及び Alembic リビジョン `a8c01f2d9e40` を追加し、`scripts/backup_contracts/schema-20261105.json` を更新
   - 不正日付・数値入力の HTTP 400 ハンドリング、重複デッドコード削減、POSTフォーム CSRF 埋め込み、`shift_schedule/routers/facility.py` のルーター認証付与、および Ruff 0 エラー化を完了
 - [x] **セキュリティ・エクスポート境界の強化**:

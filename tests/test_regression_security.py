@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import os
 
+import pytest
+
 os.environ.setdefault("HOIKUICT_ENV", "development")
 
 from fastapi import FastAPI, WebSocket
@@ -208,13 +210,11 @@ def test_check_rate_limit_raises_429():
 
     limiter = RateLimiter(max_requests=1, window_seconds=60)
     limiter.check("key-429")
-    try:
+    with pytest.raises(HTTPException) as exc_info:
         check_rate_limit(
             "key-429", max_requests=1, window_seconds=60, limiter=limiter
         )
-        assert False, "HTTPException が送出されるべき"
-    except HTTPException as exc:
-        assert exc.status_code == 429
+    assert exc_info.value.status_code == 429
 
 
 def test_default_limiter_singleton():

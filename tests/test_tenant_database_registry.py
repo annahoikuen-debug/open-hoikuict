@@ -11,10 +11,9 @@ from sqlmodel import Session, select
 
 from database_tenants.registry import TenantEngineRegistry
 from database_tenants.migration import (
-    ensure_tenant_template_initialized,
     provision_tenant_from_template,
 )
-from models.core import Child, Classroom, ChildSex, ChildStatus
+from models.core import Child, Classroom
 from time_utils import local_today
 
 

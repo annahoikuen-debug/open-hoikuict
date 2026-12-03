@@ -9,7 +9,7 @@ from __future__ import annotations
 import unittest
 from datetime import date, timedelta
 from sqlalchemy.pool import StaticPool
-from sqlmodel import Session, SQLModel, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient

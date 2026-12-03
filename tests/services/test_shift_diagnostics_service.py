@@ -29,7 +29,6 @@ from shift_schedule.services.diagnostics_service import (
     generate_diagnostics_report,
     get_plan_diagnostics,
 )
-from vendor.nushift.shiftai.domain import Indictment, ShiftScore
 from shiftai.domain import Indictment, ShiftScore
 
 

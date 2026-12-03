@@ -11,7 +11,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlmodel import Session, select
 
 from auth import get_current_staff_user, require_admin, require_can_edit
-from database import get_session
+from database import commit_with_retry, get_session
 from extended_care_billing_transfer_service import (
     ExtendedCareBillingTransferError,
     build_extended_care_transfer_preview,
@@ -131,7 +131,7 @@ def recalculate_extended_care_fees(
         end_date,
         include_locked=_as_bool(include_locked),
     )
-    session.commit()
+    commit_with_retry(session)
     params = {
         "month": normalized_month,
         "recalculated": str(updated_count),
@@ -185,7 +185,7 @@ def execute_extended_care_billing_transfer(
             executed_by_user_id=current_user.user_id,
             executed_by_name=current_user.name,
         )
-        session.commit()
+        commit_with_retry(session)
     except ExtendedCareBillingTransferError as exc:
         session.rollback()
         params = {"month": normalized_month, "error": str(exc)}
@@ -221,7 +221,7 @@ def revert_extended_care_billing_transfer_route(
             executed_by_user_id=current_user.user_id,
             executed_by_name=current_user.name,
         )
-        session.commit()
+        commit_with_retry(session)
     except ExtendedCareBillingTransferError as exc:
         session.rollback()
         params = {"month": normalized_month, "error": str(exc)}
@@ -254,7 +254,7 @@ def remove_extended_care_manual_conflict_route(
             normalized_month,
             child_id=child_id,
         )
-        session.commit()
+        commit_with_retry(session)
     except ExtendedCareBillingTransferError as exc:
         session.rollback()
         params = {"month": normalized_month, "error": str(exc)}
@@ -336,7 +336,7 @@ def bulk_confirm_extended_care_charges(
             skipped_count += 1
 
     if confirmed_count > 0:
-        session.commit()
+        commit_with_retry(session)
 
     if "application/json" in request.headers.get("accept", ""):
         return {"confirmed_count": confirmed_count, "skipped_count": skipped_count, "month": target_month}
@@ -362,7 +362,7 @@ def confirm_extended_care_charge(
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     session.add(charge)
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(
         url=_return_url_with_open_child(return_url, open_child_id),
         status_code=303,
@@ -388,7 +388,7 @@ def adjust_extended_care_charge(
         status_code = 409 if charge.billing_charge_line_id is not None else 400
         raise HTTPException(status_code=status_code, detail=str(exc)) from exc
     session.add(charge)
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(
         url=_return_url_with_open_child(return_url, open_child_id),
         status_code=303,
@@ -411,7 +411,7 @@ def exclude_extended_care_charge(
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     session.add(charge)
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(
         url=_return_url_with_open_child(return_url, open_child_id),
         status_code=303,
@@ -495,7 +495,7 @@ def create_extended_care_fee_rule(
         return _settings_response(request, session, current_user, errors, _form_values_from_values(values))
 
     session.add(ExtendedCareFeeRule(**values))
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url="/extended-care-fees/settings", status_code=303)
 
 
@@ -543,7 +543,7 @@ def update_extended_care_billing_setting(
     setting.updated_by_user_id = current_user.user_id
     setting.updated_by_name = current_user.name
     session.add(setting)
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(
         url=f"/extended-care-fees/settings?{urlencode({'message': '請求連携設定を更新しました。'})}",
         status_code=303,
@@ -609,7 +609,7 @@ def update_extended_care_fee_rule(
         setattr(rule, key, value)
     rule.updated_at = utc_now()
     session.add(rule)
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url="/extended-care-fees/settings", status_code=303)
 
 
@@ -634,7 +634,7 @@ def update_extended_care_calculation_setting(
     setting.updated_by_user_id = current_user.user_id
     setting.updated_by_name = current_user.name
     session.add(setting)
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(
         url=f"/extended-care-fees/settings?{urlencode({'message': '延長料金の計算モードを更新しました。'})}",
         status_code=303,

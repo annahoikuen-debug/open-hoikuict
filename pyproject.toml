@@ -7,7 +7,6 @@ exclude = [
     "vendor",
     "storage",
     "alembic",
-    "tests",
     "tools",
 ]
 
@@ -32,3 +31,17 @@ pythonpath = ["vendor/nushift", ".", "tests", "tests/routers", "tests/services",
 python_files = ["test_*.py"]
 addopts = ["--import-mode=importlib", "-n", "auto"]
 norecursedirs = [".*", "venv", ".venv", ".demo-port", "gen_bunnrei", "tmp*", "storage"]
+
+[tool.mypy]
+python_version = "3.12"
+warn_return_any = true
+warn_unused_ignores = true
+disallow_untyped_defs = false
+ignore_missing_imports = true
+exclude = [
+    "vendor",
+    "gen_bunnrei",
+    "storage",
+    "alembic",
+    "tools",
+]

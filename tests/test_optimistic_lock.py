@@ -1,7 +1,7 @@
 """共通楽観的ロックユーティリティのテスト。"""
 
 import pytest
-from common.optimistic_lock import _validate_sql_identifier, claim_lock, ConcurrentUpdateError
+from common.optimistic_lock import _validate_sql_identifier
 
 
 def test_validate_sql_identifier_valid():

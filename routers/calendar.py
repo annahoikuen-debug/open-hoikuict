@@ -49,7 +49,7 @@ from calendar_service import (
     view_window_utc,
     get_calendar_context,
 )
-from database import get_session
+from database import commit_with_retry, get_session
 from institutional_record_service import (
     highlights_for_series,
     load_event_series,
@@ -304,7 +304,7 @@ def _sync_staff_shared_calendars(session: Session, user: User) -> None:
         )
         changed = True
     if changed:
-        session.commit()
+        commit_with_retry(session)
 
 
 def _can_manage_calendar_settings(user: User, context: CalendarContext) -> bool:
@@ -1020,7 +1020,7 @@ def toggle_calendar_visibility(
     preference.is_visible = is_visible
     preference.updated_at = utc_now()
     session.add(preference)
-    session.commit()
+    commit_with_retry(session)
     return _redirect_or_bundle(
         request,
         session,
@@ -1083,7 +1083,7 @@ async def create_calendar(
         action=CalendarActivityKind.calendar_created,
         summary=f"共有カレンダー「{calendar.name}」を作成しました。",
     )
-    session.commit()
+    commit_with_retry(session)
     await socket_manager.broadcast(
         broadcast_calendar_ids,
         _broadcast_payload(user, mode=_valid_mode(mode), anchor=_anchor_date(anchor_date, user)),
@@ -1128,7 +1128,7 @@ async def update_calendar(
         action=CalendarActivityKind.calendar_updated,
         summary=f"共有カレンダー「{context.calendar.name}」の設定を更新しました。",
     )
-    session.commit()
+    commit_with_retry(session)
     await socket_manager.broadcast({context.calendar.id}, _broadcast_payload(user, mode=_valid_mode(mode), anchor=_anchor_date(anchor_date, user)))
     return _redirect_or_bundle(
         request,
@@ -1177,7 +1177,7 @@ async def archive_calendar(
             affected_user,
             list_calendar_contexts(session, affected_user.id, include_archived=True),
         )
-    session.commit()
+    commit_with_retry(session)
     await socket_manager.broadcast({context.calendar.id}, _broadcast_payload(user, mode=_valid_mode(mode), anchor=_anchor_date(anchor_date, user)))
     return _redirect_or_bundle(
         request,
@@ -1227,7 +1227,7 @@ async def restore_calendar(
                 member_user,
                 list_calendar_contexts(session, member_user.id, include_archived=True),
             )
-    session.commit()
+    commit_with_retry(session)
     await socket_manager.broadcast({context.calendar.id}, _broadcast_payload(user, mode=_valid_mode(mode), anchor=_anchor_date(anchor_date, user)))
     return _redirect_or_bundle(
         request,
@@ -1272,7 +1272,7 @@ async def delete_calendar(
             list_calendar_contexts(session, affected_user.id, include_archived=True),
         )
 
-    session.commit()
+    commit_with_retry(session)
     await socket_manager.broadcast({deleted_calendar.id}, _broadcast_payload(user, mode=_valid_mode(mode), anchor=_anchor_date(anchor_date, user)))
     return _redirect_or_bundle(
         request,
@@ -1311,7 +1311,7 @@ async def share_calendar(
             action=CalendarActivityKind.share_synced,
             summary=f"共有カレンダー「{context.calendar.name}」の共有状態を再同期しました。",
         )
-        session.commit()
+        commit_with_retry(session)
         return _redirect_or_bundle(
             request,
             session,
@@ -1484,7 +1484,7 @@ async def _finalize_event_save(
             action=activity_action,
             summary=activity_summary,
         )
-    session.commit()
+    commit_with_retry(session)
     await socket_manager.broadcast(broadcast_calendar_ids, _broadcast_payload(user, mode=mode, anchor=anchor))
     return _redirect_or_bundle(
         request,
@@ -1817,7 +1817,7 @@ async def update_event(
                 action=CalendarActivityKind.event_created,
                 summary=f"{_loggable_event_label(new_event.title, new_event.visibility)}を分割して登録しました。",
             )
-        session.commit()
+        commit_with_retry(session)
         await socket_manager.broadcast({old_calendar_id, target_context.calendar.id}, _broadcast_payload(user, mode=valid_mode, anchor=anchor))
         return _redirect_or_bundle(
             request,
@@ -1911,7 +1911,7 @@ async def delete_event(
             action=CalendarActivityKind.event_deleted,
             summary=f"{_loggable_event_label(event.title, event.visibility)}を削除しました。",
         )
-        session.commit()
+        commit_with_retry(session)
         await socket_manager.broadcast({context.calendar.id}, _broadcast_payload(user, mode=valid_mode, anchor=anchor))
         return _redirect_or_bundle(
             request,
@@ -1950,7 +1950,7 @@ async def delete_event(
             action=CalendarActivityKind.event_deleted,
             summary=f"{_loggable_event_label(occurrence.title, occurrence.visibility)}を削除しました。",
         )
-        session.commit()
+        commit_with_retry(session)
         await socket_manager.broadcast({context.calendar.id}, _broadcast_payload(user, mode=valid_mode, anchor=anchor))
         return _redirect_or_bundle(
             request,
@@ -1985,7 +1985,7 @@ async def delete_event(
         action=CalendarActivityKind.event_deleted,
         summary=f"{_loggable_event_label(occurrence.title, occurrence.visibility)}をこの予定以降で削除しました。",
     )
-    session.commit()
+    commit_with_retry(session)
     await socket_manager.broadcast({context.calendar.id}, _broadcast_payload(user, mode=valid_mode, anchor=anchor))
     return _redirect_or_bundle(
         request,
@@ -2053,7 +2053,7 @@ async def move_event(
         action=CalendarActivityKind.event_moved,
         summary=f"{_loggable_event_label(occurrence.title, occurrence.visibility)}の時間を変更しました。",
     )
-    session.commit()
+    commit_with_retry(session)
     await socket_manager.broadcast({context.calendar.id}, {"type": "calendar-updated"})
     return JSONResponse({"ok": True})
 
@@ -2109,7 +2109,7 @@ async def resize_event(
         action=CalendarActivityKind.event_resized,
         summary=f"{_loggable_event_label(occurrence.title, occurrence.visibility)}の終了時刻を変更しました。",
     )
-    session.commit()
+    commit_with_retry(session)
     await socket_manager.broadcast({context.calendar.id}, {"type": "calendar-updated"})
     return JSONResponse({"ok": True})
 

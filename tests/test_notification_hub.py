@@ -280,7 +280,7 @@ class NotifyFamiliesTests(unittest.TestCase):
 
     def test_notice_published_muted_delivers_in_app_only(self):
         """I4: notice_published_enabled=False の保護者には push キューが作られず in_app のみ作成されること。"""
-        from models import ParentNotificationDelivery, ParentNotificationKind, ParentPushPreference
+        from models import ParentNotificationDelivery, ParentPushPreference
         from notification_hub import notify_notice_published
 
         with Session(self.engine) as session:
@@ -305,7 +305,7 @@ class NotifyFamiliesTests(unittest.TestCase):
 
     def test_survey_published_muted_delivers_in_app_only(self):
         """I4: survey_published_enabled=False の保護者には push キューが作られず in_app のみ作成されること。"""
-        from models import ParentNotificationDelivery, ParentNotificationKind, ParentPushPreference
+        from models import ParentNotificationDelivery, ParentPushPreference
         from notification_hub import notify_survey_published
 
         with Session(self.engine) as session:

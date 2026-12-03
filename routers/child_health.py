@@ -40,7 +40,7 @@ from child_profile_history import (
     ensure_initial_child_profile_history,
     record_child_profile_history,
 )
-from database import get_session
+from database import commit_with_retry, get_session
 from parent_medical_service import current_values, lock_child, require_current, revision, staff_medical_context
 from models import (
     AllergenCategory,
@@ -104,7 +104,7 @@ def _load_child(session: Session, child_id: int) -> Child:
 
 def _ensure_health_records(session: Session, child: Child) -> None:
     if sync_health_records_from_legacy_extra_data(session, child):
-        session.commit()
+        commit_with_retry(session)
         session.refresh(child)
 
 
@@ -479,7 +479,7 @@ def medication_add(
         medication_name=medication_name, administration_time=administration_time,
         dosage=dosage, note=note,
     )
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(
         url=f"/children/{child_id}/health/medications?notice=requested&record={record.id}",
         status_code=303,
@@ -502,7 +502,7 @@ def medication_administer(
         session, medication_id=medication_id,
         staff_name=current_user.name, staff_user_id=getattr(current_user, "user_id", None),
     )
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(
         url=f"/children/{child_id}/health/medications?notice=administered", status_code=303,
     )
@@ -524,7 +524,7 @@ def medication_confirm(
         session, medication_id=medication_id,
         staff_name=current_user.name, staff_user_id=getattr(current_user, "user_id", None),
     )
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(
         url=f"/children/{child_id}/health/medications?notice=confirmed", status_code=303,
     )
@@ -547,7 +547,7 @@ def medication_void(
         session, medication_id=medication_id,
         staff_name=current_user.name, reason=void_reason,
     )
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(
         url=f"/children/{child_id}/health/medications?notice=voided", status_code=303,
     )
@@ -661,7 +661,7 @@ def update_health_profile(
     profile.updated_at = now
     session.add(profile)
     sync_child_extra_data_from_health_records(session, child, profile=profile)
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url=f"/children/{child_id}/health/profile?notice=updated", status_code=303)
 
 
@@ -819,7 +819,7 @@ def save_allergy(
         previous_snapshot=previous_snapshot,
         previous_allergies=previous_allergies,
     )
-    session.commit()
+    commit_with_retry(session)
     notice_key = "updated" if existing_allergy is not None else "created"
     return RedirectResponse(url=f"/children/{child_id}/health/allergies?notice={notice_key}", status_code=303)
 
@@ -851,7 +851,7 @@ def deactivate_allergy(
         previous_snapshot=previous_snapshot,
         previous_allergies=previous_allergies,
     )
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url=f"/children/{child_id}/health/allergies?notice=deactivated", status_code=303)
 
 
@@ -882,7 +882,7 @@ def reactivate_allergy(
         previous_snapshot=previous_snapshot,
         previous_allergies=previous_allergies,
     )
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url=f"/children/{child_id}/health/allergies?notice=reactivated", status_code=303)
 
 
@@ -1104,7 +1104,7 @@ def create_health_check_record(
             record=new_record,
             created_by_name=current_user.name,
         )
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(
         url=f"/children/{child_id}/health/check-records?range={selected_range}&notice={'corrected' if record_id is not None else 'created'}",
         status_code=303,
@@ -1168,7 +1168,7 @@ def bulk_create_health_checks(
         session.add(rec)
         created_count += 1
 
-    session.commit()
+    commit_with_retry(session)
     return {"status": "ok", "created_count": created_count, "message": f"{created_count}名の午睡・健康記録を一括登録しました"}
 
 

@@ -1,19 +1,17 @@
 """機微情報（銀行口座番号・児童医療情報）の AES-256-GCM At-Rest 暗号化テスト。"""
 from __future__ import annotations
 
-import os
 import unittest
 from datetime import date
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import text
-from sqlmodel import Session, create_engine, select
+from sqlmodel import Session
 
 from models.core import Child, ChildHealthProfile, Classroom, Family, FamilyBillingProfile
 from security.crypto import (
     ENCRYPTION_PREFIX,
-    EncryptedString,
     decrypt_string,
     encrypt_string,
     mask_account_number,

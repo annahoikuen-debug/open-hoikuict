@@ -1,17 +1,12 @@
 import datetime as dt
-from unittest.mock import patch
 
 from shiftai.domain import (
     AgeClass,
-    CellState,
     ChildPlan,
     Contract,
     EmploymentType,
     FacilitySettings,
     Role,
-    ShiftDay,
-    Slot,
-    SolveResult,
     SolveStatus,
     StaffMember,
     StaffPreferences,

@@ -9,16 +9,8 @@ from fastapi.testclient import TestClient
 
 from serverless_solver.main import app
 from serverless_solver.schema import (
-    FacilityConfigSchema,
-    ShiftSlotSchema,
     ShiftSolveRequest,
-    ShiftSolveResponse,
     StaffItemSchema,
-)
-from shift_schedule.services.serverless_client import (
-    call_serverless_solve,
-    check_serverless_health,
-    is_serverless_configured,
 )
 
 
@@ -197,11 +189,10 @@ class TestServerlessSolverUnit(unittest.TestCase):
             self.assertNotIn("internal_solver_secret_trace", resp_500.text)
 
     def test_serverless_adapter_forwards_children_and_cell_slots(self):
-        from datetime import date
-        from unittest.mock import MagicMock, patch
+        from unittest.mock import patch
         from shiftai.domain import AgeClass, CellState
         from serverless_solver.adapter import execute_solve
-        from serverless_solver.schema import ChildPlanSchema, ShiftSolveRequest, StaffItemSchema
+        from serverless_solver.schema import ChildPlanSchema, ShiftSolveRequest
 
         req = ShiftSolveRequest(
             facility_id=1,
