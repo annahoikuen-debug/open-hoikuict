@@ -5,10 +5,11 @@ import unittest
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import unquote
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
 from sqlmodel import SQLModel, Session, create_engine, select
@@ -73,6 +74,29 @@ class PlanDocsIntegrationTests(unittest.TestCase):
                 yield session
 
         self.app.dependency_overrides[plan_docs_auth.get_session] = override_get_session
+
+        def override_staff_user(request: Request):
+            role = request.cookies.get(MOCK_ROLE_COOKIE)
+            if role is None:
+                plan_docs_auth._raise_login_required(request)
+            user_id = request.cookies.get(MOCK_CALENDAR_USER_COOKIE)
+            name = unquote(request.cookies.get(MOCK_STAFF_NAME_COOKIE, "Test Staff"))
+            with Session(self.engine) as lookup:
+                refs = tuple(
+                    c.name for c in lookup.exec(
+                        select(Classroom).order_by(Classroom.display_order, Classroom.id)
+                    ).all() if c.name
+                )
+            return plan_docs_auth.StaffUser(
+                role=plan_docs_auth.Role(role),
+                actor_ref=f"staff:{user_id}" if user_id else None,
+                nursery_ref=plan_docs_auth.DEFAULT_NURSERY_REF,
+                classroom_refs=refs or plan_docs_auth.DEFAULT_CLASSROOM_REFS,
+                name=name,
+                user_id=UUID(user_id) if user_id else None,
+            )
+
+        self.app.dependency_overrides[plan_docs_auth.resolve_plan_docs_staff_user] = override_staff_user
         self.client = TestClient(self.app)
 
     def tearDown(self):

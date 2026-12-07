@@ -3,7 +3,7 @@ version: '3.8'
 # 開発専用・未使用の compose ファイル。
 # 本番/運用では deploy/truenas/compose.yaml（SQLite 単一園、app サービス）を使用し、
 # 本ファイルはどこからも参照されていません。PostgreSQL / Redis は本ファイルでのみ
-# 定義され、requirements.txt に psycopg / redis は含まれていません。
+# 定義されています（ローカル開発・ワーカー検証用。単一園の本番運用は deploy/truenas/compose.yaml を使用）。
 # ポートは 127.0.0.1 にバインドし、外部へ公開しません。
 
 services:
@@ -21,7 +21,7 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-hoikuict} -d ${POSTGRES_DB:-hoikuict}"]
+      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-hoikuict} -d ${POSTGRES_DB:-hoikuict}" ]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -30,13 +30,13 @@ services:
     image: redis:7-alpine
     container_name: hoikuict-redis
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]
+    command: [ "redis-server", "--appendonly", "yes" ]
     ports:
       - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     volumes:
       - redisdata:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: [ "CMD", "redis-cli", "ping" ]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -45,7 +45,7 @@ services:
     build: .
     container_name: hoikuict-worker
     restart: unless-stopped
-    command: ["python", "worker.py"]
+    command: [ "python", "worker.py" ]
     depends_on:
       db:
         condition: service_healthy
@@ -60,7 +60,6 @@ services:
       resources:
         limits:
           memory: 2048M
-
 
 volumes:
   pgdata:
