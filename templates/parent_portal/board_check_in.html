@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}掲示板QR 登降園チェックイン | open-hoikuict{% endblock %}
 
 {% block content %}
@@ -109,7 +109,7 @@
       打刻を確定する
     </button>
   </form>
-  <script>
+  <script nonce="{{ request.state.csp_nonce }}">
   (() => {
     const wrapper = document.getElementById('board-pickup-person-wrapper');
     const radios = document.querySelectorAll('input[name="action"]');

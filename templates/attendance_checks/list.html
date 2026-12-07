@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}出欠確認 | open-hoikuict{% endblock %}
 
 {% block content %}
@@ -99,5 +99,5 @@
     <div class="flex justify-end gap-3"><button type="button" onclick="document.getElementById('verification-dialog').close()" class="rounded border px-4 py-2">戻る</button><button type="submit" class="rounded bg-indigo-600 px-4 py-2 text-white">記録する</button></div>
   </form>
 </dialog>
-<script src="/static/js/attendance-checks.js?v=20261124-1" defer></script>
+<script nonce="{{ request.state.csp_nonce }}" src="/static/js/attendance-checks.js?v=20261124-1" defer></script>
 {% endblock %}

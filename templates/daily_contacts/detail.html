@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}保護者連絡詳細 | open-hoikuict{% endblock %}
 
 {% block content %}
@@ -267,5 +267,5 @@
 </div></div>
 <dialog id="reply-leave-dialog" class="reply-dialog"><h2>入力中の変更があります</h2><p>保存してから移動しますか？</p><p data-dialog-error role="alert"></p><div class="reply-dialog-actions"><button type="button" data-leave="stay">入力を続ける</button><button type="button" data-leave="discard">保存せずに移動</button><button type="button" data-leave="save">下書き保存して移動</button></div></dialog>
 <dialog id="reply-publish-dialog" class="reply-dialog"><h2>この内容を保護者に公開しますか</h2><p>{{ child.full_name }} / {{ target_date_value }}</p><dl id="reply-publish-preview"></dl><p data-dialog-error role="alert"></p><div class="reply-dialog-actions"><button type="button" data-publish="back">修正に戻る</button><button type="button" data-publish="confirm">公開する</button></div></dialog>
-<script src="/static/js/daily-contact-reply.js?v=20260924" defer></script>
+<script nonce="{{ request.state.csp_nonce }}" src="/static/js/daily-contact-reply.js?v=20260924" defer></script>
 {% endblock %}

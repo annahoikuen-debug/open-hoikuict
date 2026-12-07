@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+﻿{% extends 'base.html' %}
 {% block title %}保護者の連絡項目 | open-hoikuict{% endblock %}
 {% block content %}
 <style>
@@ -71,7 +71,7 @@
 </div>
 {% endblock %}
 {% block body_end %}
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
 (() => {
  const form = document.getElementById('contact-settings-form');
  const sync = () => document.querySelectorAll('[data-method]').forEach(el => {el.hidden = el.dataset.method !== form.elements.mode.value;});

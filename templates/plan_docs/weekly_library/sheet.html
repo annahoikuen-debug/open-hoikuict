@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}週案を作成・編集 | hoiku-plan-docs{% endblock %}
 {% block head %}{{ super() }}<link rel="stylesheet" href="{{ static_asset_url('css/weekly-library.css') }}">{% endblock %}
 {% block content %}
@@ -33,7 +33,7 @@
   </fieldset></form>
   <dialog id="weekly-confirm"><h2>入力内容の確認</h2><p id="weekly-confirm-text"></p><div class="dialog-actions"><button type="button" id="weekly-confirm-no">やめる</button><button type="button" id="weekly-confirm-yes">続ける</button></div></dialog>
 </section>
-<script type="application/json" id="weekly-boot">{{ boot|tojson }}</script>
-<script type="application/json" id="weekly-draft-scope">{{ [user.nursery_ref, user.actor_ref]|tojson }}</script>
-<script src="{{ static_asset_url('js/weekly-review-feedback.js') }}"></script><script src="{{ static_asset_url('js/weekly-library.js') }}"></script>
+<script nonce="{{ request.state.csp_nonce }}" type="application/json" id="weekly-boot">{{ boot|tojson }}</script>
+<script nonce="{{ request.state.csp_nonce }}" type="application/json" id="weekly-draft-scope">{{ [user.nursery_ref, user.actor_ref]|tojson }}</script>
+<script nonce="{{ request.state.csp_nonce }}" src="{{ static_asset_url('js/weekly-review-feedback.js') }}"></script><script nonce="{{ request.state.csp_nonce }}" src="{{ static_asset_url('js/weekly-library.js') }}"></script>
 {% endblock %}

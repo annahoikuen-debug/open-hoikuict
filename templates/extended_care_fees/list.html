@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% from "shared/_closing_stepper.html" import closing_stepper %}
 {% block title %}延長保育料金 | open-hoikuict{% endblock %}
 
@@ -363,7 +363,7 @@
 {% endblock %}
 
 {% block body_end %}
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
   (() => {
     document.addEventListener("submit", async (event) => {
       const form = event.target.closest("form.js-inline-confirm");

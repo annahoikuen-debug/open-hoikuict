@@ -78,6 +78,11 @@ def readiness_probe() -> JSONResponse:
         "pending_jobs": get_queue_length(),
     }
 
+    # 4. シフト最適化ソルバー可用性
+    from shift_schedule.services.solve_jobs import solver_available
+
+    checks["solver"] = "ok" if solver_available() else "unavailable"
+
     http_status = status.HTTP_200_OK if is_healthy else status.HTTP_503_SERVICE_UNAVAILABLE
     return JSONResponse(
         status_code=http_status,

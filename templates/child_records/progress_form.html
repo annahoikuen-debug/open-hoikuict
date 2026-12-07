@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}{{ child.full_name }}の児童票入力 | open-hoikuict{% endblock %}
 
 {% block content %}
@@ -61,6 +61,6 @@
   </form>
   {% endif %}
 </div>
-<script src="/static/js/child-progress.js?v=20261108" defer></script>
+<script nonce="{{ request.state.csp_nonce }}" src="/static/js/child-progress.js?v=20261108" defer></script>
 {% endblock %}
 

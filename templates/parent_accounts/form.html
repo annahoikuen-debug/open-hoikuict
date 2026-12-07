@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}保護者アカウント編集 | open-hoikuict{% endblock %}
 
 {% block content %}
@@ -105,8 +105,8 @@
     </div>
   </form>
 </div>
-<script id="guardian-account-choices" type="application/json">{{ guardian_choices|tojson }}</script>
-<script>
+<script nonce="{{ request.state.csp_nonce }}" id="guardian-account-choices" type="application/json">{{ guardian_choices|tojson }}</script>
+<script nonce="{{ request.state.csp_nonce }}">
 (() => {
   const choices = JSON.parse(document.getElementById('guardian-account-choices').textContent);
   const selector = document.getElementById('guardian-link');

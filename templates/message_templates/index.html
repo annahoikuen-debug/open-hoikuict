@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}定型文テンプレート管理 | open-hoikuict{% endblock %}
 
 {% block content %}
@@ -148,7 +148,7 @@
   </form>
 </dialog>
 
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
   function openTemplateModal() {
     const form = document.getElementById('template-form');
     form.action = '/message-templates';

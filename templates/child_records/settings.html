@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}児童記録設定 | open-hoikuict{% endblock %}
 
 {% block content %}
@@ -146,7 +146,7 @@
 {% endblock %}
 
 {% block body_end %}
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
   (() => {
     const form = document.getElementById("child-record-settings-form");
     if (!form) return;

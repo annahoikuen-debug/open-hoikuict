@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% from "parent_portal/_contact_quick_inputs.html" import temperature_picker, choices %}
 {% from "shared/_pickup_fields.html" import pickup_fields %}
 {% block title %}日次連絡入力 | open-hoikuict{% endblock %}
@@ -380,7 +380,7 @@ selected_absence_reason else 'present') %}
 {% endblock %}
 
 {% block body_end %}
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
   (() => {
     const contactTypeInput = document.getElementById("contact_type");
     const modeInputs = Array.from(document.querySelectorAll('input[name="attendance_mode"]'));

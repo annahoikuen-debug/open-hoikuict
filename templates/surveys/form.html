@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}アンケート編集 | open-hoikuict{% endblock %}
 {% block head %}
 <style>
@@ -264,7 +264,7 @@
 {% endblock %}
 
 {% block body_end %}
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
 document.addEventListener("DOMContentLoaded", function () {
   const guide = document.getElementById("delivery-guide");
   if (!guide) return;

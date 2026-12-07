@@ -11,7 +11,7 @@ from sqlalchemy.orm import selectinload
 from sqlmodel import Session, select
 
 from auth import get_current_staff_user, require_can_edit
-from database import get_session
+from database import commit_with_retry, get_session
 from models import Classroom, Message, MessageAttachment
 from notice_content import _detected_file_type
 from time_utils import utc_now
@@ -239,7 +239,7 @@ def _create_message(
                 )
             )
 
-        session.commit()
+        commit_with_retry(session)
         session.refresh(message)
     except Exception:
         session.rollback()
@@ -464,7 +464,7 @@ def delete_message(
     message.updated_at = message.deleted_at
     message.deleted_by = str(getattr(current_user, "user_id", None) or current_user.name)
     session.add(message)
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url="/staff-rooms/", status_code=303)
 
 

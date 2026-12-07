@@ -29,7 +29,7 @@ from child_profile_history import (
 )
 from profile_photos import PhotoUploads, photo_uploads, save_photo, apply_family_photo_edits, photo_response
 from cache_service import invalidate_children_cache
-from database import get_session
+from database import commit_with_retry, get_session
 from family_support import (
     apply_family_shared_data,
     build_family_form_data,
@@ -832,7 +832,7 @@ def create_child(
     )
     from pims_service import sync_core_child_to_pims
     sync_core_child_to_pims(session, child)
-    session.commit()
+    commit_with_retry(session)
     invalidate_children_cache()
     return RedirectResponse(url="/children/", status_code=303)
 
@@ -896,7 +896,7 @@ def child_profile_history_list(
     child = _load_child(session, child_id)
     ensure_initial_child_profile_history(session, child)
     annotate_legacy_parent_request_histories(session, child_id)
-    session.commit()
+    commit_with_retry(session)
 
     histories = session.exec(
         select(ChildProfileHistory)
@@ -927,7 +927,7 @@ def child_profile_history_detail(
     require_child_record_manager(current_user)
     child = _load_child(session, child_id)
     if annotate_legacy_parent_request_histories(session, child_id):
-        session.commit()
+        commit_with_retry(session)
     history = session.exec(
         select(ChildProfileHistory).where(
             ChildProfileHistory.id == history_id,
@@ -1292,7 +1292,7 @@ def update_child(
     )
     from pims_service import sync_core_child_to_pims
     sync_core_child_to_pims(session, child)
-    session.commit()
+    commit_with_retry(session)
     invalidate_children_cache()
     return RedirectResponse(url="/children/", status_code=303)
 
@@ -1346,7 +1346,7 @@ def save_oral_order(request: Request, child_id: int, scope: str = Form(...), day
         save_order(session, child, day, "change" if day else "base", emergency_label, emergency_phone,
                    base_revision, day_revision, author=staff.name, actor_id=str(staff.user_id) if staff.user_id else None,
                    source="oral", informant=informant)
-        session.commit()
+        commit_with_retry(session)
     except HTTPException as exc:
         session.rollback()
         return _oral_order_page(request, session, staff, child, day, informant=informant,

@@ -1,4 +1,4 @@
-{% macro row(label='', phone='', optional_extra=false) %}
+﻿{% macro row(label='', phone='', optional_extra=false) %}
 <li class="mb-2 rounded-lg border bg-white p-3">
   <div class="grid gap-2 sm:grid-cols-2">
     <label>{{ 'その他の連絡先（任意）' if optional_extra else '連絡先の名前' }}<input class="block w-full rounded border p-2" name="emergency_label" maxlength="70" placeholder="例：祖母の携帯" value="{{ label }}"></label>
@@ -16,4 +16,4 @@
     {% for item in candidates %}<button type="button" class="m-1 rounded border p-2" data-add data-label="{{ item.label }}" data-phone="{{ item.phone }}">{{ item.label }}　{{ item.phone }}</button>{% endfor %}</details>{% endif %}
   <button type="button" class="rounded border bg-white p-2" data-add>{{ '連絡先を追加' if base_editor else 'この日だけの連絡先を追加' }}</button>
 </div>
-<script src="{{ static_asset_url('js/family-emergency.js') }}" defer></script>
+<script nonce="{{ request.state.csp_nonce }}" src="{{ static_asset_url('js/family-emergency.js') }}" defer></script>

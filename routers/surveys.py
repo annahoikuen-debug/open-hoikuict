@@ -12,7 +12,7 @@ from sqlalchemy.orm import selectinload
 from sqlmodel import Session, select
 
 from auth import get_current_staff_user, require_can_edit
-from database import get_session
+from database import commit_with_retry, get_session
 from models import (
     Child,
     Classroom,
@@ -496,7 +496,7 @@ def create_survey(
     replace_survey_questions(session, survey, question_specs)
     _maybe_notify_survey_published(session, survey, normalized_audience,
                                    normalized_status, actor_name=current_user.name)
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url="/surveys/", status_code=303)
 
 
@@ -578,7 +578,7 @@ def update_survey(
     session.add(survey)
     _maybe_notify_survey_published(session, survey, survey.audience_type,
                                    normalized_status, actor_name=current_user.name)
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url="/surveys/", status_code=303)
 
 
@@ -694,7 +694,7 @@ def update_result_viewers(survey_id: int, user_ids: list[str] = Form([]),
     session.flush()
     for user_id in selected:
         session.add(SurveyResultViewer(survey_id=survey_id, user_id=user_id, granted_by=current_user.name))
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(f"/surveys/{survey_id}/edit", status_code=303)
 
 
@@ -709,5 +709,5 @@ def trigger_survey_reminders(
         raise HTTPException(403, "編集権限が必要です")
     from notification_hub import send_survey_deadline_reminders
     notifications = send_survey_deadline_reminders(session, threshold_hours=hours)
-    session.commit()
+    commit_with_retry(session)
     return {"status": "ok", "sent_count": len(notifications)}

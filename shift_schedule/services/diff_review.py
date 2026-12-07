@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from database import commit_with_retry
+
 import json
 from collections.abc import Sequence
 from datetime import date
@@ -126,7 +128,7 @@ def create_proposal(
         created_at=utc_now(),
     )
     session.add(proposal)
-    session.commit()
+    commit_with_retry(session)
     session.refresh(proposal)
     return proposal
 
@@ -195,7 +197,7 @@ def apply_proposal(session: Session, proposal_id: int) -> int:
     plan.updated_at = utc_now()
     session.add(proposal)
     session.add(plan)
-    session.commit()
+    commit_with_retry(session)
     return applied_count
 
 
@@ -211,4 +213,4 @@ def reject_proposal(session: Session, proposal_id: int) -> None:
 
     proposal.status = "rejected"
     session.add(proposal)
-    session.commit()
+    commit_with_retry(session)

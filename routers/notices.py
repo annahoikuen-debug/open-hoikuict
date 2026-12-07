@@ -9,7 +9,7 @@ from sqlmodel import Session, select
 
 from auth import get_current_staff_user, require_admin, require_can_edit
 from common.optimistic_lock import claim_lock
-from database import get_session
+from database import commit_with_retry, get_session
 from models import (
     Child,
     Classroom,
@@ -429,7 +429,7 @@ def create_notice(
             stored_attachments,
             image_size=normalize_image_size(new_image_size),
         )
-        session.commit()
+        commit_with_retry(session)
     except Exception:
         session.rollback()
         cleanup_notice_uploads(item.storage_path for item in stored_attachments)
@@ -613,7 +613,7 @@ def update_notice(
             image_size=normalize_image_size(new_image_size),
             starting_order=next_order,
         )
-        session.commit()
+        commit_with_retry(session)
     except Exception:
         session.rollback()
         cleanup_notice_uploads(item.storage_path for item in stored_attachments)
@@ -642,7 +642,7 @@ def submit_notice_for_approval(
         action="submitted",
         current_user=current_user,
     )
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url=f"/notices/{notice.id}/preview", status_code=303)
 
 
@@ -710,7 +710,7 @@ def approve_notice(
             target_child_ids=numeric_child_ids,
             created_by_name=current_user.name,
         )
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url=f"/notices/{notice.id}/preview", status_code=303)
 
 
@@ -745,7 +745,7 @@ def reject_notice(
         current_user=current_user,
         comment=normalized_reason,
     )
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url=f"/notices/{notice.id}/preview", status_code=303)
 
 
@@ -771,7 +771,7 @@ def cancel_notice_submission(
         action="cancelled",
         current_user=current_user,
     )
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url=f"/notices/{notice.id}/preview", status_code=303)
 
 
@@ -803,7 +803,7 @@ def unpublish_notice(
         current_user=current_user,
         comment=reason,
     )
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url=f"/notices/{notice.id}/preview", status_code=303)
 
 

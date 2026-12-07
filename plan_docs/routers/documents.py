@@ -14,6 +14,7 @@ from child_records.settings import effective_config
 from models import Child, User
 from time_utils import ensure_utc_from_local, local_naive_now, parse_local_datetime_input
 
+from database import commit_with_retry
 from ..auth_adapter import CurrentUser, StaffUser, require_actor, require_admin, require_can_edit
 from ..contracts import DocumentStatus, DocumentType, normalize_status
 from ..db_models import PlanDocumentAttachmentRow
@@ -392,7 +393,7 @@ def save_reflection_draft(
         raise HTTPException(status_code=404, detail="日案が見つかりません")
     reflection_reviews.begin(repository.session)
     reflection_reviews.save_draft(repository.session, document, -1, [reflection_body], reflection_version, user.actor_ref)
-    repository.session.commit()
+    commit_with_retry(repository.session)
     reflection = reflection_for_document(repository.session, document_id)
     return HTMLResponse(_reflection_status_html(reflection))
 
@@ -415,7 +416,7 @@ def submit_daily_reflection(
         raise HTTPException(422, "振り返りを入力してください")
     reflection_reviews.begin(repository.session)
     reflection_reviews.save_draft(repository.session, document, -1, [reflection_body], reflection_version, user.actor_ref)
-    repository.session.commit()
+    commit_with_retry(repository.session)
     target = f"/plans/documents/{document_id}/reflections/-1/confirm" if action == "submit" else reflection_reviews.input_url(document_id, -1)
     return RedirectResponse(url=target, status_code=303)
 
@@ -923,7 +924,7 @@ async def upload_document_attachment(
         content=content,
     )
     repository.session.add(attachment)
-    repository.session.commit()
+    commit_with_retry(repository.session)
 
     if "application/json" in request.headers.get("accept", ""):
         return {
@@ -974,7 +975,7 @@ def delete_document_attachment(
         raise HTTPException(status_code=404, detail="添付ファイルが見つかりません")
 
     repository.session.delete(att)
-    repository.session.commit()
+    commit_with_retry(repository.session)
     return RedirectResponse(
         url=f"/plans/documents/{document_id}?message=添付画像を削除しました",
         status_code=303,

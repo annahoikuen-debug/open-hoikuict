@@ -6,7 +6,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlmodel import Session, select
 
 from auth import get_current_staff_user, require_can_edit
-from database import get_session
+from database import commit_with_retry, get_session
 from models import Classroom, Video, VideoStatus, VideoTargetType
 from template_utils import create_templates
 from time_utils import ensure_utc_from_local, utc_now
@@ -181,7 +181,7 @@ def create_video(
         updated_at=now,
     )
     session.add(video)
-    session.commit()
+    commit_with_retry(session)
     session.refresh(video)
 
     return RedirectResponse(url=f"/videos/{video.id}?created=1", status_code=303)
@@ -303,7 +303,7 @@ def update_video(
     video.updated_at = utc_now()
 
     session.add(video)
-    session.commit()
+    commit_with_retry(session)
 
     return RedirectResponse(url=f"/videos/{video.id}?updated=1", status_code=303)
 
@@ -319,5 +319,5 @@ def delete_video(
         raise HTTPException(status_code=404, detail="指定された動画が見つかりません。")
 
     session.delete(video)
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url="/videos?deleted=1", status_code=303)

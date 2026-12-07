@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}インポート・エクスポート | open-hoikuict{% endblock %}
 
 {% block content %}
@@ -316,7 +316,7 @@
 
 {% block body_end %}
 {{ super() }}
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
   (() => {
     const storageKey = "open-hoikuict.dataTransfers.visibleDatasets";
     const toggles = Array.from(document.querySelectorAll("[data-dataset-toggle]"));

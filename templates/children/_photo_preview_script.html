@@ -1,4 +1,4 @@
-<script>
+﻿<script nonce="{{ request.state.csp_nonce }}">
 document.querySelectorAll('[data-photo-input]').forEach((container) => {
   const input = container.querySelector('input[type="file"]');
   const preview = container.querySelector('[data-photo-preview]');

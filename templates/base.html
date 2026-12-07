@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="ja">
 
 <head>
@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png">
   <link rel="stylesheet" href="/static/css/tailwind.built.css">
-  <script src="/static/js/htmx.min.js"></script>
+  <script nonce="{{ request.state.csp_nonce }}" src="/static/js/htmx.min.js"></script>
   <link rel="stylesheet" href="/static/css/htmx-indicator.css">
   <style>
     @media print {
@@ -1341,7 +1341,7 @@ current_path.startswith('/parent-accounts/registration-qr') %}
                   class="mt-4 w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white hover:bg-indigo-700">閉じる</button>
               </div>
             </div>
-            <script>
+            <script nonce="{{ request.state.csp_nonce }}">
               (() => {
                 const openBtn = document.getElementById("global-open-qr-btn");
                 const modal = document.getElementById("global-parent-qr-modal");
@@ -1376,7 +1376,7 @@ current_path.startswith('/parent-accounts/registration-qr') %}
 
   {% block body_end %}{% endblock %}
   {% if not is_parent_portal %}
-  <script>
+  <script nonce="{{ request.state.csp_nonce }}">
     (() => {
       const sidebar = document.getElementById("staff-sidebar");
       const backdrop = document.getElementById("staff-sidebar-backdrop");
@@ -1560,7 +1560,7 @@ current_path.startswith('/parent-accounts/registration-qr') %}
     })();
   </script>
   {% endif %}
-  <script>
+  <script nonce="{{ request.state.csp_nonce }}">
     (() => {
       const token = document.querySelector('meta[name="csrf-token"]')?.content || "";
       const addToken = (root) => {
@@ -1588,7 +1588,7 @@ current_path.startswith('/parent-accounts/registration-qr') %}
   </script>
 
   <!-- 未保存入力の誤離脱防止ガード (BeforeUnload Guard) -->
-  <script>
+  <script nonce="{{ request.state.csp_nonce }}">
     (() => {
       let isFormDirty = false;
 
@@ -1645,7 +1645,7 @@ current_path.startswith('/parent-accounts/registration-qr') %}
     <button id="pwa-install-btn">インストール</button>
     <button id="pwa-dismiss">✕</button>
   </div>
-  <script>
+  <script nonce="{{ request.state.csp_nonce }}">
     (() => {
       let deferredPrompt;
       const banner = document.getElementById('pwa-install-banner');
@@ -1696,10 +1696,10 @@ current_path.startswith('/parent-accounts/registration-qr') %}
   {% if not is_parent_portal %}
   {% include "shared/shortcut_help.html" %}
   {% include "shared/template_picker.html" %}
-  <script src="/static/js/keyboard-shortcuts.js" defer></script>
-  <script src="/static/js/onboarding-tour.js" defer></script>
+  <script nonce="{{ request.state.csp_nonce }}" src="/static/js/keyboard-shortcuts.js" defer></script>
+  <script nonce="{{ request.state.csp_nonce }}" src="/static/js/onboarding-tour.js" defer></script>
   {% endif %}
-  <script src="/static/js/hoiku-autosave.js" defer></script>
+  <script nonce="{{ request.state.csp_nonce }}" src="/static/js/hoiku-autosave.js" defer></script>
 </body>
 
 </html>

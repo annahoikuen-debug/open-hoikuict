@@ -13,7 +13,7 @@ from sqlmodel import Session, select
 from attendance_checks_service import alarm_reason_labels, sync_attendance_alarm
 from attendance_checks_service import verification_label as attendance_verification_label
 from auth import get_current_staff_user, require_attendance_check_editor
-from database import get_session
+from database import commit_with_retry, get_session
 from facility_settings_service import is_smart_hud_enabled
 from models import (
     AttendanceAlarmState,
@@ -574,7 +574,7 @@ def record_contact_confirmation(
     ))
     session.flush()
     sync_attendance_alarm(session, child_id=child_id, target_date=day)
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(_build_redirect_url(
         target_day=day, selected_layout=_parse_layout(layout),
         selected_filter=_parse_filter(status_filter), selected_classroom_id=_parse_optional_int(classroom_id),
@@ -688,7 +688,7 @@ def update_attendance_verification(
         verification=verification,
         now=now,
     )
-    session.commit()
+    commit_with_retry(session)
 
     return result(notice)
 
@@ -768,7 +768,7 @@ def bulk_contact_confirmation(
             now=now,
         )
 
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(
         url=_build_redirect_url(
             target_day=day,
@@ -868,7 +868,7 @@ def quick_bulk_present(
         sync_attendance_alarm(session, child_id=cid, target_date=day, verification=verification, now=now)
         updated_count += 1
 
-    session.commit()
+    commit_with_retry(session)
 
     if _is_hx_request(request):
         context = _build_page_context(

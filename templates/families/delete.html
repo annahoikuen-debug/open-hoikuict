@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}家族の削除 | open-hoikuict{% endblock %}
 {% block content %}
 <a href="{{ list_url }}" class="text-sm text-indigo-600 hover:underline">← 家族一覧へ戻る</a>
@@ -76,5 +76,5 @@
 {% endif %}
 {% endblock %}
 {% block body_end %}
-<script src="/static/js/family-delete.js" defer></script>
+<script nonce="{{ request.state.csp_nonce }}" src="/static/js/family-delete.js" defer></script>
 {% endblock %}

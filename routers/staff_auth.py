@@ -21,7 +21,7 @@ from auth import (
     set_staff_cookies,
 )
 from auth_mail import send_auth_mail
-from database import get_session
+from database import commit_with_retry, get_session
 from local_auth import (
     ACTION_CODE_TTL_MINUTES,
     ACTIVATION_FAILURE_MESSAGE,
@@ -416,7 +416,7 @@ def local_staff_login(
         expires_at=utc_now() + MFA_CODE_TTL,
     )
     session.add(mfa_pending)
-    session.commit()
+    commit_with_retry(session)
 
     # メールでコードを送信（既存の auth_mail.send_auth_mail を流用）
     send_auth_mail(
@@ -571,7 +571,7 @@ def staff_mfa_verify_submit(
         staff_user_id=user.id,
         request=request,
     )
-    session.commit()
+    commit_with_retry(session)
 
     response = RedirectResponse(url=target, status_code=303)
     set_local_staff_session_cookie(
@@ -960,7 +960,7 @@ def remove_staff_user_from_list(
         user.updated_at = utc_now()
         session.add(user)
         disable_staff_authentication(session, user=user, changed_by_user_id=actor.id)
-        session.commit()
+        commit_with_retry(session)
     return RedirectResponse(url="/staff/users", status_code=303)
 
 
@@ -1276,7 +1276,7 @@ def update_staff_permissions(
     target_user.can_export_zengin = next_can_export_zengin
     target_user.updated_at = utc_now()
     session.add(target_user)
-    session.commit()
+    commit_with_retry(session)
     return _permissions_redirect(message=f"{target_user.display_name}さんの権限を更新しました。")
 
 
@@ -1340,7 +1340,7 @@ def create_staff_user(
         is_active=next_is_active,
     )
     session.add(user)
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(
         url=f"/staff/users/{user.id}/authentication",
         status_code=303,
@@ -1441,7 +1441,7 @@ def update_staff_user(
             user=user,
             changed_by_user_id=current_user.user_id,
         )
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url="/staff/users", status_code=303)
 
 
@@ -1606,7 +1606,7 @@ def add_staff_classroom_assignment(
         display_order=display_order,
     )
     session.add(assignment)
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url=f"/staff/users/{user.id}/classrooms", status_code=303)
 
 
@@ -1639,5 +1639,5 @@ def end_staff_classroom_assignment(
     assignment.ends_on = end_date
     assignment.updated_at = utc_now()
     session.add(assignment)
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url=f"/staff/users/{user.id}/classrooms", status_code=303)

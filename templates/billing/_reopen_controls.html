@@ -1,4 +1,4 @@
-{% macro reopen_button(export, month, level="", delta_amount=none, requested_by="", requested_at=none, pending=false, approver=false, withdrawable=false) -%}
+﻿{% macro reopen_button(export, month, level="", delta_amount=none, requested_by="", requested_at=none, pending=false, approver=false, withdrawable=false) -%}
 {% if pending %}
   {% if approver %}
   <button type="button" data-reopen-approve="{{ export.id }}" data-reopen-month="{{ month }}"
@@ -57,7 +57,7 @@
     </div>
   </form>
 </dialog>
-<script type="application/json" id="billing-reopen-initial">{{ reopen_initial|default(none)|tojson }}</script>
+<script nonce="{{ request.state.csp_nonce }}" type="application/json" id="billing-reopen-initial">{{ reopen_initial|default(none)|tojson }}</script>
 {% endif %}
 <link rel="stylesheet" href="{{ static_asset_url('css/billing-reopen.css') }}">
-<script src="{{ static_asset_url('js/billing-reopen.js') }}" defer></script>
+<script nonce="{{ request.state.csp_nonce }}" src="{{ static_asset_url('js/billing-reopen.js') }}" defer></script>

@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}お知らせ編集 | open-hoikuict{% endblock %}
 
 {% block head %}
@@ -221,7 +221,7 @@
   </form>
 </div>
 
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
 (() => {
   const form = document.getElementById('notice-form');
   const editor = document.getElementById('notice-editor');

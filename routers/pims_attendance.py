@@ -10,7 +10,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response, RedirectResp
 from sqlmodel import Session, select
 
 from auth import get_current_staff_user
-from database import get_session
+from database import commit_with_retry, get_session
 from kiosk_security import require_kiosk_or_staff_access
 from models.pims import PunchChild, PunchLog
 import pims_service
@@ -398,7 +398,7 @@ def toukouen_children_save(
         session.add(new_child)
         msg = f"園児「{new_child.name}」を新規登録しました。"
 
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(f"/toukouen/children?notice={quote(msg)}", status_code=303)
 
 
@@ -430,7 +430,7 @@ def toukouen_children_sync(
             )
             session.add(p_child)
             count += 1
-    session.commit()
+    commit_with_retry(session)
     msg = f"既存台帳から {count} 名の園児を同期しました。"
     return RedirectResponse(f"/toukouen/children?notice={quote(msg)}", status_code=303)
 

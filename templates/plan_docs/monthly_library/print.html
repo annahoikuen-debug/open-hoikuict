@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{ layout.title }}の印刷確認</title>
 <style>
@@ -25,5 +25,5 @@ main{padding:24px}.page{max-width:1123px;margin:0 auto 24px;box-shadow:0 2px 10p
 <text x="28.35" y="578.28" font-size="8">{% if fixture %}操作見本（架空データ）　{% endif %}{{ page.caption }}</text>
 <text x="813.55" y="578.28" font-size="8" text-anchor="end">{{ loop.index }} / {{ layout.pages|length }}</text>
 </svg></section>{% endfor %}</main>
-<script>document.fonts.load('9.5pt MonthlyExport').then(()=>document.fonts.ready).then(()=>{document.getElementById('print').disabled=false;document.getElementById('font-status').textContent='';}).catch(()=>{document.getElementById('font-status').textContent='日本語フォントを読み込めませんでした。PDFをダウンロードして印刷してください。';});</script>
+<script nonce="{{ request.state.csp_nonce }}">document.fonts.load('9.5pt MonthlyExport').then(()=>document.fonts.ready).then(()=>{document.getElementById('print').disabled=false;document.getElementById('font-status').textContent='';}).catch(()=>{document.getElementById('font-status').textContent='日本語フォントを読み込めませんでした。PDFをダウンロードして印刷してください。';});</script>
 </body></html>

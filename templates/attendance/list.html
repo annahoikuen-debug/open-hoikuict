@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}登降園管理 | open-hoikuict{% endblock %}
 
 {% block content %}
@@ -100,5 +100,5 @@
   </div>
 </div>
 
-<script src="/static/js/attendance-offline.js"></script>
+<script nonce="{{ request.state.csp_nonce }}" src="/static/js/attendance-offline.js"></script>
 {% endblock %}

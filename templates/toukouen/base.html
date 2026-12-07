@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="ja">
 
 <head>
@@ -100,7 +100,7 @@
   </footer>
 
   <!-- 共通スクリプト: 時計、音声再生、トースト -->
-  <script>
+  <script nonce="{{ request.state.csp_nonce }}">
     // 時計更新
     function updateClock() {
       const now = new Date();

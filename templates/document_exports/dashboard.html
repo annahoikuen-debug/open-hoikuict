@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 
 {% block content %}
 <div class="mb-6">
@@ -143,7 +143,7 @@
     </div>
 </div>
 
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
 function escapeHtml(str) {
     if (str === null || str === undefined) return '';
     return String(str)

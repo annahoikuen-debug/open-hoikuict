@@ -1,4 +1,4 @@
-{% extends "toukouen/base.html" %}
+﻿{% extends "toukouen/base.html" %}
 
 {% block title %}
   {% if mode == 'check_in' %}🌅 登園打刻
@@ -248,7 +248,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
 (() => {
   let currentMode = "{{ mode }}"; // 'check_in' | 'check_out' | 'absence'
   const MODE_LABELS = {

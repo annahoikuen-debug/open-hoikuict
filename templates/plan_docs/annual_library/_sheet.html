@@ -1,4 +1,4 @@
-<link rel="stylesheet" href="{{ static_asset_url('css/annual-library.css') }}">
+﻿<link rel="stylesheet" href="{{ static_asset_url('css/annual-library.css') }}">
 <div id="annual-plan-sheet" lang="ja" data-detail="{{ 'true' if detail_mode else 'false' }}">
   {% if request.app.state.annual_library_fixture is defined %}<p class="annual-preview-note no-print">実装検証用：保存先は独立した一時データベースです。取り込み元の本文を表示しています。</p>{% endif %}
   <header class="rd-chrome"><strong>年間指導計画</strong><span class="annual-status"></span><a class="annual-document-link" hidden>承認・文書情報</a></header>
@@ -43,5 +43,5 @@
     <footer class="no-print"><span id="annual-message" role="status" aria-live="polite"></span><span>本文を直接編集 · BS/Deleteで削除</span></footer>
   </main>
 </div>
-<script id="annual-library-boot" type="application/json">{{ boot | tojson }}</script>
-<script src="{{ static_asset_url('js/annual-library.js') }}" defer></script>
+<script nonce="{{ request.state.csp_nonce }}" id="annual-library-boot" type="application/json">{{ boot | tojson }}</script>
+<script nonce="{{ request.state.csp_nonce }}" src="{{ static_asset_url('js/annual-library.js') }}" defer></script>

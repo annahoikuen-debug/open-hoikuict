@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}家族編集 | open-hoikuict{% endblock %}
 
 {% from "children/_profile_inputs.html" import photo_input, sex_input %}
@@ -224,8 +224,8 @@
     </div>
   </form>
 </div>
-<script id="family-account-fields" type="application/json">{{ guardian_account_fields|tojson }}</script>
-<script>
+<script nonce="{{ request.state.csp_nonce }}" id="family-account-fields" type="application/json">{{ guardian_account_fields|tojson }}</script>
+<script nonce="{{ request.state.csp_nonce }}">
 (() => {
   const accounts = JSON.parse(document.getElementById('family-account-fields').textContent);
   for (const prefix of ['g1', 'g2']) {

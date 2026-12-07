@@ -1,4 +1,4 @@
-<script>
+﻿<script nonce="{{ request.state.csp_nonce }}">
   (() => {
     const storageKey = "hoikuict.calendar.display." + {{ current_user.id | string | tojson }};
     const preferences = { showSunday: false, sidebarOpen: true, createOpen: true };

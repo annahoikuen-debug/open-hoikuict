@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 
 {% block title %}連絡タイムライン | open-hoikuict{% endblock %}
 
@@ -107,7 +107,7 @@
   </div>
 </div>
 
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
   document.body.addEventListener("click", (event) => {
     if (!event.target.closest("[data-focus-reply-input]")) return;
     const panel = document.getElementById("thread-panel");

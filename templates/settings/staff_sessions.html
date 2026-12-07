@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}ログイン時間設定 | open-hoikuict{% endblock %}
 {% block content %}
 <div class="max-w-3xl space-y-5">
@@ -27,6 +27,6 @@
   </form>
   {% if latest %}<p class="text-sm text-slate-500">最終保存：{{ latest.changed_at | jst_datetime }} / {{ latest.changed_by_name_snapshot }}</p>{% endif %}
 </div>
-<script src="/static/js/staff-session-settings.js" defer></script>
-<script id="persisted-session-settings" type="application/json">{{ persisted | tojson }}</script>
+<script nonce="{{ request.state.csp_nonce }}" src="/static/js/staff-session-settings.js" defer></script>
+<script nonce="{{ request.state.csp_nonce }}" id="persisted-session-settings" type="application/json">{{ persisted | tojson }}</script>
 {% endblock %}

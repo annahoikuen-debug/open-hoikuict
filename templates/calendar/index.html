@@ -1,4 +1,4 @@
-{% extends "calendar_base.html" %}
+﻿{% extends "calendar_base.html" %}
 
 {% block title %}カレンダー{% endblock %}
 
@@ -15,7 +15,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
   (() => {
     const getModal = () => document.getElementById("event-modal");
 

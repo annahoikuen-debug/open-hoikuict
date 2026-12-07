@@ -33,5 +33,7 @@ jobs:
           HOIKUICT_ENABLE_MOCK_AUTH: "1"
           HOIKUICT_KIOSK_ACCESS_MODE: open
         run: python -m pytest -q --ignore=gen_bunnrei
+      - name: Production boot smoke test
+        run: python -m pytest tests/system/test_production_boot.py -q
       - name: Vendor Integrity Check (after test)
         run: python scripts/check_vendor_integrity.py

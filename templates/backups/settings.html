@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}バックアップ管理 | open-hoikuict{% endblock %}
 
 {% block content %}
@@ -144,9 +144,9 @@
 </section>
 
 {% if active_job %}
-<script>window.setTimeout(() => window.location.reload(), 5000);</script>
+<script nonce="{{ request.state.csp_nonce }}">window.setTimeout(() => window.location.reload(), 5000);</script>
 {% endif %}
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
   (() => {
     const frequency = document.getElementById('backup-frequency');
     const weekday = document.getElementById('backup-weekday-field');

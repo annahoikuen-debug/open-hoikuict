@@ -1287,32 +1287,9 @@ def seed_demo_billing_data(
     return _cycle_redirect(cycle.id, message=f"{cycle.year_month} の新規請求月を作成しました")
 
 
-@router.post("/zengin/{cycle_id}/create-ui")
-def create_zengin_export_from_ui(
-    cycle_id: int,
-    session: Session = Depends(get_session),
-    current_user=Depends(get_current_staff_user),
-):
-    require_zengin_exporter(session, current_user)
-    try:
-        export = create_zengin_export(session, cycle_id, created_by=current_user.name)
-    except ZenginError as exc:
-        return _dashboard_redirect(error=str(exc))
-    return _dashboard_redirect(message=f"Zengin出力を作成しました: export_id={export.id}")
+from routers.billing_exports import router as billing_exports_router
 
-
-@router.post("/zengin/exports/{export_id}/mark-submitted-ui")
-def mark_zengin_export_submitted_from_ui(
-    export_id: int,
-    session: Session = Depends(get_session),
-    current_user=Depends(get_current_staff_user),
-):
-    require_zengin_exporter(session, current_user)
-    try:
-        mark_zengin_export_submitted(session, export_id)
-    except ZenginError as exc:
-        return _dashboard_redirect(error=str(exc))
-    return _dashboard_redirect(message=f"銀行提出済みにしました: export_id={export_id}")
+router.include_router(billing_exports_router)
 
 
 @router.post("/zengin/exports/{export_id}/cancel-ui")

@@ -23,7 +23,7 @@ from auth import (
     require_can_edit,
 )
 from audit_logger import record_audit_event
-from database import get_session
+from database import commit_with_retry, get_session
 from models import Child, User
 from template_utils import create_templates
 from time_utils import local_today, utc_now
@@ -717,7 +717,7 @@ async def create_child_record(
         **values,
     )
     session.add(log)
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url=f"/children/{child_id}/records?created=1", status_code=303)
 
 
@@ -812,7 +812,7 @@ async def correct_child_record(
         setattr(log, key, value)
     log.updated_at = utc_now()
     session.add(log)
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url=f"/children/{child_id}/records?corrected=1", status_code=303)
 
 
@@ -843,7 +843,7 @@ async def void_child_record(
         log.void_reason = reason
         log.updated_at = utc_now()
         session.add(log)
-        session.commit()
+        commit_with_retry(session)
     return RedirectResponse(url=f"/children/{child_id}/records?voided=1", status_code=303)
 
 

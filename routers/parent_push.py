@@ -11,7 +11,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
 from auth import get_current_parent_account_id
-from database import get_session
+from database import commit_with_retry, get_session
 from models import (
     ParentAccount,
     ParentAccountStatus,
@@ -302,7 +302,7 @@ def register_subscription(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    session.commit()
+    commit_with_retry(session)
     session.refresh(subscription)
     set_parent_push_device_cookie(response, subscription.id)
     return _subscription_response(subscription)
@@ -328,7 +328,7 @@ def delete_current_subscription(
             subscription,
             reason="parent_unsubscribed",
         )
-        session.commit()
+        commit_with_retry(session)
     clear_parent_push_device_cookie(response)
     return {"status": "revoked" if subscription is not None else "not_found"}
 
@@ -458,7 +458,7 @@ def send_test_notification(request: Request, session: Session = Depends(get_sess
                 delivery_id=delivery.id, subscription_id=subscription.id
             )
         )
-        session.commit()
+        commit_with_retry(session)
     except IntegrityError:
         session.rollback()
         raise HTTPException(429, "テスト通知は60秒以上あけてお試しください") from None
@@ -512,7 +512,7 @@ def save_preferences(
         email_preference.attendance_confirmation_enabled = payload.email_enabled
         email_preference.updated_at = utc_now()
         session.add(email_preference)
-    session.commit()
+    commit_with_retry(session)
     session.refresh(preference)
     return {
         "push_enabled": preference.push_enabled,
@@ -548,7 +548,7 @@ def _record_receipt(
         raise HTTPException(
             status_code=409, detail="Receiptを記録できない状態です"
         ) from exc
-    session.commit()
+    commit_with_retry(session)
     session.refresh(target)
     return {"status": "recorded", "event": event}
 

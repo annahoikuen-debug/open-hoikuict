@@ -1,4 +1,4 @@
-{% extends "toukouen/base.html" %}
+﻿{% extends "toukouen/base.html" %}
 
 {% block title %}園児・世帯マスタ管理 | 登降園管理・ピムス連携システム{% endblock %}
 
@@ -193,7 +193,7 @@
   </div>
 </div>
 
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
 function openEditModalFromButton(btn) {
   document.getElementById('modal-title').textContent = '園児情報の編集';
   document.getElementById('form-is-edit').value = '1';

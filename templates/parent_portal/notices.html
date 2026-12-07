@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}お知らせ | open-hoikuict{% endblock %}
 
 {% block content %}
@@ -130,7 +130,7 @@
   {% endfor %}
 </div>
 
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
   let currentNoticeTab = 'all';
 
   function filterNoticeTab(tab) {

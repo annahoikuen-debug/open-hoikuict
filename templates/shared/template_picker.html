@@ -1,4 +1,4 @@
-<dialog id="message-template-picker-modal" class="p-0 rounded-2xl shadow-2xl backdrop:bg-slate-900/50 border-0 max-w-lg w-full">
+﻿<dialog id="message-template-picker-modal" class="p-0 rounded-2xl shadow-2xl backdrop:bg-slate-900/50 border-0 max-w-lg w-full">
   <div class="bg-white p-6 space-y-4">
     <div class="flex items-center justify-between border-b border-slate-100 pb-3">
       <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
@@ -18,7 +18,7 @@
   </div>
 </dialog>
 
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
   let activeTemplateTargetId = null;
 
   async function openMessageTemplatePicker(category, targetElementId) {

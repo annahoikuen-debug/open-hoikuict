@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}Excelから初期台帳を登録 | open-hoikuict{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="/static/css/initial-ledger.css">
@@ -20,7 +20,7 @@
 {% if plan.preview_token %}
 <form id="ledger-edit-form" action="/initial-ledger/repreview" method="post"><input type="hidden" name="csrf_token" value="{{ request.state.csrf_token|default('') }}"><input type="hidden" name="preview_token" value="{{ plan.preview_token }}"><input type="hidden" name="rows_json" id="ledger-rows-json">
 <div class="ledger-editor-nav"><label>編集する園児<select id="ledger-child-select"></select></label><button type="button" id="ledger-add-row">園児を1行追加</button><button type="button" id="ledger-remove-row">選択した行を除外</button></div><div id="ledger-editor"></div><p id="ledger-dirty" class="ledger-warnings" hidden>編集内容を再確認してください。番号と家庭名は再確認後に更新されます。</p><button type="submit" id="ledger-recheck">編集内容を再確認する</button></form>
-<script id="ledger-page-data" type="application/json">{{ {'rows':plan.rows,'children':plan.children,'fields':fields,'groups':groups}|tojson }}</script>
+<script nonce="{{ request.state.csp_nonce }}" id="ledger-page-data" type="application/json">{{ {'rows':plan.rows,'children':plan.children,'fields':fields,'groups':groups}|tojson }}</script>
 {% endif %}
 {% endif %}</section>
 {% if not plan.already_imported %}
@@ -32,5 +32,5 @@
 {% if plan.preview_token %}<form action="/initial-ledger/cancel" method="post"><input type="hidden" name="csrf_token" value="{{ request.state.csrf_token|default('') }}"><input type="hidden" name="preview_token" value="{{ plan.preview_token }}"><button type="submit">今回の読み込みを取り消す</button></form>{% endif %}
 {% endif %}
 <p class="ledger-help">初回登録用です。登録済み園児を変更する場合は園児台帳から編集してください。画面での修正は元のExcelに書き戻しません。</p>
-</div><script src="/static/js/initial-ledger.js" defer></script>
+</div><script nonce="{{ request.state.csp_nonce }}" src="/static/js/initial-ledger.js" defer></script>
 {% endblock %}

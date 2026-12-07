@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="ja">
 
 <head>
@@ -113,8 +113,8 @@
       style="min-height:32px;font-size:12px"
       class="rounded border border-slate-300 px-3 py-1 text-slate-500">全画面</button></div>
   {% block body_end %}
-  <script src="/guardian/assets/terminal.js?v=20260924" defer></script>
-  <script>
+  <script nonce="{{ request.state.csp_nonce }}" src="/guardian/assets/terminal.js?v=20260924" defer></script>
+  <script nonce="{{ request.state.csp_nonce }}">
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/guardian/guardian-service-worker.js', { scope: '/guardian/' })
         .then(reg => console.log('Guardian SW registered:', reg.scope))

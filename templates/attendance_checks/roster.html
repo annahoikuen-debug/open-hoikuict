@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}子どもの名前一覧 | open-hoikuict{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="/static/css/attendance-compact.css?v=20260924-2">
@@ -30,5 +30,5 @@
   <p class="text-sm">アラーム: <span data-detail="alarm"></span></p>
   <div class="flex flex-wrap gap-4 text-sm text-indigo-700">{% if current_user.can_edit %}<a data-detail-link="memo" class="underline">メモを書く</a>{% endif %}<a data-detail-link="records" class="underline">記録を見る</a><a data-detail-link="checks" class="underline">出欠確認へ</a><a data-detail-link="contact" class="underline">保護者連絡の詳細へ</a></div>
 </dialog>
-<script src="/static/js/attendance-roster.js?v=20260925-1" defer></script>
+<script nonce="{{ request.state.csp_nonce }}" src="/static/js/attendance-roster.js?v=20260925-1" defer></script>
 {% endblock %}

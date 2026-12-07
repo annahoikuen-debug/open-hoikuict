@@ -1,4 +1,4 @@
-{% extends "guardian/terminal_base.html" if terminal_mode else "base.html" %}
+﻿{% extends "guardian/terminal_base.html" if terminal_mode else "base.html" %}
 {% block title %}保存完了 | open-hoikuict{% endblock %}
 
 {% block content %}
@@ -13,7 +13,7 @@
 {% if terminal_mode %}
 <div data-terminal-return-url="{{ redirect_url }}" data-terminal-return-ms="{{ redirect_ms }}" hidden></div>
 {% else %}
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
   setTimeout(function () {
     window.location.href = "{{ redirect_url }}";
   }, {{ redirect_ms }});

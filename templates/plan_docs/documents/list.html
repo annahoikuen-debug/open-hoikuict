@@ -1,9 +1,9 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}帳票一覧 | hoiku-plan-docs{% endblock %}
 {% block head %}
   {{ super() }}
   <link rel="stylesheet" href="{{ static_asset_url('css/document-search.css') }}">
-  <script defer src="{{ static_asset_url('js/document-search.js') }}"></script>
+  <script nonce="{{ request.state.csp_nonce }}" defer src="{{ static_asset_url('js/document-search.js') }}"></script>
 {% endblock %}
 {% block content %}
   <section class="toolbar-band">

@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}料金マスタ・全銀口座振替設定 | open-hoikuict{% endblock %}
 {% block content %}
 <div class="max-w-6xl space-y-6">
@@ -469,7 +469,7 @@
   </form>
 </dialog>
 
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
   function openEditFeeModal(id, name, amount, taxableType, isActive, order) {
     const form = document.getElementById('edit-fee-item-form');
     form.action = `/billing/settings/fee-items/${id}/edit`;

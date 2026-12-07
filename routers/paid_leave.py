@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlmodel import Session, select
 
 from auth import StaffUser, get_current_staff_user, require_admin, require_can_edit
-from database import get_session
+from database import commit_with_retry, get_session
 from models import StaffPaidLeave, StaffPaidLeaveRequest
 from template_utils import create_templates
 from time_utils import utc_now
@@ -106,7 +106,7 @@ def apply_paid_leave(
         applied_at=utc_now(),
     )
     session.add(req)
-    session.commit()
+    commit_with_retry(session)
     session.refresh(req)
 
     return RedirectResponse(url="/paid-leave?applied=1", status_code=303)
@@ -156,7 +156,7 @@ def approve_paid_leave(
     req.decided_at = utc_now()
     req.decided_by = str(current_user.user_id)
     session.add(req)
-    session.commit()
+    commit_with_retry(session)
 
     return RedirectResponse(url="/paid-leave?approved=1", status_code=303)
 
@@ -182,6 +182,6 @@ def reject_paid_leave(
     req.decided_at = utc_now()
     req.decided_by = str(current_user.user_id)
     session.add(req)
-    session.commit()
+    commit_with_retry(session)
 
     return RedirectResponse(url="/paid-leave?rejected=1", status_code=303)

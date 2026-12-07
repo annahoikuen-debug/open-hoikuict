@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}保護者連絡一覧 | open-hoikuict{% endblock %}
 
 {% block content %}
@@ -195,5 +195,5 @@
 </div>
 {% endif %}
 </section>
-<script src="{{ static_asset_url('js/daily-contact-list.js') }}" defer></script>
+<script nonce="{{ request.state.csp_nonce }}" src="{{ static_asset_url('js/daily-contact-list.js') }}" defer></script>
 {% endblock %}

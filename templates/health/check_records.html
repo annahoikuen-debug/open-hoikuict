@@ -1,8 +1,8 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}{{ child.full_name }} 健診記録 | open-hoikuict{% endblock %}
 
 {% block head %}
-<script src="/static/js/chart.umd.min.js"></script>
+<script nonce="{{ request.state.csp_nonce }}" src="/static/js/chart.umd.min.js"></script>
 {% endblock %}
 
 {% block content %}
@@ -216,12 +216,12 @@
   </details>{% endfor %}</section>{% endif %}
 </div>
 
-<script id="measurement-chart-data" type="application/json">{{ chart_payload_json | safe }}</script>
+<script nonce="{{ request.state.csp_nonce }}" id="measurement-chart-data" type="application/json">{{ chart_payload_json | safe }}</script>
 {% endblock %}
 
 {% block body_end %}
 {{ super() }}
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
   (() => {
     const dataElement = document.getElementById("measurement-chart-data");
     if (!dataElement || typeof Chart === "undefined") {

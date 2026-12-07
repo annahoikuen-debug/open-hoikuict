@@ -13,9 +13,9 @@ import time
 from enum import IntEnum
 from typing import Any, Optional
 
-from sqlmodel import Session, select
+from sqlmodel import select
 
-from database import engine
+from database_tenants.dispatcher import open_tenant_session
 from shift_schedule.contracts import SolveJobStatus
 from shift_schedule.db_models import ShiftSolveJobs
 from time_utils import utc_now
@@ -74,7 +74,7 @@ class SolverManager:
                 self._tokens[job_id] = CancellationToken()
             return self._tokens[job_id]
 
-    def cancel_job(self, job_id: int) -> bool:
+    def cancel_job(self, job_id: int, *, facility_id: str | None = None) -> bool:
         """実行中または待機中ジョブに対して協調的キャンセルを要求する。"""
         with self._state_lock:
             token = self._tokens.get(job_id)
@@ -87,7 +87,7 @@ class SolverManager:
 
         # DB のステータスを即座に CANCELLED に更新
         try:
-            with Session(engine) as session:
+            with open_tenant_session(facility_id) as session:
                 job = session.exec(
                     select(ShiftSolveJobs).where(ShiftSolveJobs.id == job_id)
                 ).first()
@@ -111,7 +111,9 @@ class SolverManager:
             token = self._tokens.get(job_id)
             return token.is_cancelled() if token else False
 
-    def update_progress(self, job_id: int, payload: dict[str, Any]) -> None:
+    def update_progress(
+        self, job_id: int, payload: dict[str, Any], *, facility_id: str | None = None
+    ) -> None:
         """求解進捗をリアルタイムキャッシュに記録し、一定間隔でDBにも同期する。"""
         now = time.time()
         should_sync_db = False
@@ -131,7 +133,7 @@ class SolverManager:
 
         if should_sync_db:
             try:
-                with Session(engine) as session:
+                with open_tenant_session(facility_id) as session:
                     job = session.exec(
                         select(ShiftSolveJobs).where(ShiftSolveJobs.id == job_id)
                     ).first()
@@ -149,7 +151,7 @@ class SolverManager:
             except Exception as e:
                 logger.debug("Minor failure updating job progress in DB: %s", e)
 
-    def get_progress(self, job_id: int) -> dict[str, Any]:
+    def get_progress(self, job_id: int, *, facility_id: str | None = None) -> dict[str, Any]:
         """ジョブの最新進捗を取得する。メモリキャッシュを優先し、なければDBから復元。"""
         with self._state_lock:
             if job_id in self._progress:
@@ -157,7 +159,7 @@ class SolverManager:
 
         # DB から読み出し
         try:
-            with Session(engine) as session:
+            with open_tenant_session(facility_id) as session:
                 job = session.exec(
                     select(ShiftSolveJobs).where(ShiftSolveJobs.id == job_id)
                 ).first()

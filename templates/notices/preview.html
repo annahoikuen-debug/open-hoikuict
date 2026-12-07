@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}お知らせ確認 | open-hoikuict{% endblock %}
 
 {% block head %}
@@ -152,7 +152,7 @@
 {% endblock %}
 
 {% block body_end %}
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
   (() => {
     const forms = document.querySelectorAll('form.needs-lock-version');
     forms.forEach(form => {

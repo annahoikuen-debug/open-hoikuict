@@ -6,7 +6,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlmodel import Session, col, select
 
 from auth import get_current_staff_user, require_can_edit
-from database import get_session
+from database import commit_with_retry, get_session
 from models import MessageTemplate
 from template_utils import create_templates
 from time_utils import utc_now
@@ -75,7 +75,7 @@ def ensure_default_templates(session: Session) -> None:
                 updated_at=now,
             )
             session.add(t)
-        session.commit()
+        commit_with_retry(session)
 
 
 @router.get("", response_class=HTMLResponse)
@@ -162,7 +162,7 @@ def create_template(
         updated_at=utc_now(),
     )
     session.add(t)
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url="/message-templates", status_code=303)
 
 
@@ -189,7 +189,7 @@ def update_template(
     t.is_active = is_active
     t.updated_at = utc_now()
     session.add(t)
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url="/message-templates", status_code=303)
 
 
@@ -205,5 +205,5 @@ def delete_template(
     if not t:
         raise HTTPException(status_code=404, detail="定型文が見つかりません")
     session.delete(t)
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url="/message-templates", status_code=303)

@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}延長保育料金の設定 | open-hoikuict{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ static_asset_url('css/extended-care-settings.css') }}">{% endblock %}
 {% block content %}<div id="fee-settings" data-state="{{ settings_state|tojson|forceescape }}">
@@ -53,4 +53,4 @@
   <dialog id="confirm-dialog" aria-labelledby="confirm-title"><header><h2 id="confirm-title"></h2><button class="icon-button" data-close="confirm-dialog" aria-label="確認を閉じる">×</button></header><div class="dialog-body" id="confirm-body"></div><p class="error-box dialog-error" id="confirm-error" role="alert" hidden></p><footer><button data-close="confirm-dialog">入力に戻る</button><button id="confirm-save" class="primary">この設定を保存</button></footer></dialog>
   <dialog id="discard-dialog" aria-labelledby="discard-title"><header><h2 id="discard-title">入力内容を戻しますか？</h2></header><div class="dialog-body"><p id="discard-text"></p></div><footer><button data-close="discard-dialog">戻さず続ける</button><button id="discard-yes" class="danger">変更を破棄する</button></footer></dialog>
 <div id="toast" class="toast" role="status" hidden></div></div>{% endblock %}
-{% block body_end %}<script src="{{ static_asset_url('js/extended-care-calculator.js') }}" defer></script><script src="{{ static_asset_url('js/extended-care-settings.js') }}" defer></script>{% endblock %}
+{% block body_end %}<script nonce="{{ request.state.csp_nonce }}" src="{{ static_asset_url('js/extended-care-calculator.js') }}" defer></script><script nonce="{{ request.state.csp_nonce }}" src="{{ static_asset_url('js/extended-care-settings.js') }}" defer></script>{% endblock %}

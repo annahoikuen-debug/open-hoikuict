@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% from "shared/ui_macros.html" import autosave_banner, phrase_chips %}
 {% block title %}{{ '記録を訂正' if is_correction else '記録を追加' }} | open-hoikuict{% endblock %}
 
@@ -121,4 +121,4 @@
 {% endblock %}
 
 
-{% block body_end %}{{ super() }}<script src="/static/js/child-records.js?v=20260925-1" defer></script>{% endblock %}
+{% block body_end %}{{ super() }}<script nonce="{{ request.state.csp_nonce }}" src="/static/js/child-records.js?v=20260925-1" defer></script>{% endblock %}

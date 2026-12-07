@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}ご利用明細・請求 | open-hoikuict{% endblock %}
 
 {% block content %}
@@ -163,7 +163,7 @@
 {% endblock %}
 
 {% block body_end %}
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
   function switchBillingTab(tabName) {
     const realtimePanel = document.getElementById("tab-panel-realtime");
     const claimsPanel = document.getElementById("tab-panel-claims");

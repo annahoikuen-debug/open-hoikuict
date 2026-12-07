@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
@@ -34,7 +34,7 @@
       </div>
     </section>
   </main>
-  <script>
+  <script nonce="{{ request.state.csp_nonce }}">
     (() => {
       const clock = document.getElementById("current-time");
       if (!clock) return;

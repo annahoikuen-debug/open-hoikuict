@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 
 {% block title %}連絡帳 確認待ちリスト - open-hoikuict{% endblock %}
 
@@ -75,7 +75,7 @@
     </div>
     {% endfor %}
   </div>
-  <script>
+  <script nonce="{{ request.state.csp_nonce }}">
   (() => {
     const selectAll = document.getElementById('bulk-select-all');
     const cbs = Array.from(document.querySelectorAll('.bulk-reply-cb'));

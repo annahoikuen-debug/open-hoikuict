@@ -1,14 +1,14 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}{{ document.title }} | hoiku-plan-docs{% endblock %}
 {% block head %}
   {{ super() }}
   <link rel="stylesheet" href="{{ static_asset_url('css/document-search.css') }}">
-  <script defer src="{{ static_asset_url('js/document-search.js') }}"></script>
+  <script nonce="{{ request.state.csp_nonce }}" defer src="{{ static_asset_url('js/document-search.js') }}"></script>
   {% if document.weekly_sheet %}<link rel="stylesheet" href="{{ static_asset_url('css/weekly-library.css') }}">{% endif %}
   {% if document.document_type.value == "daily_plan" %}
     <link rel="stylesheet" href="/static/css/daily-plan-print.css">
     <link rel="stylesheet" href="{{ static_asset_url('css/daily-plan-review.css') }}">
-    <script defer src="{{ static_asset_url('js/daily-plan-review.js') }}"></script>
+    <script nonce="{{ request.state.csp_nonce }}" defer src="{{ static_asset_url('js/daily-plan-review.js') }}"></script>
   {% endif %}
 {% endblock %}
 {% block content %}
@@ -229,7 +229,7 @@
             <button class="button button--primary" type="submit" name="action" value="submit">承認確認へ進む</button>
           </div>
         </form>
-        <script src="{{ static_asset_url('js/daily-reflection-review.js') }}" defer></script>
+        <script nonce="{{ request.state.csp_nonce }}" src="{{ static_asset_url('js/daily-reflection-review.js') }}" defer></script>
       {% else %}
         <p class="daily-reflection-screen">{{ reflection.body if reflection and reflection.body else "未入力" }}</p>
       {% endif %}
@@ -429,9 +429,9 @@
 {% endblock %}
 {% block body_end %}
   {{ super() }}
-  {% if document.weekly_sheet %}<script src="{{ static_asset_url('js/weekly-review-feedback.js') }}"></script>{% endif %}
+  {% if document.weekly_sheet %}<script nonce="{{ request.state.csp_nonce }}" src="{{ static_asset_url('js/weekly-review-feedback.js') }}"></script>{% endif %}
   {% if document.document_type.value == "daily_plan" %}
-    <script src="/static/js/daily-plan-print.js"></script>
+    <script nonce="{{ request.state.csp_nonce }}" src="/static/js/daily-plan-print.js"></script>
   {% endif %}
 {% endblock %}
 

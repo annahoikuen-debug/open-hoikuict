@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}登降園管理 | open-hoikuict{% endblock %}
 
 {% block content %}
@@ -167,7 +167,7 @@
   </form>
 </div>
 
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
 (() => {
   const toggle = document.getElementById("attendance-search-toggle");
   const panel = document.getElementById("attendance-search-panel");
@@ -407,7 +407,7 @@
 {% endblock %}
 
 {% block body_end %}
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
   (() => {
     const toggle = document.getElementById('attendance-extended-toggle');
     const table = document.getElementById('attendance-table-scroll');

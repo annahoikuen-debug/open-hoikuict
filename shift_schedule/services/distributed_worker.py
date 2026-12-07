@@ -15,7 +15,7 @@ from typing import Any, Optional
 
 from sqlmodel import Session
 
-from database import engine
+from database_tenants.dispatcher import open_tenant_session
 from shift_schedule.contracts import SolveJobStatus
 from shift_schedule.db_models import ShiftSolveJobs
 from shift_schedule.services.solve_jobs import _run_solve_sync
@@ -55,7 +55,7 @@ def process_single_distributed_job(
     elapsed = round(time.perf_counter() - start_t, 3)
 
     # 完了後のジョブステータスを確認
-    with Session(engine) as sess:
+    with open_tenant_session(job_payload.get("facility_id")) as sess:
         job = sess.get(ShiftSolveJobs, job_id)
         status = job.status if job else SolveJobStatus.FAILED
         stats = json.loads(job.stats) if job and job.stats else {}

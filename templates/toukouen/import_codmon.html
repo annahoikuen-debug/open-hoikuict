@@ -1,4 +1,4 @@
-{% extends "toukouen/base.html" %}
+﻿{% extends "toukouen/base.html" %}
 
 {% block title %}コドモン公金管理CSV取込 | 登降園管理・ピムス連携システム{% endblock %}
 
@@ -95,7 +95,7 @@
 
 </div>
 
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
   const fileInput = document.getElementById('csv-file-input');
   const fileLabel = document.getElementById('file-name-label');
   if (fileInput && fileLabel) {

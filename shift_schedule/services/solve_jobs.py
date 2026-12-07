@@ -19,7 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 
 from pulp import PULP_CBC_CMD
-from sqlmodel import Session, select
+from sqlmodel import select
 
 from shiftai.local_rules import build_standard
 from shiftai.shift_patterns import default_patterns
@@ -44,7 +44,7 @@ from ..db_models import (
 from ..store import ShiftRepository, ShiftRepositoryDep
 from .diff_review import create_proposal
 from .solver_manager import JobPriority, solver_manager
-from database import engine
+from database import commit_with_retry
 from models import AttendanceRecord, Child, User
 from time_utils import utc_now
 
@@ -107,15 +107,28 @@ def get_cbc_solver(time_limit_sec: int | None = None) -> PULP_CBC_CMD:
     return solver
 
 
+def _format_user_error_message(exc: Exception) -> str:
+    """例外を現場職員向けの日本語エラーメッセージに変換する。"""
+    msg = str(exc).lower()
+    if "timeout" in msg or "timed out" in msg or isinstance(exc, TimeoutError):
+        return "シフト作成が制限時間内に完了しませんでした。対象期間や条件を少し緩めて再実行してください。"
+    if "infeasible" in msg:
+        return "シフト条件を満たす組み合わせが見つかりませんでした。休日希望や勤務時間条件を見直してください。"
+    return "シフト生成中に予期しないエラーが発生しました。時間をおいて再実行してください。"
+
+
 def _run_solve_sync(
     job_id: int,
     plan_id: int,
     target_month: str,
     staffing_standard_key: str,
     time_limit_sec: int,
+    facility_id: str | None = None,
 ) -> None:
     """同期求解ループ（ワーカースレッド内で実行）。月次一括階層的求解。"""
-    session = Session(engine)
+    from database_tenants.dispatcher import open_tenant_session
+
+    session = open_tenant_session(facility_id)
     repo: ShiftRepository = ShiftRepositoryDep(session)
     try:
         job = repo.get_job(job_id)
@@ -415,7 +428,7 @@ def _run_solve_sync(
                 payload=json.dumps(snapshot_payload, ensure_ascii=False),
             )
             session.add(snapshot)
-            session.commit()
+            commit_with_retry(session)
         except Exception:
             pass
 
@@ -447,7 +460,7 @@ def _run_solve_sync(
                 )
             except Exception as exc:  # noqa: BLE001
                 job.status = SolveJobStatus.FAILED
-                job.error_message = f"シフト生成中にエラーが発生しました: {str(exc)[:200]}"
+                job.error_message = _format_user_error_message(exc)
                 job.finished_at = utc_now()
                 repo.save_job(job)
                 return
@@ -557,17 +570,17 @@ def _run_solve_sync(
         job.stats = json.dumps(stats_payload, ensure_ascii=False)
         session.add(job)
 
-        session.commit()
+        commit_with_retry(session)
 
     except Exception as exc:  # noqa: BLE001
         try:
-            session2 = Session(engine)
+            session2 = open_tenant_session(facility_id)
             repo2: ShiftRepository = ShiftRepositoryDep(session2)
             try:
                 job = repo2.get_job(job_id)
                 if job:
                     job.status = SolveJobStatus.FAILED
-                    job.error_message = f"シフト生成中にエラーが発生しました: {str(exc)[:200]}"
+                    job.error_message = _format_user_error_message(exc)
                     job.finished_at = utc_now()
                     repo2.save_job(job)
             finally:
@@ -585,9 +598,12 @@ def schedule_solve(
     requested_by_user_id: int | None,
     time_limit_sec: int = 30,
     priority: int = JobPriority.INTERACTIVE,
+    facility_id: str | None = None,
 ) -> int:
     """求解ジョブをキューに登録し、ジョブIDを返す。優先度（1: URGENT, 2: INTERACTIVE, 3: BATCH）を指定可能。"""
-    with Session(engine) as session:
+    from database_tenants.dispatcher import open_tenant_session
+
+    with open_tenant_session(facility_id) as session:
         active_job = session.exec(
             select(ShiftSolveJobs).where(
                 ShiftSolveJobs.plan_id == plan_id,
@@ -597,7 +613,7 @@ def schedule_solve(
         if active_job is not None:
             raise RuntimeError(f"Plan {plan_id} has an active solve job ({active_job.id})")
 
-    session = Session(engine)
+    session = open_tenant_session(facility_id)
     repo: ShiftRepository = ShiftRepositoryDep(session)
     try:
         job = ShiftSolveJobs(
@@ -620,10 +636,12 @@ def schedule_solve(
     return job_id
 
 
-def process_next_solve_job() -> bool:
+def process_next_solve_job(facility_id: str | None = None) -> bool:
     """優先度付きキュー（PriorityQueue）順に QUEUED ジョブを取得して求解を実行する。"""
+    from database_tenants.dispatcher import open_tenant_session
+
     with _solve_lock:
-        with Session(engine) as session:
+        with open_tenant_session(facility_id) as session:
             next_job = session.exec(
                 select(ShiftSolveJobs)
                 .where(ShiftSolveJobs.status == SolveJobStatus.QUEUED)
@@ -642,7 +660,7 @@ def process_next_solve_job() -> bool:
                 next_job.finished_at = utc_now()
                 next_job.error_message = "実行前にキャンセルされました"
                 session.add(next_job)
-                session.commit()
+                commit_with_retry(session)
                 return True
 
             plan = session.exec(select(ShiftPlans).where(ShiftPlans.id == plan_id)).first()
@@ -651,7 +669,7 @@ def process_next_solve_job() -> bool:
                 next_job.error_message = f"plan {plan_id} が見つかりません"
                 next_job.finished_at = utc_now()
                 session.add(next_job)
-                session.commit()
+                commit_with_retry(session)
                 return True
 
             target_month = plan.target_month
@@ -660,7 +678,7 @@ def process_next_solve_job() -> bool:
             next_job.status = SolveJobStatus.RUNNING
             next_job.started_at = utc_now()
             session.add(next_job)
-            session.commit()
+            commit_with_retry(session)
 
         _run_solve_sync(
             job_id,
@@ -668,14 +686,17 @@ def process_next_solve_job() -> bool:
             target_month,
             staffing_standard_key,
             time_limit_sec,
+            facility_id=facility_id,
         )
         return True
 
 
-def recover_stale_jobs() -> int:
+def recover_stale_jobs(facility_id: str | None = None) -> int:
     """起動時に未完了のまま残った RUNNING ジョブを FAILED に更新して回復する。"""
+    from database_tenants.dispatcher import open_tenant_session
+
     recovered_count = 0
-    with Session(engine) as session:
+    with open_tenant_session(facility_id) as session:
         stale_jobs = session.exec(
             select(ShiftSolveJobs).where(
                 ShiftSolveJobs.status == SolveJobStatus.RUNNING,
@@ -688,7 +709,7 @@ def recover_stale_jobs() -> int:
             session.add(j)
             recovered_count += 1
         if recovered_count > 0:
-            session.commit()
+            commit_with_retry(session)
     return recovered_count
 
 

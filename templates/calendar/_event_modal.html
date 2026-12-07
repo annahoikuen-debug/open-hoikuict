@@ -1,4 +1,4 @@
-<div class="mx-auto my-4 max-w-2xl max-h-[calc(100vh-2rem)] overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl sm:my-8 sm:max-h-[calc(100vh-4rem)]">
+﻿<div class="mx-auto my-4 max-w-2xl max-h-[calc(100vh-2rem)] overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl sm:my-8 sm:max-h-[calc(100vh-4rem)]">
   <div class="mb-4 flex items-start justify-between gap-4">
     <div>
       <p class="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
@@ -146,7 +146,7 @@
   </form>
 </div>
 
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
   (() => {
     const modal = document.getElementById("event-modal");
     if (!modal) return;

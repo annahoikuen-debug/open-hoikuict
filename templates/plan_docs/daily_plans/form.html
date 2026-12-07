@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}日案作成 | hoiku-plan-docs{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="{{ static_asset_url('css/daily-example-list.css') }}">
@@ -203,7 +203,7 @@
       <button type="button" id="insertPreviousDayReflection" class="button button--secondary"
         data-target="daily_aims">前日の振り返りを挿入</button>
     </div>
-    <script>
+    <script nonce="{{ request.state.csp_nonce }}">
       document.getElementById("insertPreviousDayReflection")?.addEventListener("click", () => {
         const block = document.querySelector("[data-previous-day-reflection]");
         const target = document.getElementById("daily_aims") || document.querySelector('textarea[name="daily_aims"]');
@@ -318,7 +318,7 @@
           rows="4"></textarea></label></td>
   </tr>
 </template>
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
   (() => {
     document.querySelector(".daily-example-panel")?.addEventListener("click", (event) => {
       const closeButton = event.target.closest(".close-daily-example");
@@ -357,6 +357,6 @@
     });
   })();
 </script>
-<script src="{{ static_asset_url('js/daily-example-search.js') }}"></script>
-<script src="{{ static_asset_url('js/daily-plan-validation.js') }}"></script>
+<script nonce="{{ request.state.csp_nonce }}" src="{{ static_asset_url('js/daily-example-search.js') }}"></script>
+<script nonce="{{ request.state.csp_nonce }}" src="{{ static_asset_url('js/daily-plan-validation.js') }}"></script>
 {% endblock %}

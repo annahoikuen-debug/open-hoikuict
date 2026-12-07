@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+import logging
+import os
 import threading
 import time
 from dataclasses import dataclass, field
@@ -61,12 +63,35 @@ class RateLimiter:
             for k in empty_keys:
                 self._timestamps.pop(k, None)
 
+    def _check_redis(self, key: str) -> tuple[bool, int | None] | None:
+        redis_url = os.getenv("REDIS_URL", "").strip()
+        if not redis_url:
+            return None
+        try:
+            import redis  # type: ignore[import-not-found]
+
+            client = redis.Redis.from_url(redis_url, socket_connect_timeout=1, socket_timeout=1)
+            redis_key = f"hoikuict:ratelimit:{key}"
+            count = int(client.incr(redis_key))
+            if count == 1:
+                client.expire(redis_key, self.window_seconds)
+            if count > self.max_requests:
+                ttl = int(client.ttl(redis_key) or self.window_seconds)
+                return False, max(ttl, 1)
+            return True, None
+        except Exception as exc:  # noqa: BLE001
+            logging.getLogger(__name__).warning("Redis rate limit fallback to memory: %s", exc)
+            return None
+
     def check(self, key: str) -> tuple[bool, int | None]:
         """キーに対してリクエストを許可するか判定する。
 
         Returns:
             (許可可否, Retry-After秒数。拒否時のみ設定)
         """
+        redis_result = self._check_redis(key)
+        if redis_result is not None:
+            return redis_result
         now = self._now()
         with self._lock:
             self._check_counter += 1

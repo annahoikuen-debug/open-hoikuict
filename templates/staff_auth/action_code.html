@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 
 {% block title %}{{ action_label }}のご案内 | open-hoikuict{% endblock %}
 
@@ -45,5 +45,5 @@
   <a href="/staff/users" id="staff-code-back" class="staff-code-back no-print">職員管理へ戻る</a>
   <noscript><p class="staff-code-note no-print">ブラウザーの印刷機能から印刷できます。用紙に記載した有効期限を確認してください。</p></noscript>
 </div>
-<script src="{{ static_asset_url('js/staff-auth-handout.js') }}" defer></script>
+<script nonce="{{ request.state.csp_nonce }}" src="{{ static_asset_url('js/staff-auth-handout.js') }}" defer></script>
 {% endblock %}

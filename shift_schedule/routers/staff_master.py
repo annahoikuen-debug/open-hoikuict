@@ -9,6 +9,8 @@ POST /shifts/staff/import - CSV 一括取込
 
 from __future__ import annotations
 
+from database import commit_with_retry
+
 from datetime import date
 from typing import Optional
 from uuid import UUID
@@ -126,7 +128,7 @@ def staff_save_qualification(
         effective_to=eff_to_date,
     )
     repo.session.add(qual)
-    repo.session.commit()
+    commit_with_retry(repo.session)
 
     actor_id, actor_role = _extract_actor(request)
     record_audit_event(
@@ -195,7 +197,7 @@ def staff_save_contract(
         effective_to=eff_to_date,
     )
     repo.session.add(contract)
-    repo.session.commit()
+    commit_with_retry(repo.session)
 
     actor_id, actor_role = _extract_actor(request)
     record_audit_event(
@@ -236,7 +238,7 @@ def staff_save_preference(
         pref.avoid_early = avoid_early
         pref.avoid_late = avoid_late
     repo.session.add(pref)
-    repo.session.commit()
+    commit_with_retry(repo.session)
     return RedirectResponse(url="/shifts/staff", status_code=303)
 
 

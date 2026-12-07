@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% from "parent_portal/_contact_quick_inputs.html" import temperature_picker, choices %}
 {% from "shared/_pickup_fields.html" import pickup_fields %}
 {% block title %}きょうだい一括連絡 | open-hoikuict{% endblock %}
@@ -228,7 +228,7 @@
 {% endblock %}
 
 {% block body_end %}
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
   (() => {
     // 各園児カード内の出欠切り替えトグル
     document.querySelectorAll("[data-child-card]").forEach((card) => {

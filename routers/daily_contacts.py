@@ -19,7 +19,7 @@ from daily_contact_reply_fields import (
     reply_values_from_mapping,
 )
 from cache_service import get_cached_active_children, get_cached_classrooms
-from database import get_session
+from database import commit_with_retry, get_session
 from models import (
     AttendanceRecord,
     Child,
@@ -498,7 +498,7 @@ def save_daily_contact_reply(request: Request, child_id: int,
             ).values(**changes).execution_options(synchronize_session=False))
             if changed.rowcount != 1:
                 raise ValueError("concurrent update")
-        session.commit()
+        commit_with_retry(session)
     except (IntegrityError, ValueError):
         session.rollback()
         message = "別の職員が更新しています。入力を控えて画面を開き直し、最新の内容を確認してください。"
@@ -544,7 +544,7 @@ def approve_daily_contact_reply(
     reply.rejection_reason = None
     reply.updated_at = now
     session.add(reply)
-    session.commit()
+    commit_with_retry(session)
     session.refresh(reply)
     if request.headers.get("X-Reply-Request") == "1" or "application/json" in request.headers.get("accept", ""):
         return {"status": "ok", "message": "承認して公開しました"}
@@ -582,7 +582,7 @@ def bulk_approve_daily_contact_replies(
         reply.updated_at = now
         session.add(reply)
 
-    session.commit()
+    commit_with_retry(session)
     return {"status": "ok", "approved_count": len(replies)}
 
 
@@ -608,7 +608,7 @@ def reject_daily_contact_reply(
     reply.reviewed_at = now
     reply.updated_at = now
     session.add(reply)
-    session.commit()
+    commit_with_retry(session)
     session.refresh(reply)
     if request.headers.get("X-Reply-Request") == "1" or "application/json" in request.headers.get("accept", ""):
         return {"status": "ok", "message": "差し戻しました"}

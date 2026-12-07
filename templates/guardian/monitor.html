@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}保護者端末の接続状況 | open-hoikuict{% endblock %}
 {% block content %}
 {% include "settings/_back.html" %}
@@ -12,5 +12,5 @@
 <div class="flex flex-wrap items-center gap-2">監視時間（日本時間）<input aria-label="監視開始時" name="start_hour" type="number" min="0" max="23" value="{{ device.start_hour }}" class="w-20 rounded border p-2">時〜<input aria-label="監視終了時" name="end_hour" type="number" min="1" max="24" value="{{ device.end_hour }}" class="w-20 rounded border p-2">時</div>
 <button class="rounded bg-indigo-600 px-4 py-2 text-white">保存</button></form>{% else %}<p>登録済みKIOSKを開くと、この一覧に端末が表示されます。</p>{% endfor %}
 <a href="/" class="text-indigo-700 underline">ホームへ</a></div>
-<script>setTimeout(() => { if (!document.querySelector('form:focus-within')) location.reload(); }, 30000);</script>
+<script nonce="{{ request.state.csp_nonce }}">setTimeout(() => { if (!document.querySelector('form:focus-within')) location.reload(); }, 30000);</script>
 {% endblock %}

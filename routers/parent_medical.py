@@ -4,7 +4,7 @@ from sqlmodel import Session, select
 
 from auth import get_current_staff_user, require_can_edit, require_child_record_manager
 from child_health_service import get_or_create_child_health_profile
-from database import get_session
+from database import commit_with_retry, get_session
 from models import Child, ParentAccount, ParentAccountStatus, ParentChildLink, ParentMedicalResponse
 from parent_medical_service import (
     BLOOD_TYPES, FIELDS, STATES, UNANSWERED, XRAY_CHOICES, XRAY_QUESTION,
@@ -108,7 +108,7 @@ async def medical_form(request: Request, child_id: int, session: Session = Depen
                     answer.reviewed_at = utc_now()
 
                 session.add(answer)
-                session.commit()
+                commit_with_retry(session)
                 return RedirectResponse(PARENT.format(child_id=child_id) + "?sent=1", status_code=303)
     return templates.TemplateResponse(request, "parent_portal/medical.html", {
         "current_parent_user": parent, "parent_portal_mode": True, "child": child, "latest": latest, "labels": FIELDS,
@@ -147,7 +147,7 @@ def request_medical(child_id: int, parent_id: int = Form(...), session: Session 
     if not previous or previous.status not in ("pending", "requested", "returned"):
         session.add(ParentMedicalResponse(child_id=child_id, parent_account_id=parent_id,
                                          parent_name=parent.display_name, requested_by=current_user.name))
-        session.commit()
+        commit_with_retry(session)
     return RedirectResponse(STAFF.format(child_id=child_id), status_code=303)
 
 
@@ -180,5 +180,5 @@ def review_medical(child_id: int, response_id: int, action: str = Form(...), not
         raise HTTPException(400, "書き直してほしい内容を500文字以内で入力してください。")
     answer.reviewed_by, answer.reviewed_at = current_user.name, utc_now()
     session.add(answer)
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(STAFF.format(child_id=child_id), status_code=303)

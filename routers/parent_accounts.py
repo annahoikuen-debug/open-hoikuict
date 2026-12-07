@@ -12,7 +12,7 @@ from auth import (
     parent_auth_is_local_password,
     require_child_record_manager,
 )
-from database import get_session
+from database import commit_with_retry, get_session
 from parent_address_removal import remove_parent_address
 from family_support import (
     bind_parent_account_guardian,
@@ -275,7 +275,7 @@ def create_parent_account(
     if selected_family_id:
         _sync_related_families(session, {selected_family_id})
 
-    session.commit()
+    commit_with_retry(session)
     destination = f"/parent-accounts/{account.id}/authentication" if guardian_link and ":" in guardian_link and current_user.is_admin else "/parent-accounts/"
     return RedirectResponse(url=destination, status_code=303)
 
@@ -398,7 +398,7 @@ def update_parent_account(
     }
     _sync_related_families(session, family_ids)
 
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url="/parent-accounts/", status_code=303)
 
 
@@ -416,7 +416,7 @@ def mark_profile_notification_read(
     notification.is_read = True
     notification.read_at = utc_now()
     session.add(notification)
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url="/parent-accounts/", status_code=303)
 
 
@@ -451,7 +451,7 @@ def remove_email(account_id: int, reason: str = Form(""), confirmed: str = Form(
         remove_parent_address(session, account, actor=current_user, reason=reason)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse("/parent-accounts/", status_code=303)
 
 
@@ -492,7 +492,7 @@ def common_registration_settings(enabled: str = Form(...), session: Session = De
         event_type="parent_public_registration_setting", principal_type="staff", staff_user_id=current_user.user_id,
         result="success", reason_code="enabled" if settings.enabled else "disabled",
     ))
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse("/parent-accounts/registration-qr", status_code=303)
 
 

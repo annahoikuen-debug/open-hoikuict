@@ -14,7 +14,7 @@ from sqlalchemy import or_, update, func
 from sqlmodel import Session, select
 
 from auth import get_current_staff_user, require_can_edit, resolve_staff_principal
-from database import get_session
+from database import commit_with_retry, get_session
 from institutional_record_service import (
     fiscal_year_for_datetime,
     highlights_for_source,
@@ -189,7 +189,7 @@ def create_meeting_note(
         updated_by=display_name,
     )
     session.add(note)
-    session.commit()
+    commit_with_retry(session)
     session.refresh(note)
     return RedirectResponse(url=f"/meeting-notes/{note.id}", status_code=303)
 
@@ -274,7 +274,7 @@ def save_meeting_note(
         if note.lifecycle_status != "active":
             return JSONResponse({"status": "state_changed", **_note_content(note)}, status_code=409)
         return JSONResponse({"status": "conflict", **_note_content(note)}, status_code=409)
-    session.commit()
+    commit_with_retry(session)
     session.refresh(note)
     return {"status": "ok", "revision": _note_content(note)["revision"]}
 
@@ -333,7 +333,7 @@ async def change_meeting_note_state(note_id: int, action: str, payload: Lifecycl
     session.add(MeetingNoteAction(note_id=note_id, action=action, from_status=before, to_status=after,
                                  actor_user_id=str(current_user.user_id) if current_user.user_id else None,
                                  actor_name=_display_name(current_user), reason=payload.reason.strip() or None if action == "trash" else None))
-    session.commit()
+    commit_with_retry(session)
     session.refresh(note)
     await manager.invalidate(note_id, note)
     return _lifecycle_info(session, note, current_user)

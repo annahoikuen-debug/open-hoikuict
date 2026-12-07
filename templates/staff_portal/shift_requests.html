@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% from "shared/ui_macros.html" import autosave_banner, phrase_chips, status_badge %}
 
 {% block title %}希望休申請 | open-hoikuict{% endblock %}
@@ -125,7 +125,7 @@
   </section>
 </div>
 
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
   // リアルタイム出勤不可時間メーター & プリセット連動
   document.addEventListener('DOMContentLoaded', () => {
     const startTimeInput = document.getElementById('shift-start-time');

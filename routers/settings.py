@@ -7,7 +7,7 @@ from parent_contact_preview import render_preview
 from models import ParentContactFieldAudit
 
 from auth import get_current_staff_user
-from database import get_session
+from database import commit_with_retry, get_session
 from facility_settings_service import (
     DEFAULTS as FACILITY_DEFAULTS,
     get_board_qr_version,
@@ -110,7 +110,7 @@ def save_guardian_hours(request: Request, closing: str = Form("", alias="closing
     session.add(setting)
     session.add(GuardianHoursAudit(previous_closing_time=previous, closing_time=value,
                                   changed_by_name=actor.display_name, changed_by_user_id=actor.id))
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse("/settings/guardian-hours?saved=true", status_code=303)
 
 
@@ -202,7 +202,7 @@ def update_board_qr_settings(
         actor_name=actor.display_name,
         actor_user_id=actor.id,
     )
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(redirect_target, status_code=303)
 
 
@@ -331,7 +331,7 @@ def complete_onboarding_tour(
         )
         session.add(new_state)
 
-    session.commit()
+    commit_with_retry(session)
     return {"status": "ok", "tour_key": tour_key, "is_completed": True}
 
 
@@ -397,7 +397,7 @@ def reset_onboarding_tour(
     if state:
         state.is_completed = False
         session.add(state)
-        session.commit()
+        commit_with_retry(session)
 
     return {"status": "ok", "tour_key": tour_key, "is_completed": False}
 
@@ -453,7 +453,7 @@ def _setup_wizard_context(
     if facility_settings is None:
         facility_settings = FacilitySettings(id=1, **FACILITY_DEFAULTS, updated_at=utc_now())
         session.add(facility_settings)
-        session.commit()
+        commit_with_retry(session)
         session.refresh(facility_settings)
 
     shift_repo = SqlModelShiftRepository(session)
@@ -577,7 +577,7 @@ def setup_wizard_save_facility(
         actor_name=actor.display_name,
         actor_user_id=actor.id,
     )
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(
         f"/settings/setup-wizard?step=2&msg={quote('園の基本設定を保存しました。次はクラスを設定しましょう。')}",
         status_code=303,
@@ -605,7 +605,7 @@ def setup_wizard_save_classrooms(
             if name not in existing_names:
                 session.add(Classroom(name=name, display_order=order, updated_at=utc_now()))
                 added += 1
-        session.commit()
+        commit_with_retry(session)
         invalidate_classrooms_cache()
         msg = f"標準クラスを {added} 件追加しました。" if added else "標準クラスはすでに登録済みです。"
         return RedirectResponse(f"/settings/setup-wizard?step=2&msg={quote(msg)}", status_code=303)
@@ -617,7 +617,7 @@ def setup_wizard_save_classrooms(
         return RedirectResponse(f"/settings/setup-wizard?step=2&err={quote('同じ名前のクラスがすでに存在します。')}", status_code=303)
 
     session.add(Classroom(name=name_clean, display_order=max(1, display_order), updated_at=utc_now()))
-    session.commit()
+    commit_with_retry(session)
     invalidate_classrooms_cache()
     return RedirectResponse(f"/settings/setup-wizard?step=2&msg={quote(f'クラス「{name_clean}」を追加しました。')}", status_code=303)
 
@@ -660,7 +660,7 @@ def setup_wizard_add_staff(
             is_active=True,
         )
     )
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(
         f"/settings/setup-wizard?step=3&msg={quote(f'職員「{name_clean}」を登録しました。')}",
         status_code=303,

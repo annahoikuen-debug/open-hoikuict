@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}延長保育料金ルール設定 | open-hoikuict{% endblock %}
 
 {% block content %}
@@ -136,7 +136,7 @@
 </section>
 {% endblock %}
 {% block body_end %}
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
 document.querySelectorAll('[data-fee-rule-form]').forEach((form) => {
   const field = (name) => form.elements.namedItem(name);
   const refresh = () => {

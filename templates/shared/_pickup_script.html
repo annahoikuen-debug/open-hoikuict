@@ -1,4 +1,4 @@
-<script>
+﻿<script nonce="{{ request.state.csp_nonce }}">
 (() => {
   document.querySelectorAll('[data-pickup-fields]').forEach(root => {
     if (root.dataset.bound) return;

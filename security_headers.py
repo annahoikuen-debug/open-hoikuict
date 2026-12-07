@@ -28,7 +28,7 @@ from security_config import is_production
 
 def build_csp_header(nonce: str | None = None) -> str:
     """CSPヘッダー文字列を生成する。nonce が指定されている場合は script-src に追加する。"""
-    script_src = f"'self' 'unsafe-inline' 'nonce-{nonce}'" if nonce else "'self' 'unsafe-inline'"
+    script_src = f"'self' 'nonce-{nonce}'" if nonce else "'self' 'unsafe-inline'"
     return (
         "default-src 'self'; "
         f"script-src {script_src}; "
@@ -80,7 +80,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         # 最新ブラウザは 'unsafe-inline' を無視する。全テンプレートで nonce 属性の
         # 付与が完了するまでは、デフォルトでは nonce を CSP ヘッダーに注入せず、
         # 環境変数 HOIKUICT_CSP_NONCE_ENFORCE=1 が指定された場合のみ nonce を付与する。
-        enforce_nonce = os.getenv("HOIKUICT_CSP_NONCE_ENFORCE", "").strip().lower() in ("1", "true")
+        enforce_nonce = os.getenv("HOIKUICT_CSP_NONCE_ENFORCE", "1").strip().lower() in ("1", "true")
         header_nonce = nonce if enforce_nonce else None
         mutable_headers["Content-Security-Policy"] = build_csp_header(header_nonce)
 

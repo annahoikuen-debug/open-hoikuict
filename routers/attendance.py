@@ -892,7 +892,7 @@ def save_pickup(request: Request, child_id: int, date: str = Form(...),
         save_pickup_plan(session, child_id=child_id, day=day, revision=revision,
             planned_pickup_time=planned_pickup_time, pickup_person=pickup_person,
             actor_name=current_user.name, actor_user_id=current_user.user_id, source="staff")
-        session.commit()
+        commit_with_retry(session)
     except HTTPException as exc:
         session.rollback()
         session.refresh(record)
@@ -1148,7 +1148,7 @@ def bulk_check_in(
         except Exception:
             pass
 
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url=_build_redirect_url(day, return_query), status_code=303)
 
 
@@ -1204,6 +1204,6 @@ def bulk_check_out(
         except Exception:
             pass
 
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(url=_build_redirect_url(day, return_query), status_code=303)
 

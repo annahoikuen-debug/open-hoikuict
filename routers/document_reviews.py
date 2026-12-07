@@ -7,7 +7,7 @@ from sqlalchemy import update
 from sqlmodel import Session, select
 
 from auth import get_current_staff_user, require_can_edit
-from database import get_session
+from database import commit_with_retry, get_session
 from models import DocumentReviewRequest
 from template_utils import create_templates
 from time_utils import utc_now
@@ -123,7 +123,7 @@ def create_review(
             requested_by_name=current_user.name,
         )
         session.add(item)
-        session.commit()
+        commit_with_retry(session)
         session.refresh(item)
     except Exception:
         session.rollback()
@@ -209,7 +209,7 @@ def review_decision(
     if result.rowcount != 1:
         session.rollback()
         raise HTTPException(409, "この依頼は確認済みです。画面を開き直してください。")
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse(f"/document-reviews/{review_id}", status_code=303)
 
 
@@ -236,5 +236,5 @@ def dismiss_return_notification(
         )
         .values(return_acknowledged_at=utc_now())
     )
-    session.commit()
+    commit_with_retry(session)
     return RedirectResponse("/#returned-documents", status_code=303)

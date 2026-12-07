@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}保護者ホーム | open-hoikuict{% endblock %}
 
 {% block content %}
@@ -277,7 +277,7 @@
 {% endblock %}
 
 {% block body_end %}
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
   (() => {
     const modal = document.getElementById("qr-modal");
     const btnOpen = document.getElementById("btn-open-qr-modal");

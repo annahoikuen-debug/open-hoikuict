@@ -1,14 +1,14 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% set can_insert_daily_rows = document.document_type.value == "daily_plan" and document.schedule and document.schedule.layout == "daily_timeline" %}
 {% block title %}{{ document.title }} を修正 | hoiku-plan-docs{% endblock %}
 {% block head %}
   {% if daily_revision %}
     <link rel="stylesheet" href="{{ static_asset_url('css/daily-plan-review.css') }}">
-    <script defer src="{{ static_asset_url('js/daily-plan-review.js') }}"></script>
+    <script nonce="{{ request.state.csp_nonce }}" defer src="{{ static_asset_url('js/daily-plan-review.js') }}"></script>
   {% endif %}
   {% if can_insert_daily_rows %}
     <link rel="stylesheet" href="{{ static_asset_url('css/daily-plan-edit.css') }}">
-    <script src="{{ static_asset_url('js/daily-plan-edit.js') }}" defer></script>
+    <script nonce="{{ request.state.csp_nonce }}" src="{{ static_asset_url('js/daily-plan-edit.js') }}" defer></script>
   {% endif %}
 {% endblock %}
 {% block content %}

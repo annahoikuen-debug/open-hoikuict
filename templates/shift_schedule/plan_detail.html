@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 
 {% block title %}シフトプラン詳細 (AI最適化) | open-hoikuict{% endblock %}
 
@@ -648,7 +648,7 @@
         </tbody>
       </table>
     </div>
-    <script>
+    <script nonce="{{ request.state.csp_nonce }}">
     (() => {
       const filterInput = document.getElementById('shift-staff-filter');
       const toggleBtn = document.getElementById('toggle-shift-view-btn');
@@ -890,7 +890,7 @@
 <!-- ========================================================================= -->
 <!-- JavaScript: リアルタイム進捗・ポーリング・モーダル制御 -->
 <!-- ========================================================================= -->
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
 let currentJobId = null;
 let pollTimer = null;
 const PLAN_ID = {{ plan.id }};

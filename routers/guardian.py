@@ -10,7 +10,7 @@ from sqlalchemy import exists, or_, update
 from sqlalchemy.exc import IntegrityError
 
 from attendance_checks_service import sync_attendance_alarm
-from database import get_session
+from database import commit_with_retry, get_session
 from auth import get_current_staff_user
 from security_config import kiosk_access_mode
 from extended_care_fee_service import recalculate_attendance_charge
@@ -388,7 +388,7 @@ def guardian_pickup_commit(
             raise HTTPException(409, "別の操作で更新されています。最初の画面から確認してください。")
         session.refresh(record)
         sync_attendance_alarm(session, child_id=child_id, target_date=day, record=record)
-    session.commit()
+    commit_with_retry(session)
 
     return render_guardian(
         request,
@@ -456,7 +456,7 @@ def guardian_check_out_commit(
     session.refresh(record)
     recalculate_attendance_charge(session, record)
     sync_attendance_alarm(session, child_id=child_id, target_date=day, record=record, now=audit_now)
-    session.commit()
+    commit_with_retry(session)
 
     if is_terminal(request):
         return render_guardian(request, "guardian/pickup_done.html", {
@@ -524,7 +524,7 @@ def guardian_terminal_status(request: Request, session: Session = Depends(get_se
         terminal.last_seen_at = utc_now()
         session.add(terminal)
         try:
-            session.commit()
+            commit_with_retry(session)
         except IntegrityError:
             session.rollback()
     result = {"kiosk": True, "today": local_today().isoformat(), "server_time": utc_now().isoformat(), "closing_time": closing_time(session),
@@ -653,7 +653,7 @@ async def guardian_qr_commit(
         actual_pickup_person=actual_pickup_person,
         actor_name=parent.display_name,
     )
-    session.commit()
+    commit_with_retry(session)
 
     action_label = "登園" if action == "check_in" else "降園"
     child_names = [r.child.full_name if r.child else f"園児{r.child_id}" for r in records]
