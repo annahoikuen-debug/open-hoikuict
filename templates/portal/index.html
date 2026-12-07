@@ -3,95 +3,85 @@
 
 {% block content %}
 <div class="mx-auto max-w-7xl space-y-6">
-  {% if current_user.is_admin %}<div class="space-y-2" hx-get="/settings/guardian-terminals/alert" hx-trigger="every 30s" hx-swap="innerHTML">{% include "guardian/_monitor_alert.html" %}</div>{% endif %}
-  <section class="overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 p-6 text-white shadow-xl sm:p-8">
-    <div class="flex flex-col gap-6 xl:flex-row xl:items-end xl:justify-between">
+  {% if current_user.is_admin %}<div class="space-y-2" hx-get="/settings/guardian-terminals/alert"
+    hx-trigger="every 30s" hx-swap="innerHTML">{% include "guardian/_monitor_alert.html" %}</div>{% endif %}
+
+  <!-- ヘッダー：挨拶・日付・ユーザー情報（コンパクト） -->
+  <section
+    class="overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 p-6 text-white shadow-xl sm:p-8">
+    <div class="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
       <div>
         <p class="text-sm font-medium text-indigo-200">{{ portal_date }}</p>
-        <h1 class="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">{{ greeting }}、{{ staff_record.display_name }}さん</h1>
-        <div class="mt-4 flex flex-wrap items-center gap-2 text-sm text-slate-300">
-          <span class="rounded-full border border-white/15 bg-white/10 px-3 py-1">{{ staff_record.calendar_role_label }}</span>
+        <h1 class="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">{{ greeting }}、{{ staff_record.display_name }}さん
+        </h1>
+        <div class="mt-3 flex flex-wrap items-center gap-2 text-sm text-slate-300">
+          <span class="rounded-full border border-white/15 bg-white/10 px-3 py-1">{{ staff_record.calendar_role_label
+            }}</span>
           {% if assignment_names %}
-            <span>担当: {{ assignment_names | join('、') }}{% if assignment_remaining_count %}、ほか{{ assignment_remaining_count }}クラス{% endif %}</span>
+          <span>担当: {{ assignment_names | join('、') }}{% if assignment_remaining_count %}、ほか{{
+            assignment_remaining_count }}クラス{% endif %}</span>
           {% elif staff_record.staff_role == 'admin' %}
-            <span>担当クラス未設定</span>
+          <span>担当クラス未設定</span>
           {% else %}
-            <span class="text-amber-200">担当クラスが設定されていません</span>
+          <span class="text-amber-200">担当クラスが設定されていません</span>
           {% endif %}
         </div>
       </div>
-      {% set header_tile_count = (4 if staff_record.staff_role == 'admin' else 3) + (1 if returned_document_count else 0) %}
-      <div class="grid grid-cols-2 gap-3 sm:grid-cols-{{ header_tile_count }}">
-        {% if returned_document_count %}
-        <a href="#returned-documents" class="rounded-2xl border border-rose-300/50 bg-rose-400/20 px-4 py-3 hover:bg-rose-400/30">
-          <span class="block text-xs text-rose-100">差し戻し</span>
-          <strong class="mt-1 block text-2xl">{{ returned_document_count }}件</strong>
-        </a>
-        {% endif %}
-        {% if staff_record.staff_role == 'admin' %}
-        <a href="#pending-approvals" class="rounded-2xl border border-amber-300/30 bg-amber-300/15 px-4 py-3 backdrop-blur hover:bg-amber-300/20">
-          <span class="block text-xs text-amber-100">承認待ち</span>
-          <strong class="mt-1 block text-2xl">{{ approval_queue_count }}件</strong>
-        </a>
-        {% endif %}
-        <a href="{{ attention_url }}" class="rounded-2xl border border-white/10 bg-white/10 px-4 py-3 backdrop-blur hover:bg-white/15">
-          <span class="block text-xs text-slate-300">要確認</span>
-          <strong class="mt-1 block text-2xl">{{ attention_count }}件</strong>
-        </a>
-        <a href="#attendance" class="rounded-2xl border border-white/10 bg-white/10 px-4 py-3 backdrop-blur hover:bg-white/15">
-          <span class="block text-xs text-slate-300">在園中</span>
-          <strong class="mt-1 block text-2xl">{{ present_count }}名</strong>
-        </a>
-        <a href="#schedule" class="{% if header_tile_count % 2 %}col-span-2 {% endif %}rounded-2xl border border-white/10 bg-white/10 px-4 py-3 backdrop-blur hover:bg-white/15 sm:col-span-1">
-          <span class="block text-xs text-slate-300">次の予定</span>
-          {% if next_schedule %}
-          <strong class="mt-1 block truncate text-sm">{{ next_schedule.time_label }} {{ next_schedule.title }}</strong>
-          {% else %}
-          <strong class="mt-1 block text-sm">予定なし</strong>
-          {% endif %}
-        </a>
-      </div>
-    </div>
-    <div class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4 text-xs text-slate-400">
-      <span>最終更新 {{ updated_time }}</span>
-      <div class="flex items-center gap-2">
-        {% if is_simple_mode_feature_enabled %}
+      <div class="flex flex-col items-end gap-2">
+        <div class="flex items-center gap-2 text-xs text-slate-400">
+          <span>最終更新</span>
+          <span class="text-slate-200">{{ updated_time }}</span>
+        </div>
+        <div class="flex items-center gap-2">
+          {% if is_simple_mode_feature_enabled %}
           {% if show_simple_mode %}
-          <a href="/?simple=0" class="inline-flex items-center gap-1.5 rounded-lg border border-indigo-400/60 bg-indigo-600/30 px-3 py-1.5 text-xs font-bold text-indigo-200 hover:bg-indigo-600/50 transition-colors shadow-sm" title="通常の詳細ダッシュボード表示に切り替えます">
+          <a href="/?simple=0"
+            class="inline-flex items-center gap-1.5 rounded-lg border border-indigo-400/60 bg-indigo-600/30 px-3 py-1.5 text-xs font-bold text-indigo-200 hover:bg-indigo-600/50 transition-colors shadow-sm"
+            title="通常の詳細ダッシュボード表示に切り替えます">
             <span>📋 通常ホームへ</span>
           </a>
           {% else %}
-          <a href="/?simple=1" class="inline-flex items-center gap-1.5 rounded-lg border border-pink-400/60 bg-pink-600/30 px-3 py-1.5 text-xs font-bold text-pink-200 hover:bg-pink-600/50 transition-colors shadow-sm" title="大きな文字と押しやすいボタンのかんたん画面に切り替えます">
+          <a href="/?simple=1"
+            class="inline-flex items-center gap-1.5 rounded-lg border border-pink-400/60 bg-pink-600/30 px-3 py-1.5 text-xs font-bold text-pink-200 hover:bg-pink-600/50 transition-colors shadow-sm"
+            title="大きな文字と押しやすいボタンのかんたん画面に切り替えます">
             <span>🌸 かんたんモードへ</span>
           </a>
           {% endif %}
-        {% endif %}
-        <a href="/" class="rounded-lg border border-white/15 px-3 py-2 text-slate-200 hover:bg-white/10">更新</a>
+          {% endif %}
+          <a href="/" class="rounded-lg border border-white/15 px-3 py-2 text-slate-200 hover:bg-white/10">更新</a>
+        </div>
       </div>
     </div>
   </section>
 
   {# 改善案9: 時間帯連動ネクスト・アクション・コマンドバー #}
   {% if is_simple_mode_feature_enabled and next_action %}
-  <section class="overflow-hidden rounded-2xl border-2 border-indigo-300 bg-gradient-to-r from-indigo-900 via-slate-900 to-indigo-950 p-4 sm:p-5 text-white shadow-md">
+  <section
+    class="overflow-hidden rounded-2xl border-2 border-indigo-300 bg-gradient-to-r from-indigo-900 via-slate-900 to-indigo-950 p-4 sm:p-5 text-white shadow-md">
     <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
       <div class="space-y-1">
         <div class="flex items-center gap-2">
           <span class="text-xl">{{ next_action.icon }}</span>
-          <span class="rounded-full bg-indigo-500/30 px-2.5 py-0.5 text-xs font-bold text-indigo-300 border border-indigo-400/40">{{ next_action.time_badge }}</span>
+          <span
+            class="rounded-full bg-indigo-500/30 px-2.5 py-0.5 text-xs font-bold text-indigo-300 border border-indigo-400/40">{{
+            next_action.time_badge }}</span>
           <span class="text-[11px] text-indigo-200/70">推奨ルーチン</span>
         </div>
         <p class="text-sm font-semibold text-white">{{ next_action.headline }}</p>
       </div>
       <div class="flex flex-wrap items-center gap-3">
-        <a href="{{ next_action.primary_action.url }}" class="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 px-5 py-2.5 text-sm font-bold text-white shadow-lg transition-transform active:scale-95">
-          <span>⚡ {{ next_action.primary_action.title }}</span>
-          <span class="rounded bg-black/20 px-1.5 py-0.5 text-[10px] font-bold">{{ next_action.primary_action.badge }}</span>
+        <a href="{{ next_action.primary_action.url }}"
+          class="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 px-5 py-2.5 text-sm font-bold text-white shadow-lg transition-transform active:scale-95">
+          <img src="/static/icons/attention.png" alt="アクション" class="w-4 h-4 mr-1" loading="lazy">
+          {{ next_action.primary_action.title }}
+          <span class="rounded bg-black/20 px-1.5 py-0.5 text-[10px] font-bold">{{ next_action.primary_action.badge
+            }}</span>
         </a>
         {% if next_action.secondary_actions %}
         <div class="flex items-center gap-2 text-xs">
           {% for sec in next_action.secondary_actions %}
-          <a href="{{ sec.url }}" class="rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-slate-200 hover:bg-white/20 transition-colors">
+          <a href="{{ sec.url }}"
+            class="rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-slate-200 hover:bg-white/20 transition-colors">
             {{ sec.title }}
           </a>
           {% endfor %}
@@ -102,48 +92,54 @@
   </section>
   {% endif %}
 
-  {# 改善案9: かんたんモード特大クイックアクセスカード（シニア・パート向け高アクセシビリティUI） #}
-  {% if is_simple_mode_feature_enabled and show_simple_mode %}
-  <section class="rounded-3xl border-2 border-pink-200/80 bg-gradient-to-br from-pink-50/50 via-white to-indigo-50/50 p-6 shadow-sm">
-    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-pink-100 pb-4">
+  {# メイン：アイコンメインのクイックアクセスグリッド（4×4） #}
+  <section class="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+    <div class="flex items-start justify-between gap-3 mb-4">
       <div>
-        <div class="flex items-center gap-2">
-          <span class="text-2xl">🌸</span>
-          <h2 class="text-xl font-black text-slate-900 tracking-tight">かんたん業務メニュー</h2>
-          <span class="rounded-full bg-pink-100 px-3 py-0.5 text-xs font-bold text-pink-700 border border-pink-200">シンプルモード</span>
-        </div>
-        <p class="mt-1 text-xs text-slate-600">日常業務でよく使うメニューを大きなボタンで配置しています。タップしてすぐに開始できます。</p>
+        <p class="text-xs font-bold uppercase tracking-[0.2em] text-indigo-600">Quick Access</p>
+        <h2 class="mt-1 text-xl font-bold text-slate-900">よく使う機能</h2>
       </div>
-      <div class="text-xs text-slate-500">
-        ボタンサイズ: <b class="text-indigo-600">特大</b> ｜ 押しやすさ重視
-      </div>
+      <a href="/staff/attention" class="text-sm font-semibold text-indigo-600 hover:underline">すべて見る →</a>
     </div>
 
-    <!-- カスタマイズされた特大クイックアクセスグリッド -->
-    <div class="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-      {% for tile in simple_tiles %}
-      <a href="{{ tile.url }}" class="group flex items-center gap-4 rounded-2xl border-2 border-slate-200/80 bg-white p-5 shadow-sm hover:border-indigo-400 hover:shadow-md hover:bg-indigo-50/30 transition-all active:scale-98">
-        <span class="flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100 text-3xl group-hover:bg-indigo-100 group-hover:scale-105 transition-all shrink-0">
-          {{ tile.icon }}
-        </span>
-        <div class="min-w-0 flex-1">
-          <div class="flex items-center justify-between">
-            <h3 class="text-lg font-black text-slate-900 group-hover:text-indigo-600 transition-colors">{{ tile.label }}</h3>
-            <span class="text-slate-400 group-hover:translate-x-1 group-hover:text-indigo-600 transition-all text-sm font-bold">開く ➔</span>
-          </div>
-          <p class="mt-1 text-xs text-slate-500 truncate">{{ tile.desc }}</p>
-        </div>
+    <!-- アイコングリッド：レスポンシブ 2列→3列→4列 -->
+    <nav class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3" aria-label="よく使う機能">
+      {% set dashboard_tiles = [
+      {"key": "attendance_checks", "label": "出欠確認", "icon": "📝", "url": "/attendance-checks/", "desc": "朝の点呼・目視確認"},
+      {"key": "attendance", "label": "登降園管理", "icon": "🕒", "url": "/attendance/", "desc": "園児の登園・降園打刻"},
+      {"key": "daily_contacts", "label": "日次連絡", "icon": "📖", "url": "/daily-contacts/", "desc": "保護者連絡・返信作成"},
+      {"key": "health", "label": "健康・午睡", "icon": "🌡️", "url": "/nap-checks", "desc": "検温・SIDS午睡チェック"},
+      {"key": "notices", "label": "お知らせ", "icon": "📢", "url": "/notices/", "desc": "保護者向け連絡・掲示"},
+      {"key": "plans", "label": "指導計画", "icon": "📋", "url": "/plans/", "desc": "月案・週案・日案作成"},
+      {"key": "calendar", "label": "カレンダー", "icon": "📅", "url": "/calendar", "desc": "行事予定・シフト確認"},
+      {"key": "staff_rooms", "label": "職員ルーム", "icon": "💬", "url": "/staff-rooms/", "desc": "園内掲示板・情報共有"},
+      {"key": "children", "label": "園児一覧", "icon": "👶", "url": "/children", "desc": "園児情報の確認・編集"},
+      {"key": "child_records", "label": "児童票", "icon": "📄", "url": "/child-records/progress", "desc": "児童票作成状況"},
+      {"key": "document_reviews", "label": "文書確認", "icon": "📋", "url": "/document-reviews/", "desc": "帳票の確認依頼"},
+      {"key": "settings", "label": "施設設定", "icon": "⚙️", "url": "/settings", "desc": "園の基本設定"},
+      {"key": "staff_users", "label": "職員管理", "icon": "👥", "url": "/staff/users", "desc": "職員情報・権限管理"},
+      {"key": "billing", "label": "請求管理", "icon": "💴", "url": "/billing", "desc": "保育料・請求管理"},
+      {"key": "reports", "label": "レポート", "icon": "📊", "url": "/reports", "desc": "集計・分析レポート"},
+      {"key": "attention", "label": "要確認", "icon": "⚠️", "url": "/staff/attention", "desc": "未読・未回答の確認"}
+      ] %}
+      {% for tile in dashboard_tiles %}
+      <a href="{{ tile.url }}"
+        class="group flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 p-4 text-center transition-all duration-200 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 hover:shadow-lg hover:-translate-y-1 active:scale-95">
+        class="w-10 h-10 sm:w-12 sm:h-12 mb-1.5 group-hover:scale-110 transition-transform duration-200 shrink-0
+        icon-pixel"
+        loading="lazy">
+        <span class="text-sm font-medium text-slate-700 group-hover:text-indigo-700 transition-colors leading-tight">{{
+          tile.label }}</span>
+        class="w-10 h-10 sm:w-12 sm:h-12 mb-1.5 group-hover:scale-110 transition-transform duration-200 shrink-0
+        icon-pixel"
+        loading="lazy">
+        <span class="text-sm font-medium text-slate-700 group-hover:text-indigo-700 transition-colors leading-tight">{{
+          tile.label }}</span>
+        <span class="text-[10px] text-slate-400 mt-0.5">{{ tile.desc }}</span>
       </a>
       {% endfor %}
-    </div>
-
-    <div class="mt-6 flex justify-center pt-2">
-      <a href="#attendance" class="text-xs font-bold text-slate-500 hover:text-indigo-600 underline flex items-center gap-1">
-        <span>詳細な在園状況や全体の予定を見る ⬇️</span>
-      </a>
-    </div>
+    </nav>
   </section>
-  {% endif %}
 
   {% include "portal/_returned_documents.html" %}
 
@@ -168,12 +164,16 @@
       {% for item in approval_queue_items %}
       <article class="rounded-2xl border border-amber-200 bg-white p-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="rounded-full px-2.5 py-1 text-xs font-bold {% if item.kind == 'notice' %}bg-indigo-100 text-indigo-700{% elif item.kind == 'child_change' %}bg-emerald-100 text-emerald-700{% else %}bg-amber-100 text-amber-800{% endif %}">{{ item.kind_label }}</span>
+          <span
+            class="rounded-full px-2.5 py-1 text-xs font-bold {% if item.kind == 'notice' %}bg-indigo-100 text-indigo-700{% elif item.kind == 'child_change' %}bg-emerald-100 text-emerald-700{% else %}bg-amber-100 text-amber-800{% endif %}">{{
+            item.kind_label }}</span>
           <time class="text-xs text-slate-400">{{ item.requested_at|jst_datetime("%m-%d %H:%M") }}</time>
         </div>
         <h3 class="mt-3 font-bold text-slate-900">{{ item.title }}</h3>
-        <p class="mt-2 text-sm text-slate-600">{% if item.kind == 'parent_registration' %}保護者から登録申請が届いています。提出内容を確認して承認してください。{% else %}{{ item.requester_name }}さんから承認依頼が届いています。{% endif %}</p>
-        <a href="{{ item.url }}" class="mt-4 inline-flex rounded-xl bg-amber-600 px-4 py-2 text-sm font-bold text-white hover:bg-amber-700">内容を確認</a>
+        <p class="mt-2 text-sm text-slate-600">{% if item.kind == 'parent_registration'
+          %}保護者から登録申請が届いています。提出内容を確認して承認してください。{% else %}{{ item.requester_name }}さんから承認依頼が届いています。{% endif %}</p>
+        <a href="{{ item.url }}"
+          class="mt-4 inline-flex rounded-xl bg-amber-600 px-4 py-2 text-sm font-bold text-white hover:bg-amber-700">内容を確認</a>
       </article>
       {% endfor %}
     </div>
@@ -190,38 +190,49 @@
         <p class="text-xs font-bold uppercase tracking-[0.2em] text-indigo-600">Document notifications</p>
         <h2 class="mt-1 text-xl font-bold text-slate-900">計画文書・児童票の通知</h2>
       </div>
-      {% if unread_plan_notification_count %}<span class="rounded-full bg-indigo-600 px-3 py-1 text-xs font-bold text-white">未読 {{ unread_plan_notification_count }}件</span>{% endif %}
+      {% if unread_plan_notification_count %}<span
+        class="rounded-full bg-indigo-600 px-3 py-1 text-xs font-bold text-white">未読 {{ unread_plan_notification_count
+        }}件</span>{% endif %}
     </div>
     {% if plan_notification_error %}
-    <p class="mt-5 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">{{ plan_notification_error }}</p>
+    <p class="mt-5 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">{{ plan_notification_error
+      }}</p>
     {% else %}
     <div class="mt-5 grid gap-3 lg:grid-cols-2">
       {% for notification in plan_notifications %}
-      <article class="rounded-2xl border {% if notification.read_at is none %}border-indigo-300 bg-white{% else %}border-slate-200 bg-slate-50{% endif %} p-4">
+      <article
+        class="rounded-2xl border {% if notification.read_at is none %}border-indigo-300 bg-white{% else %}border-slate-200 bg-slate-50{% endif %} p-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="rounded-full px-2.5 py-1 text-xs font-bold {% if notification.notification_kind == 'review_outcome' and notification.decision_status == 'approved' %}bg-emerald-100 text-emerald-700{% elif notification.notification_kind == 'review_outcome' %}bg-rose-100 text-rose-700{% else %}bg-amber-100 text-amber-800{% endif %}">
-            {% if notification.notification_kind == 'review_outcome' and notification.decision_status == 'approved' %}承認済み{% elif notification.notification_kind == 'review_outcome' %}却下・差戻し{% else %}レビュー依頼{% endif %}
+          <span
+            class="rounded-full px-2.5 py-1 text-xs font-bold {% if notification.notification_kind == 'review_outcome' and notification.decision_status == 'approved' %}bg-emerald-100 text-emerald-700{% elif notification.notification_kind == 'review_outcome' %}bg-rose-100 text-rose-700{% else %}bg-amber-100 text-amber-800{% endif %}">
+            {% if notification.notification_kind == 'review_outcome' and notification.decision_status == 'approved'
+            %}承認済み{% elif notification.notification_kind == 'review_outcome' %}却下・差戻し{% else %}レビュー依頼{% endif %}
           </span>
           <time class="text-xs text-slate-400">{{ notification.created_at|jst_datetime("%m-%d %H:%M") }}</time>
         </div>
         <h3 class="mt-3 font-bold text-slate-900">{{ notification.document_title }}</h3>
         {% if notification.notification_kind == 'review_outcome' %}
-          {% if notification.decision_status == 'approved' %}
-          <p class="mt-2 text-sm text-slate-600">{{ notification.decided_by_name or notification.requested_by_name }}さんが承認しました。</p>
-          {% else %}
-          <p class="mt-2 text-sm text-slate-600">{{ notification.decided_by_name or notification.requested_by_name }}さんが却下（差戻し）しました。</p>
-          {% endif %}
-          {% if notification.decision_comment %}<p class="mt-2 rounded-xl bg-white px-3 py-2 text-sm text-slate-600">{{ notification.decision_comment }}</p>{% endif %}
+        {% if notification.decision_status == 'approved' %}
+        <p class="mt-2 text-sm text-slate-600">{{ notification.decided_by_name or notification.requested_by_name
+          }}さんが承認しました。</p>
+        {% else %}
+        <p class="mt-2 text-sm text-slate-600">{{ notification.decided_by_name or notification.requested_by_name
+          }}さんが却下（差戻し）しました。</p>
+        {% endif %}
+        {% if notification.decision_comment %}<p class="mt-2 rounded-xl bg-white px-3 py-2 text-sm text-slate-600">{{
+          notification.decision_comment }}</p>{% endif %}
         {% else %}
         <p class="mt-2 text-sm text-slate-600">{{ notification.requested_by_name }}さんからレビュー依頼が届いています。</p>
         {% endif %}
         <div class="mt-4 flex flex-wrap gap-2">
           <form method="post" action="/plans/notifications/{{ notification.id }}/open">
-            <button type="submit" class="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white hover:bg-indigo-700">帳票を確認</button>
+            <button type="submit"
+              class="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white hover:bg-indigo-700">帳票を確認</button>
           </form>
           <form method="post" action="/plans/notifications/{{ notification.id }}/dismiss">
             <input type="hidden" name="redirect_to" value="/">
-            <button type="submit" class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-100">確認済みにして消す</button>
+            <button type="submit"
+              class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-100">確認済みにして消す</button>
           </form>
         </div>
       </article>
@@ -231,6 +242,7 @@
   </section>
   {% endif %}
 
+  <!-- セカンダリ情報：出欠・予定・タイムライン・要確認（コンパクト表示） -->
   <div class="grid gap-6 lg:grid-cols-12">
     <section id="attendance" class="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-7 sm:p-6">
       <div class="flex flex-wrap items-start justify-between gap-3">
@@ -242,8 +254,10 @@
         </div>
         {% if can_show_all %}
         <div class="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-semibold">
-          <a href="/?scope=assigned" class="rounded-lg px-3 py-2 {% if not show_all %}bg-white text-indigo-700 shadow-sm{% else %}text-slate-600{% endif %}">担当</a>
-          <a href="/?scope=all" class="rounded-lg px-3 py-2 {% if show_all %}bg-white text-indigo-700 shadow-sm{% else %}text-slate-600{% endif %}">全クラス</a>
+          <a href="/?scope=assigned"
+            class="rounded-lg px-3 py-2 {% if not show_all %}bg-white text-indigo-700 shadow-sm{% else %}text-slate-600{% endif %}">担当</a>
+          <a href="/?scope=all"
+            class="rounded-lg px-3 py-2 {% if show_all %}bg-white text-indigo-700 shadow-sm{% else %}text-slate-600{% endif %}">全クラス</a>
         </div>
         {% endif %}
       </div>
@@ -253,31 +267,40 @@
       {% elif attendance_summaries %}
       <div class="mt-5 space-y-4">
         {% for summary in attendance_summaries %}
-        <article class="rounded-2xl border {% if summary.attention_count %}border-amber-200 bg-amber-50/40{% else %}border-slate-200{% endif %} p-4">
+        <article
+          class="rounded-2xl border {% if summary.attention_count %}border-amber-200 bg-amber-50/40{% else %}border-slate-200{% endif %} p-4">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-2">
               <h3 class="font-bold text-slate-900">{{ summary.classroom_name }}</h3>
-              <span class="rounded-full {{ 'bg-rose-100 text-rose-800' if summary.alarm_count else 'bg-slate-100 text-slate-600' }} px-2 py-1 text-xs font-bold">アラーム {{ summary.alarm_count }}人</span>
+              <span
+                class="rounded-full {{ 'bg-rose-100 text-rose-800' if summary.alarm_count else 'bg-slate-100 text-slate-600' }} px-2 py-1 text-xs font-bold">アラーム
+                {{ summary.alarm_count }}人</span>
             </div>
-            <a href="{{ summary.attendance_url }}" class="text-sm font-semibold text-indigo-600 hover:underline">出欠確認を開く</a>
+            <a href="{{ summary.attendance_url }}"
+              class="text-sm font-semibold text-indigo-600 hover:underline">出欠確認を開く</a>
           </div>
           <dl class="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-6">
-            {% for label, value, tone in [('在籍', summary.enrolled_count, 'slate'), ('登園', summary.checked_in_count, 'sky'), ('在園中', summary.present_count, 'emerald'), ('降園', summary.checked_out_count, 'indigo'), ('欠席', summary.absent_count, 'rose'), ('未登園', summary.not_checked_in_count, 'amber')] %}
+            {% for label, value, tone in [('在籍', summary.enrolled_count, 'slate'), ('登園', summary.checked_in_count,
+            'sky'), ('在園中', summary.present_count, 'emerald'), ('降園', summary.checked_out_count, 'indigo'), ('欠席',
+            summary.absent_count, 'rose'), ('未登園', summary.not_checked_in_count, 'amber')] %}
             <div class="rounded-xl bg-{{ tone }}-50 px-2 py-3 text-center">
               <dt class="text-xs text-slate-500">{{ label }}</dt>
               <dd class="mt-1 text-xl font-bold text-slate-900">{{ value }}</dd>
             </div>
             {% endfor %}
           </dl>
-          {% if summary.missing_punch_count %}<p class="mt-3 text-xs text-amber-800">出席確認済み・登園打刻なし {{ summary.missing_punch_count }}人</p>{% endif %}
+          {% if summary.missing_punch_count %}<p class="mt-3 text-xs text-amber-800">出席確認済み・登園打刻なし {{
+            summary.missing_punch_count }}人</p>{% endif %}
         </article>
         {% endfor %}
-        {% if classroom_remaining_count %}<p class="text-sm text-slate-500">ほか{{ classroom_remaining_count }}クラス</p>{% endif %}
+        {% if classroom_remaining_count %}<p class="text-sm text-slate-500">ほか{{ classroom_remaining_count }}クラス</p>{%
+        endif %}
       </div>
       {% else %}
       <div class="mt-5 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center">
         <p class="font-medium text-slate-700">担当クラスが設定されていません</p>
-        {% if current_user.is_admin %}<a href="/staff/users" class="mt-2 inline-block text-sm font-semibold text-indigo-600 hover:underline">職員管理で設定する</a>{% endif %}
+        {% if current_user.is_admin %}<a href="/staff/users"
+          class="mt-2 inline-block text-sm font-semibold text-indigo-600 hover:underline">職員管理で設定する</a>{% endif %}
       </div>
       {% endif %}
     </section>
@@ -288,29 +311,36 @@
           <p class="text-xs font-bold uppercase tracking-[0.2em] text-indigo-600">Today</p>
           <h2 class="mt-1 text-xl font-bold text-slate-900">今日の予定</h2>
         </div>
-        <a href="/calendar?mode=day&date={{ target_date.isoformat() }}" class="text-sm font-semibold text-indigo-600 hover:underline">カレンダーへ</a>
+        <a href="/calendar?mode=day&date={{ target_date.isoformat() }}"
+          class="text-sm font-semibold text-indigo-600 hover:underline">カレンダーへ</a>
       </div>
       {% if schedule_error %}
       <p class="mt-5 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">{{ schedule_error }}</p>
       {% elif schedule_items %}
       <ol class="mt-5 space-y-3">
         {% for item in schedule_items %}
-        <li class="flex gap-3 rounded-2xl border border-slate-100 bg-slate-50/70 p-3 {% if item.state == 'finished' %}opacity-60{% endif %}">
+        <li
+          class="flex gap-3 rounded-2xl border border-slate-100 bg-slate-50/70 p-3 {% if item.state == 'finished' %}opacity-60{% endif %}">
           <span class="mt-1 h-3 w-3 shrink-0 rounded-full" style="background-color: {{ item.calendar_color }}"></span>
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-2">
               <time class="font-bold tabular-nums text-slate-900">{{ item.time_label }}</time>
-              {% if item.state == 'current' %}<span class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700">進行中</span>{% endif %}
+              {% if item.state == 'current' %}<span
+                class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700">進行中</span>{% endif %}
             </div>
             <p class="mt-1 truncate font-medium text-slate-800">{{ item.title }}</p>
-            <p class="mt-1 truncate text-xs text-slate-500">{{ item.calendar_name }}{% if item.location %}・{{ item.location }}{% endif %}</p>
+            <p class="mt-1 truncate text-xs text-slate-500">{{ item.calendar_name }}{% if item.location %}・{{
+              item.location }}{% endif %}</p>
           </div>
         </li>
         {% endfor %}
       </ol>
-      {% if schedule_remaining_count %}<p class="mt-3 text-sm text-slate-500">ほか{{ schedule_remaining_count }}件</p>{% endif %}
+      {% if schedule_remaining_count %}<p class="mt-3 text-sm text-slate-500">ほか{{ schedule_remaining_count }}件</p>{%
+      endif %}
       {% else %}
-      <p class="mt-5 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-sm text-slate-500">今日の予定はありません</p>
+      <p
+        class="mt-5 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-sm text-slate-500">
+        今日の予定はありません</p>
       {% endif %}
     </section>
   </div>
@@ -329,52 +359,37 @@
       {% elif timeline_messages %}
       <div class="mt-5 divide-y divide-slate-100">
         {% for message in timeline_messages %}
-        <a href="/staff-rooms/threads/{{ message.id }}" class="block py-4 first:pt-0 last:pb-0 hover:bg-slate-50 sm:px-2">
+        <a href="/staff-rooms/threads/{{ message.id }}"
+          class="block py-4 first:pt-0 last:pb-0 hover:bg-slate-50 sm:px-2">
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
             <strong class="text-sm text-slate-900">{{ message.author_name }}</strong>
             <time class="text-xs text-slate-400">{{ message.created_at|jst_datetime("%m-%d %H:%M") }}</time>
           </div>
-          <p class="mt-2 line-clamp-2 whitespace-pre-line text-sm leading-6 text-slate-600">{{ message.display_body }}</p>
+          <p class="mt-2 line-clamp-2 whitespace-pre-line text-sm leading-6 text-slate-600">{{ message.display_body }}
+          </p>
         </a>
         {% endfor %}
       </div>
       {% else %}
-      <p class="mt-5 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-sm text-slate-500">タイムラインへの投稿はまだありません</p>
+      <p
+        class="mt-5 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-sm text-slate-500">
+        タイムラインへの投稿はまだありません</p>
       {% endif %}
     </section>
 
-    <section id="attention" class="rounded-3xl border border-amber-200 bg-amber-50/50 p-5 shadow-sm lg:col-span-4 sm:p-6">
+    <section id="attention"
+      class="rounded-3xl border border-amber-200 bg-amber-50/50 p-5 shadow-sm lg:col-span-4 sm:p-6">
       <p class="text-xs font-bold uppercase tracking-[0.2em] text-amber-600">Attention</p>
       <h2 class="mt-1 text-xl font-bold text-slate-900">要確認</h2>
       {% if attention_error %}
       <p class="mt-5 text-sm text-rose-700">{{ attention_error }}</p>
       {% else %}
-      <p class="mt-6 text-center"><strong class="text-5xl font-bold text-amber-800">{{ attention_count }}</strong><span class="ml-1 text-lg font-semibold text-amber-800">件</span></p>
-      <a href="{{ attention_url }}" class="mt-6 block rounded-2xl bg-amber-500 px-4 py-3 text-center text-sm font-bold text-white hover:bg-amber-600">要確認一覧を開く</a>
+      <p class="mt-6 text-center"><strong class="text-5xl font-bold text-amber-800">{{ attention_count }}</strong><span
+          class="ml-1 text-lg font-semibold text-amber-800">件</span></p>
+      <a href="{{ attention_url }}"
+        class="mt-6 block rounded-2xl bg-amber-500 px-4 py-3 text-center text-sm font-bold text-white hover:bg-amber-600">要確認一覧を開く</a>
       {% endif %}
     </section>
   </div>
-
-  <section class="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-    <div>
-      <p class="text-xs font-bold uppercase tracking-[0.2em] text-indigo-600">Quick access</p>
-      <h2 class="mt-1 text-xl font-bold text-slate-900">よく使う機能</h2>
-    </div>
-    <nav class="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6" aria-label="よく使う機能">
-      {% set links = [
-        ('要確認一覧', '/staff/attention'),
-        ('出欠一覧', '/attendance'),
-        ('出欠確認', '/attendance-checks/'),
-        ('日次連絡', '/daily-contacts'),
-        ('カレンダー', '/calendar'),
-        ('文書の確認依頼', '/document-reviews/'),
-        ('職員ルーム', '/staff-rooms/'),
-        ('指導計画', '/plans/')
-      ] %}
-      {% for label, url in links %}
-      <a href="{{ url }}" class="flex min-h-24 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 px-3 text-center text-sm font-bold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700">{{ label }}</a>
-      {% endfor %}
-    </nav>
-  </section>
 </div>
 {% endblock %}

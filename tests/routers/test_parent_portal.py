@@ -10,6 +10,7 @@ from sqlalchemy.pool import StaticPool
 from sqlmodel import SQLModel, Session, create_engine, select
 
 from auth import Role, StaffUser
+import auth as auth_module
 from models import (
     AttendanceAlarmHistory,
     AttendanceAlarmState,
@@ -60,6 +61,7 @@ from testing_helpers import configure_test_environment
 class ParentPortalTests(unittest.TestCase):
     def setUp(self):
         configure_test_environment()
+        auth_module.configure_auth_backends_from_environment()
         self.engine = create_engine(
             "sqlite://",
             connect_args={"check_same_thread": False},

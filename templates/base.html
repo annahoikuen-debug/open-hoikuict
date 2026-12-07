@@ -4,7 +4,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="csrf-token" content="{{ request.state.csrf_token if request is defined and request.state is defined and request.state.csrf_token is defined else csrf_token|default('', true) }}">
+  <meta name="csrf-token"
+    content="{{ request.state.csrf_token if request is defined and request.state is defined and request.state.csrf_token is defined else csrf_token|default('', true) }}">
   <title>{% block title %}open-hoikuict{% endblock %}</title>
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico">
   <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png">
@@ -44,11 +45,13 @@
       position: relative;
       display: inline-block;
     }
-    .permission-btn-wrapper[data-disabled="true"] > * {
+
+    .permission-btn-wrapper[data-disabled="true"]>* {
       pointer-events: none;
       opacity: 0.55;
       cursor: not-allowed;
     }
+
     .permission-tooltip-box {
       visibility: hidden;
       opacity: 0;
@@ -64,11 +67,12 @@
       font-size: 11px;
       line-height: 1.4;
       width: 250px;
-      box-shadow: 0 10px 15px -3px rgba(0,0,0,0.3);
+      box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3);
       z-index: 50;
       transition: opacity 0.2s, visibility 0.2s;
       pointer-events: none;
     }
+
     .permission-tooltip-box::after {
       content: "";
       position: absolute;
@@ -79,6 +83,7 @@
       border-style: solid;
       border-color: #0f172a transparent transparent transparent;
     }
+
     .permission-btn-wrapper:hover .permission-tooltip-box {
       visibility: visible;
       opacity: 1;
@@ -99,6 +104,7 @@
       transition: top 0.15s ease-in-out;
       text-decoration: none;
     }
+
     .skip-link:focus {
       top: 0;
       outline: 2px solid #ffffff;
@@ -115,12 +121,14 @@
     .safe-pb-main-content {
       padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)) !important;
     }
+
     .safe-pb-bottom-nav {
       padding-bottom: max(0.35rem, env(safe-area-inset-bottom, 0px)) !important;
     }
 
     /* iOS Safari 入力時自動ズーム防止 (16px保証) */
     @media (max-width: 640px) {
+
       input[type="text"],
       input[type="time"],
       input[type="number"],
@@ -131,16 +139,27 @@
         font-size: 16px !important;
       }
     }
+
+    /* ピクセルアートアイコン用スタイル */
+    .icon-pixel {
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    /* ホバー時の光る効果 */
+    .icon-card:hover .icon-pixel {
+      filter: drop-shadow(0 0 4px rgba(99, 102, 241, 0.5));
+    }
   </style>
   {% if request is defined and request and request.url.path.startswith('/plans') %}
   <style>
     .plan-docs-content {
-      --plan-primary: #147a72;
-      --plan-primary-strong: #0f5e58;
-      --plan-accent: #be5d3a;
-      --plan-line: #d9dfdc;
-      --plan-muted: #63706d;
-      --plan-shadow: 0 16px 34px rgba(29, 37, 35, 0.08);
+      --plan-primary: #4f46e5;
+      --plan-primary-strong: #4338ca;
+      --plan-accent: #d97706;
+      --plan-line: #e2e8f0;
+      --plan-muted: #64748b;
+      --plan-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.06), 0 1px 2px -1px rgba(15, 23, 42, 0.04);
     }
 
     .plan-docs-content a {
@@ -209,7 +228,7 @@
     .plan-docs-content .action-panel,
     .plan-docs-content .report-sheet {
       border: 1px solid var(--plan-line);
-      border-radius: .5rem;
+      border-radius: .875rem;
       background: white;
       box-shadow: var(--plan-shadow);
     }
@@ -225,7 +244,7 @@
 
     .plan-docs-content .action-panel {
       min-height: 10rem;
-      background: #f4fbf8;
+      background: #eef2ff;
     }
 
     .plan-docs-content .action-panel--accent {
@@ -304,9 +323,9 @@
       min-height: 2.5rem;
       padding: .5rem .9rem;
       border: 1px solid var(--plan-line);
-      border-radius: .5rem;
+      border-radius: .625rem;
       background: white;
-      color: #1d2523;
+      color: #0f172a;
       font-weight: 800;
     }
 
@@ -317,8 +336,8 @@
     }
 
     .plan-docs-content .button--secondary {
-      border-color: #b8d6d1;
-      background: #eef5f3;
+      border-color: #c7d2fe;
+      background: #eef2ff;
       color: var(--plan-primary-strong);
     }
 
@@ -938,21 +957,34 @@ current_path.startswith('/parent-accounts/registration-qr') %}
           <img src="/static/icon-192.png" alt="Nusoft" class="h-7 w-7 rounded-lg bg-white p-0.5 shadow-sm">
           <span>open-hoikuict</span>
         </span>
-        <a href="/parent-portal/" class="text-sm hover:underline">保護者ホーム</a>
-        <details class="relative ml-auto">
-          <summary class="cursor-pointer rounded border border-indigo-300 px-4 py-2 text-sm">メニュー</summary>
-          <div class="absolute right-0 z-50 mt-2 flex w-64 flex-col gap-4 rounded-xl bg-indigo-800 p-5 shadow-lg">
+        <a href="/parent-portal/" class="text-sm font-medium hover:underline">保護者ホーム</a>
+        {% if current_parent_user is defined and current_parent_user %}
+        <a href="/parent-portal/bulk-contact"
+          class="hidden sm:inline-flex items-center gap-1 rounded-lg bg-white/15 px-3 py-1.5 text-xs font-bold text-white hover:bg-white/25 transition">✏️
+          連絡帳入力</a>
+        {% endif %}
+        <details id="parent-top-menu" class="relative ml-auto">
+          <summary
+            class="cursor-pointer rounded-lg border border-indigo-300 px-3.5 py-1.5 text-sm font-medium hover:bg-indigo-600">
+            メニュー</summary>
+          <div
+            class="absolute right-0 z-50 mt-2 flex w-64 flex-col gap-1.5 rounded-2xl border border-indigo-600 bg-indigo-800 p-3 shadow-xl">
+            <a href="/parent-portal/bulk-contact" class="rounded-lg px-3 py-2 text-sm hover:bg-indigo-700">✏️ 連絡帳入力</a>
             {% if current_parent_user is defined and current_parent_user and current_parent_user.child_links %}
-            <a href="/parent-portal/children/profile" class="text-sm hover:underline">子ども情報変更申請</a>
+            <a href="/parent-portal/children/profile" class="rounded-lg px-3 py-2 text-sm hover:bg-indigo-700">👶
+              子ども情報変更申請</a>
             {% endif %}
-            {% if current_parent_user %}<a href="/parent-portal/emergency-contacts" class="text-sm hover:underline">緊急時の連絡先</a>{% endif %}
-            <a href="/parent-portal/history" class="text-sm hover:underline">日次連絡履歴</a>
-            <a href="/parent-portal/notices" class="text-sm hover:underline">お知らせ</a>
-            <a href="/parent-portal/videos" class="text-sm hover:underline">動画配信</a>
-            <a href="/parent-portal/surveys" class="text-sm hover:underline">アンケート</a>
-            <a href="/parent-portal/profile" class="text-sm hover:underline">登録情報</a>
-            <a href="/parent-portal/push-settings" class="text-sm hover:underline">通知設定</a>
-            <a href="/parent-portal/account/password" class="text-sm hover:underline">パスワード変更</a>
+            {% if current_parent_user %}<a href="/parent-portal/emergency-contacts"
+              class="rounded-lg px-3 py-2 text-sm hover:bg-indigo-700">📞 緊急時の連絡先</a>{% endif %}
+            <a href="/parent-portal/history" class="rounded-lg px-3 py-2 text-sm hover:bg-indigo-700">📖 日次連絡履歴</a>
+            <a href="/parent-portal/notices" class="rounded-lg px-3 py-2 text-sm hover:bg-indigo-700">📢 お知らせ</a>
+            <a href="/parent-portal/videos" class="rounded-lg px-3 py-2 text-sm hover:bg-indigo-700">🎬 動画配信</a>
+            <a href="/parent-portal/surveys" class="rounded-lg px-3 py-2 text-sm hover:bg-indigo-700">📝 アンケート</a>
+            <div class="my-1 border-t border-indigo-700"></div>
+            <a href="/parent-portal/profile" class="rounded-lg px-3 py-2 text-sm hover:bg-indigo-700">👤 登録情報</a>
+            <a href="/parent-portal/push-settings" class="rounded-lg px-3 py-2 text-sm hover:bg-indigo-700">🔔 通知設定</a>
+            <a href="/parent-portal/account/password" class="rounded-lg px-3 py-2 text-sm hover:bg-indigo-700">🔑
+              パスワード変更</a>
           </div>
         </details>
         <div class="flex items-center gap-3 text-sm">
@@ -967,7 +999,8 @@ current_path.startswith('/parent-accounts/registration-qr') %}
         </div>
       </div>
     </nav>
-    <div id="parent-offline-banner" class="hidden no-print bg-amber-600 text-white px-4 py-2 text-xs font-semibold text-center flex items-center justify-center gap-2 shadow-inner">
+    <div id="parent-offline-banner"
+      class="hidden no-print bg-amber-600 text-white px-4 py-2 text-xs font-semibold text-center flex items-center justify-center gap-2 shadow-inner">
       <span>📶</span>
       <span>現在オフラインです。直近にキャッシュされた連絡帳・お知らせを表示しています。</span>
     </div>
@@ -1006,17 +1039,60 @@ current_path.startswith('/parent-accounts/registration-qr') %}
             <a href="/staff/login?redirect=/"
               class="mt-3 block rounded-xl bg-slate-900 px-3 py-2.5 text-center text-sm font-medium text-white hover:bg-slate-800">職員を選択する</a>
 
+            <!-- サイドバーメニュー検索 & ピン留め -->
+            <div class="mt-4 space-y-3">
+              <div class="relative">
+                <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5 text-slate-400">
+                  <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                      d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                  </svg>
+                </span>
+                <input type="search" id="sidebar-nav-filter" placeholder="メニューを探す..." aria-label="サイドバーメニュー検索"
+                  class="w-full rounded-xl border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-14 text-xs text-slate-800 placeholder-slate-400 focus:border-indigo-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-400" />
+                <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
+                  <kbd
+                    class="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-400">Ctrl+K</kbd>
+                </span>
+              </div>
+
+              <div id="sidebar-pinned-section"
+                class="hidden rounded-2xl border border-indigo-100 bg-indigo-50/50 p-2.5">
+                <p class="px-1.5 text-[11px] font-bold tracking-wider text-indigo-700">★ よく使う画面</p>
+                <div id="sidebar-pinned-list" class="mt-1.5 space-y-1"></div>
+              </div>
+              <p id="sidebar-nav-empty"
+                class="hidden rounded-xl border border-dashed border-slate-200 bg-slate-50 px-3 py-2 text-center text-xs text-slate-500">
+                一致するメニューがありません</p>
+            </div>
+
             {% set _show_admin_nav = (not staff_session_user) or staff_session_user.is_admin %}
-            {% set _show_billing_nav = (not staff_session_user) or staff_session_user.is_admin or staff_session_user.can_manage_billing_accounts %}
-            {% set _show_records_mgr_nav = (not staff_session_user) or staff_session_user.is_admin or staff_session_user.can_manage_child_records %}
-            {% set _daily_open = (current_path == '/' or current_path == '/staff/portal' or current_path.startswith('/attendance') or current_path.startswith('/daily-contacts') or current_path.startswith('/health') or current_path.startswith('/plans')) %}
-            {% set _shift_open = (current_path.startswith('/shifts') or current_path.startswith('/staff/shift-requests') or current_path.startswith('/paid-leave')) %}
-            {% set _records_open = (current_path.startswith('/children') or current_path.startswith('/child-records') or current_path.startswith('/notices') or current_path.startswith('/families') or current_path.startswith('/parent-accounts') or current_path.startswith('/child-change-requests') or current_path.startswith('/document-exports')) %}
-            {% set _tools_open = (current_path.startswith('/staff-rooms') or current_path.startswith('/calendar') or current_path.startswith('/document-reviews') or current_path.startswith('/meeting-notes') or current_path.startswith('/records') or current_path.startswith('/event-series') or current_path.startswith('/videos') or current_path.startswith('/staff-surveys')) %}
-            {% set _admin_open = (current_path.startswith('/extended-care-fees') or current_path.startswith('/billing') or current_path.startswith('/toukouen') or current_path.startswith('/guardian') or current_path.startswith('/surveys') or current_path.startswith('/data-transfers') or current_path.startswith('/initial-ledger') or settings_active) %}
+            {% set _show_billing_nav = (not staff_session_user) or staff_session_user.is_admin or
+            staff_session_user.can_manage_billing_accounts %}
+            {% set _show_records_mgr_nav = (not staff_session_user) or staff_session_user.is_admin or
+            staff_session_user.can_manage_child_records %}
+            {% set _daily_open = (current_path == '/' or current_path == '/staff/portal' or
+            current_path.startswith('/attendance') or current_path.startswith('/daily-contacts') or
+            current_path.startswith('/health') or current_path.startswith('/plans')) %}
+            {% set _shift_open = (current_path.startswith('/shifts') or current_path.startswith('/staff/shift-requests')
+            or current_path.startswith('/paid-leave')) %}
+            {% set _records_open = (current_path.startswith('/children') or current_path.startswith('/child-records') or
+            current_path.startswith('/notices') or current_path.startswith('/families') or
+            current_path.startswith('/parent-accounts') or current_path.startswith('/child-change-requests') or
+            current_path.startswith('/document-exports')) %}
+            {% set _tools_open = (current_path.startswith('/staff-rooms') or current_path.startswith('/calendar') or
+            current_path.startswith('/document-reviews') or current_path.startswith('/meeting-notes') or
+            current_path.startswith('/records') or current_path.startswith('/event-series') or
+            current_path.startswith('/videos') or current_path.startswith('/staff-surveys')) %}
+            {% set _admin_open = (current_path.startswith('/extended-care-fees') or current_path.startswith('/billing')
+            or current_path.startswith('/toukouen') or current_path.startswith('/guardian') or
+            current_path.startswith('/surveys') or current_path.startswith('/data-transfers') or
+            current_path.startswith('/initial-ledger') or settings_active) %}
             <nav class="mt-6 space-y-4">
-              <details {% if _daily_open or (not _shift_open and not _records_open and not _tools_open and not _admin_open) %}open{% endif %} class="group">
-                <summary class="flex cursor-pointer items-center justify-between px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.15em] text-slate-500 hover:text-slate-800 select-none">
+              <details {% if _daily_open or (not _shift_open and not _records_open and not _tools_open and not
+                _admin_open) %}open{% endif %} class="group">
+                <summary
+                  class="flex cursor-pointer items-center justify-between px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.15em] text-slate-500 hover:text-slate-800 select-none">
                   <span>毎日の保育</span>
                   <span class="text-[10px] transition-transform group-open:rotate-90">▶</span>
                 </summary>
@@ -1037,7 +1113,8 @@ current_path.startswith('/parent-accounts/registration-qr') %}
               </details>
 
               <details {% if _shift_open %}open{% endif %} class="group border-t border-slate-100 pt-3">
-                <summary class="flex cursor-pointer items-center justify-between px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.15em] text-slate-500 hover:text-slate-800 select-none">
+                <summary
+                  class="flex cursor-pointer items-center justify-between px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.15em] text-slate-500 hover:text-slate-800 select-none">
                   <span>シフト・休暇</span>
                   <span class="text-[10px] transition-transform group-open:rotate-90">▶</span>
                 </summary>
@@ -1058,7 +1135,8 @@ current_path.startswith('/parent-accounts/registration-qr') %}
               </details>
 
               <details {% if _records_open %}open{% endif %} class="group border-t border-slate-100 pt-3">
-                <summary class="flex cursor-pointer items-center justify-between px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.15em] text-slate-500 hover:text-slate-800 select-none">
+                <summary
+                  class="flex cursor-pointer items-center justify-between px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.15em] text-slate-500 hover:text-slate-800 select-none">
                   <span>園児・保護者・お知らせ</span>
                   <span class="text-[10px] transition-transform group-open:rotate-90">▶</span>
                 </summary>
@@ -1085,7 +1163,8 @@ current_path.startswith('/parent-accounts/registration-qr') %}
               </details>
 
               <details {% if _tools_open %}open{% endif %} class="group border-t border-slate-100 pt-3">
-                <summary class="flex cursor-pointer items-center justify-between px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.15em] text-slate-500 hover:text-slate-800 select-none">
+                <summary
+                  class="flex cursor-pointer items-center justify-between px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.15em] text-slate-500 hover:text-slate-800 select-none">
                   <span>行事・連絡・その他</span>
                   <span class="text-[10px] transition-transform group-open:rotate-90">▶</span>
                 </summary>
@@ -1111,7 +1190,8 @@ current_path.startswith('/parent-accounts/registration-qr') %}
 
               {% if _show_billing_nav or _show_admin_nav %}
               <details {% if _admin_open %}open{% endif %} class="group border-t border-slate-100 pt-3">
-                <summary class="flex cursor-pointer items-center justify-between px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.15em] text-slate-500 hover:text-slate-800 select-none">
+                <summary
+                  class="flex cursor-pointer items-center justify-between px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.15em] text-slate-500 hover:text-slate-800 select-none">
                   <span>運営・請求・設定</span>
                   <span class="text-[10px] transition-transform group-open:rotate-90">▶</span>
                 </summary>
@@ -1178,22 +1258,22 @@ current_path.startswith('/parent-accounts/registration-qr') %}
                 </button>
                 <form method="get" action="/staff/search" class="relative flex-1">
                   <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                    </svg>
                   </div>
-                  <input
-                    type="search"
-                    name="q"
-                    id="global-staff-search-input"
-                    placeholder="横断検索... (/ または s)"
-                    class="w-full pl-9 pr-12 py-1.5 bg-slate-100 border border-transparent rounded-lg text-xs focus:bg-white focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400 focus:outline-none transition"
-                  />
+                  <input type="search" name="q" id="global-staff-search-input" placeholder="横断検索... (/ または s)"
+                    class="w-full pl-9 pr-12 py-1.5 bg-slate-100 border border-transparent rounded-lg text-xs focus:bg-white focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400 focus:outline-none transition" />
                   <div class="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none">
-                    <kbd class="hidden sm:inline-block bg-white border border-slate-200 text-slate-400 px-1.5 py-0.5 rounded text-[10px] font-mono shadow-xs">/</kbd>
+                    <kbd
+                      class="hidden sm:inline-block bg-white border border-slate-200 text-slate-400 px-1.5 py-0.5 rounded text-[10px] font-mono shadow-xs">/</kbd>
                   </div>
                 </form>
               </div>
               <div class="text-right flex items-center gap-3">
-                <a href="/staff/search" class="text-xs text-indigo-600 hover:text-indigo-800 font-medium hidden sm:inline-block">詳細検索</a>
+                <a href="/staff/search"
+                  class="text-xs text-indigo-600 hover:text-indigo-800 font-medium hidden sm:inline-block">詳細検索</a>
                 <div>
                   <p class="text-sm font-semibold text-slate-900 leading-tight">{{ current_staff_name }}</p>
                   {% if has_staff_session %}
@@ -1212,24 +1292,80 @@ current_path.startswith('/parent-accounts/registration-qr') %}
             {% block content %}{% endblock %}
             {% if is_parent_portal %}
             <!-- 保護者向け下部固定ナビゲーション (スマホ操作を想定・セーフエリア対応) -->
-            <nav class="fixed bottom-0 left-0 right-0 border-t border-slate-200 bg-white/95 backdrop-blur-md z-40 flex justify-center items-center gap-1 px-2 pt-1.5 safe-pb-bottom-nav shadow-lg" aria-label="モバイル下部ナビゲーション">
-              <a href="/parent-portal/" class="flex-[1_1_0] max-w-[76px] flex flex-col items-center gap-0.5 text-xs px-1 py-1 rounded-lg transition {% if current_path == '/parent-portal/' %}bg-indigo-50 text-indigo-700 font-bold shadow-sm{% else %}text-slate-600 hover:bg-slate-50{% endif %}">
+            <nav
+              class="fixed bottom-0 left-0 right-0 border-t border-slate-200 bg-white/95 backdrop-blur-md z-40 flex justify-center items-center gap-1 px-2 pt-1.5 safe-pb-bottom-nav shadow-lg"
+              aria-label="モバイル下部ナビゲーション">
+              <a href="/parent-portal/"
+                class="flex-[1_1_0] max-w-[76px] flex flex-col items-center gap-0.5 text-xs px-1 py-1 rounded-lg transition {% if current_path == '/parent-portal/' %}bg-indigo-50 text-indigo-700 font-bold shadow-sm{% else %}text-slate-600 hover:bg-slate-50{% endif %}">
                 <span class="text-base leading-none" aria-hidden="true">🏠</span>
                 <span>ホーム</span>
               </a>
-              <a href="/parent-portal/history" class="flex-[1_1_0] max-w-[76px] flex flex-col items-center gap-0.5 text-xs px-1 py-1 rounded-lg transition {% if current_path.startswith('/parent-portal/history') %}bg-indigo-50 text-indigo-700 font-bold shadow-sm{% else %}text-slate-600 hover:bg-slate-50{% endif %}">
+              <a href="/parent-portal/history"
+                class="flex-[1_1_0] max-w-[76px] flex flex-col items-center gap-0.5 text-xs px-1 py-1 rounded-lg transition {% if current_path.startswith('/parent-portal/history') %}bg-indigo-50 text-indigo-700 font-bold shadow-sm{% else %}text-slate-600 hover:bg-slate-50{% endif %}">
                 <span class="text-base leading-none" aria-hidden="true">📖</span>
                 <span>連絡履歴</span>
               </a>
-              <a href="/parent-portal/notices" class="flex-[1_1_0] max-w-[76px] flex flex-col items-center gap-0.5 text-xs px-1 py-1 rounded-lg transition {% if current_path.startswith('/parent-portal/notices') %}bg-purple-50 text-purple-700 font-bold shadow-sm{% else %}text-slate-600 hover:bg-slate-50{% endif %}">
+              {% if current_parent_user is defined and current_parent_user %}
+              <button type="button" id="global-open-qr-btn"
+                class="flex-[1_1_0] max-w-[82px] -mt-3 flex flex-col items-center gap-0.5 text-[11px] px-2 py-1.5 rounded-2xl bg-indigo-600 text-white font-bold shadow-md hover:bg-indigo-700 active:scale-95 transition"
+                aria-label="登降園QRコードを表示">
+                <span class="text-base leading-none" aria-hidden="true">📲</span>
+                <span>登降園QR</span>
+              </button>
+              {% endif %}
+              <a href="/parent-portal/notices"
+                class="flex-[1_1_0] max-w-[76px] flex flex-col items-center gap-0.5 text-xs px-1 py-1 rounded-lg transition {% if current_path.startswith('/parent-portal/notices') %}bg-indigo-50 text-indigo-700 font-bold shadow-sm{% else %}text-slate-600 hover:bg-slate-50{% endif %}">
                 <span class="text-base leading-none" aria-hidden="true">📢</span>
                 <span>お知らせ</span>
               </a>
-              <a href="/parent-portal/attention" class="flex-[1_1_0] max-w-[76px] flex flex-col items-center gap-0.5 text-xs px-1 py-1 rounded-lg transition {% if current_path == '/parent-portal/attention' %}bg-amber-50 text-amber-700 font-bold shadow-sm{% else %}text-slate-600 hover:bg-slate-50{% endif %}">
+              <a href="/parent-portal/attention"
+                class="flex-[1_1_0] max-w-[76px] flex flex-col items-center gap-0.5 text-xs px-1 py-1 rounded-lg transition {% if current_path == '/parent-portal/attention' %}bg-amber-50 text-amber-700 font-bold shadow-sm{% else %}text-slate-600 hover:bg-slate-50{% endif %}">
                 <span class="text-base leading-none" aria-hidden="true">🔔</span>
                 <span>未読</span>
               </a>
             </nav>
+            {% if current_parent_user is defined and current_parent_user %}
+            <div id="global-parent-qr-modal"
+              class="fixed inset-0 z-50 hidden flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+              role="dialog" aria-modal="true" aria-labelledby="global-qr-modal-title">
+              <div class="relative w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-2xl">
+                <button type="button" id="global-qr-close-x"
+                  class="absolute top-4 right-4 rounded-full p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                  aria-label="閉じる">✕</button>
+                <h3 id="global-qr-modal-title" class="text-lg font-bold text-slate-900">登降園受付用 QRコード</h3>
+                <p class="mt-1 text-xs text-slate-500">玄関タブレットのカメラにかざして打刻できます</p>
+                <div class="mt-4 flex justify-center rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                  <img src="/parent-portal/qr-code.svg" alt="登降園QRコード" class="h-52 w-52 object-contain" loading="lazy">
+                </div>
+                <button type="button" id="global-qr-close-btn"
+                  class="mt-4 w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white hover:bg-indigo-700">閉じる</button>
+              </div>
+            </div>
+            <script>
+              (() => {
+                const openBtn = document.getElementById("global-open-qr-btn");
+                const modal = document.getElementById("global-parent-qr-modal");
+                const closeX = document.getElementById("global-qr-close-x");
+                const closeBtn = document.getElementById("global-qr-close-btn");
+                const topMenu = document.getElementById("parent-top-menu");
+                if (topMenu) {
+                  document.addEventListener("click", (ev) => {
+                    if (topMenu.open && !topMenu.contains(ev.target)) topMenu.open = false;
+                  });
+                }
+                if (!openBtn || !modal) return;
+                const closeModal = () => modal.classList.add("hidden");
+                openBtn.addEventListener("click", () => {
+                  const pageModalBtn = document.getElementById("btn-open-qr-modal");
+                  if (pageModalBtn) { pageModalBtn.click(); return; }
+                  modal.classList.remove("hidden");
+                });
+                closeX?.addEventListener("click", closeModal);
+                closeBtn?.addEventListener("click", closeModal);
+                modal.addEventListener("click", (ev) => { if (ev.target === modal) closeModal(); });
+              })();
+            </script>
+            {% endif %}
           </main>
         </div>
         {% else %}
@@ -1277,6 +1413,150 @@ current_path.startswith('/parent-accounts/registration-qr') %}
           document.body.classList.remove("overflow-hidden");
         }
       });
+
+      // サイドバーメニュー検索 & よく使う画面ピン留め
+      const filterInput = document.getElementById("sidebar-nav-filter");
+      const emptyNotice = document.getElementById("sidebar-nav-empty");
+      const pinnedSection = document.getElementById("sidebar-pinned-section");
+      const pinnedList = document.getElementById("sidebar-pinned-list");
+      const navEl = sidebar.querySelector("nav");
+      const PIN_KEY = "hoikuict_pinned_nav_v1";
+      const MAX_PINS = 5;
+
+      const normalizeText = (s) => (s || "")
+        .trim()
+        .toLowerCase()
+        .replace(/[\u30a1-\u30f6]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60));
+
+      const loadPins = () => {
+        try {
+          const raw = localStorage.getItem(PIN_KEY);
+          const parsed = raw ? JSON.parse(raw) : [];
+          return Array.isArray(parsed) ? parsed.filter((x) => x && x.href && x.label) : [];
+        } catch {
+          return [];
+        }
+      };
+
+      const savePins = (pins) => {
+        try {
+          localStorage.setItem(PIN_KEY, JSON.stringify(pins.slice(0, MAX_PINS)));
+        } catch { }
+      };
+
+      const allLinks = navEl ? Array.from(navEl.querySelectorAll("details a[href]")) : [];
+      const allDetails = navEl ? Array.from(navEl.querySelectorAll("details")) : [];
+      const initialOpenStates = allDetails.map((d) => d.open);
+
+      const renderPins = () => {
+        if (!pinnedSection || !pinnedList) return;
+        const pins = loadPins();
+        pinnedList.innerHTML = "";
+        if (!pins.length) {
+          pinnedSection.classList.add("hidden");
+        } else {
+          pinnedSection.classList.remove("hidden");
+          pins.forEach((pin) => {
+            const row = document.createElement("div");
+            row.className = "flex items-center justify-between gap-1 rounded-lg px-2 py-1 hover:bg-indigo-100/70";
+            const a = document.createElement("a");
+            a.href = pin.href;
+            a.textContent = pin.label;
+            a.className = "min-w-0 flex-1 truncate text-xs font-semibold text-indigo-900";
+            const unpin = document.createElement("button");
+            unpin.type = "button";
+            unpin.textContent = "✕";
+            unpin.title = "ピン留めを外す";
+            unpin.ariaLabel = `${pin.label}のピン留めを外す`;
+            unpin.className = "shrink-0 rounded px-1 text-[10px] text-indigo-500 hover:bg-indigo-200 hover:text-indigo-900";
+            unpin.addEventListener("click", () => {
+              savePins(loadPins().filter((p) => p.href !== pin.href));
+              renderPins();
+            });
+            row.appendChild(a);
+            row.appendChild(unpin);
+            pinnedList.appendChild(row);
+          });
+        }
+        allLinks.forEach((a) => {
+          const btn = a.parentElement?.querySelector("[data-pin-toggle]");
+          if (!btn) return;
+          const active = pins.some((p) => p.href === a.getAttribute("href"));
+          btn.textContent = active ? "★" : "☆";
+          btn.classList.toggle("text-amber-500", active);
+          btn.classList.toggle("opacity-100", active);
+          btn.classList.toggle("text-slate-300", !active);
+        });
+      };
+
+      allLinks.forEach((a) => {
+        const href = a.getAttribute("href");
+        const label = a.textContent.trim();
+        if (!href || !label || a.parentElement?.classList.contains("sidebar-link-row")) return;
+        const wrap = document.createElement("div");
+        wrap.className = "sidebar-link-row group/nav flex items-center gap-1";
+        a.parentNode.insertBefore(wrap, a);
+        a.classList.add("flex-1", "min-w-0");
+        wrap.appendChild(a);
+
+        const pinBtn = document.createElement("button");
+        pinBtn.type = "button";
+        pinBtn.dataset.pinToggle = "true";
+        pinBtn.title = "よく使う画面にピン留め";
+        pinBtn.ariaLabel = `${label}をピン留め`;
+        pinBtn.className = "shrink-0 rounded px-1.5 py-1 text-xs text-slate-300 opacity-0 transition group-hover/nav:opacity-100 focus:opacity-100 hover:text-amber-500";
+        pinBtn.textContent = "☆";
+        pinBtn.addEventListener("click", (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const current = loadPins();
+          const exists = current.some((p) => p.href === href);
+          const next = exists
+            ? current.filter((p) => p.href !== href)
+            : [{ href, label }, ...current].slice(0, MAX_PINS);
+          savePins(next);
+          renderPins();
+        });
+        wrap.appendChild(pinBtn);
+      });
+      renderPins();
+
+      if (filterInput && navEl) {
+        const applyFilter = () => {
+          const q = normalizeText(filterInput.value);
+          if (!q) {
+            allDetails.forEach((d, idx) => {
+              d.classList.remove("hidden");
+              d.open = initialOpenStates[idx];
+              d.querySelectorAll(".sidebar-link-row").forEach((r) => r.classList.remove("hidden"));
+            });
+            if (emptyNotice) emptyNotice.classList.add("hidden");
+            return;
+          }
+          let totalVisible = 0;
+          allDetails.forEach((d) => {
+            let groupMatches = 0;
+            d.querySelectorAll(".sidebar-link-row").forEach((r) => {
+              const txt = normalizeText(r.querySelector("a")?.textContent || "");
+              const match = txt.includes(q);
+              r.classList.toggle("hidden", !match);
+              if (match) groupMatches += 1;
+            });
+            d.classList.toggle("hidden", groupMatches === 0);
+            if (groupMatches > 0) d.open = true;
+            totalVisible += groupMatches;
+          });
+          if (emptyNotice) emptyNotice.classList.toggle("hidden", totalVisible > 0);
+        };
+        filterInput.addEventListener("input", applyFilter);
+        filterInput.addEventListener("keydown", (e) => {
+          if (e.key === "Escape") {
+            filterInput.value = "";
+            applyFilter();
+            filterInput.blur();
+          }
+        });
+      }
     })();
   </script>
   {% endif %}
@@ -1340,9 +1620,9 @@ current_path.startswith('/parent-accounts/registration-qr') %}
         }
         // 同一ページ内のアンカーリンク（スクロール等）のみを除外
         const isSamePageAnchor = anchor.origin === window.location.origin &&
-                                 anchor.pathname === window.location.pathname &&
-                                 anchor.search === window.location.search &&
-                                 anchor.hash !== "";
+          anchor.pathname === window.location.pathname &&
+          anchor.search === window.location.search &&
+          anchor.hash !== "";
         if (isSamePageAnchor) {
           return;
         }
@@ -1407,7 +1687,7 @@ current_path.startswith('/parent-accounts/registration-qr') %}
       window.addEventListener('offline', syncStatus);
       syncStatus();
       if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('/parent-portal/push-service-worker.js').catch(() => {});
+        navigator.serviceWorker.register('/parent-portal/push-service-worker.js').catch(() => { });
       }
     })();
   </script>

@@ -241,6 +241,7 @@ def toukouen_export_pims_post(
         year = int(parts[0])
         month = int(parts[1])
     except Exception:
+        logger.warning("対象月の解析に失敗したため当月で代替します: target_month=%r", target_month, exc_info=True)
         today = local_today()
         year, month = today.year, today.month
 

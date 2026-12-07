@@ -137,7 +137,7 @@ def _run_solve_sync(
         plan = repo.get_plan(plan_id)
         if plan is None:
             job.status = SolveJobStatus.FAILED
-            job.error_message = f"plan {plan_id} not found"
+            job.error_message = f"plan {plan_id} が見つかりません"
             job.finished_at = utc_now()
             repo.save_job(job)
             return
@@ -447,7 +447,7 @@ def _run_solve_sync(
                 )
             except Exception as exc:  # noqa: BLE001
                 job.status = SolveJobStatus.FAILED
-                job.error_message = str(exc)
+                job.error_message = f"シフト生成中にエラーが発生しました: {str(exc)[:200]}"
                 job.finished_at = utc_now()
                 repo.save_job(job)
                 return
@@ -567,7 +567,7 @@ def _run_solve_sync(
                 job = repo2.get_job(job_id)
                 if job:
                     job.status = SolveJobStatus.FAILED
-                    job.error_message = str(exc)
+                    job.error_message = f"シフト生成中にエラーが発生しました: {str(exc)[:200]}"
                     job.finished_at = utc_now()
                     repo2.save_job(job)
             finally:
@@ -648,7 +648,7 @@ def process_next_solve_job() -> bool:
             plan = session.exec(select(ShiftPlans).where(ShiftPlans.id == plan_id)).first()
             if plan is None:
                 next_job.status = SolveJobStatus.FAILED
-                next_job.error_message = f"plan {plan_id} not found"
+                next_job.error_message = f"plan {plan_id} が見つかりません"
                 next_job.finished_at = utc_now()
                 session.add(next_job)
                 session.commit()

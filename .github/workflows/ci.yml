@@ -23,6 +23,8 @@ jobs:
         run: python -m mkdocs build --strict
       - name: Lint
         run: ruff check .
+      - name: Type check (core modules)
+        run: python -m mypy security_config.py shift_schedule/ time_utils.py url_utils.py
       - name: Vendor Integrity Check (before test)
         run: python scripts/check_vendor_integrity.py
       - name: Test

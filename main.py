@@ -127,6 +127,9 @@ logger = logging.getLogger(__name__)
 
 
 def initialize_application() -> None:
+    from logging_config import setup_logging
+
+    setup_logging()
     validate_runtime_security()
     validate_class_kiosk_push_configuration()
     from profile_config import format_profile_banner, should_enable_multi_tenant
@@ -191,6 +194,31 @@ async def _preview_cleanup_loop() -> None:
 
 from version import __version__
 
+
+async def global_exception_handler(request, exc: Exception):
+    """未処理例外のグローバルハンドラ。
+
+    例外の全体像 (スタックトレース) はログにのみ記録し、クライアントには
+    UUID の error_id だけを返す。スタックトレース等の内部情報を漏らさない。
+    """
+    from uuid import uuid4
+
+    error_id = str(uuid4())
+    logger.exception("Unhandled exception (error_id=%s) on %s %s", error_id, request.method, request.url.path)
+    accept = request.headers.get("accept", "")
+    if "text/html" in accept:
+        from template_utils import create_templates
+
+        return create_templates().TemplateResponse(
+            request, "500.html", {"error_id": error_id}, status_code=500
+        )
+    from fastapi.responses import JSONResponse
+
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Internal Server Error", "error_id": error_id},
+    )
+
 app = FastAPI(
     title="open-hoikuict",
     version=__version__,
@@ -198,6 +226,26 @@ app = FastAPI(
     dependencies=[Depends(verify_csrf)],
 )
 app.add_exception_handler(StarletteHTTPException, staff_auth_http_exception_handler)
+app.add_exception_handler(Exception, global_exception_handler)
+
+
+@app.middleware("http")
+async def request_id_middleware(request, call_next):
+    """リクエストごとに X-Request-ID を発行し、ログコンテキストに設定する。"""
+    from uuid import uuid4
+
+    from logging_config import request_id_var
+
+    request_id = request.headers.get("X-Request-ID") or str(uuid4())
+    token = request_id_var.set(request_id)
+    try:
+        response = await call_next(request)
+    finally:
+        request_id_var.reset(token)
+    response.headers["X-Request-ID"] = request_id
+    return response
+
+
 app.add_middleware(CsrfTokenMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(KioskResponseHeaders)

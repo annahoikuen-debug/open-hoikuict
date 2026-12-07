@@ -69,3 +69,16 @@
 キオスクは `require_kiosk_access` による独立した端末認証です。個人の職員・保護者セッションの代わりとして使用しません。
 
 URLを確認するときは[画面一覧](screen-transition-list.md)と、`main.py`で実際に登録するルーターのprefixを合わせて確認します。
+
+## シフト求解バックエンド（highspy）とワーカー制約 {#solver-backend}
+
+シフト自動作成のMILP求解には `highspy`（HiGHS）を同梱します（`requirements.txt` の `highspy>=1.7`）。HiGHSが利用可能な場合は既定でHiGHSを使い、無い場合はCBC（PuLP同梱）へフォールバックします。CBCは大規模モデルで1パス目が解なしになりやすいため、区間候補の上限を `MAX_INTERVAL_CANDIDATES_CBC=150` に自動的に引き下げる安全ガードを `model_builder._add_interval_block` に設けています（HiGHS時は `MAX_INTERVAL_CANDIDATES=400`）。
+
+レートリミット・キャッシュ等はプロセスローカルなため、**本番では単一ワーカー（`WEB_CONCURRENCY=1` / `HOIKUICT_WORKERS=1`）で運用**します。複数ワーカーで動かす場合は共有バックエンド（Redis等）の設計が必要で、`HOIKUICT_ALLOW_MULTIWORKER_RATE_LIMIT=1` を明示しない限り本番起動時に検証で停止します。
+
+## バックアップ・復元テスト手順 {#backup-restore-test}
+
+1. 稼働中コピーの制限と quiesce の扱いは[バックアップ・復元仕様](backup-restore-spec.md)に従います。
+2. バックアップ取得後は必ず別ディレクトリへ復元し、`hoikuict.db` と施設文例DB・添付が揃うことを確認します。
+3. 復元後にアプリを起動し、`/health/live`・`/health/ready` が200を返すこと、主要画面の読み込みを確認します。
+4. 秘密値はrecovery kit側で管理し、復元試験の証跡はbackup本体の外へ保存します。

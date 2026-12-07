@@ -1,12 +1,12 @@
 .plan-docs-content .plan-index {
   max-width: 1160px;
   margin: auto;
-  color: #172e2d;
+  color: #0f172a;
 }
 
 .plan-index>header {
   margin: 12px 0 28px;
-  border-bottom: 1px solid #cfdddb;
+  border-bottom: 1px solid #e2e8f0;
   padding-bottom: 18px;
 }
 
@@ -32,7 +32,7 @@
 }
 
 .plan-index header p,.plan-index section>p,.legacy-entry span,.period-links span {
-  color: #455e5b;
+  color: #475569;
   font-size: .94rem;
   line-height: 1.65;
   margin-top: 5px;
@@ -47,7 +47,8 @@
 
 .plan-docs-content .period-links a {
   background: white;
-  border: 1px solid #c5d6d1;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
   border-top: 4px solid #34775f;
   border-radius: 9px;
   display: grid;

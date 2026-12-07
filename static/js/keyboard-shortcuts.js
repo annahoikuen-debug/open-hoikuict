@@ -58,6 +58,20 @@
     }
 
     document.addEventListener("keydown", function (e) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        var sidebarFilter = document.getElementById("sidebar-nav-filter");
+        if (sidebarFilter) {
+          e.preventDefault();
+          if (window.innerWidth < 1024) {
+            var openBtn = document.querySelector("[data-sidebar-open]");
+            if (openBtn) openBtn.click();
+          }
+          sidebarFilter.focus();
+          sidebarFilter.select();
+          return;
+        }
+      }
+
       if (isInputFocused()) {
         return;
       }

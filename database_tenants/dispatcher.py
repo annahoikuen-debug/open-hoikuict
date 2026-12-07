@@ -83,3 +83,15 @@ def get_session_for_facility(facility_id: UUID | str) -> Session:
     """明示的に指定した facility_id の DB セッションを直接オープンする（バックグラウンドワーカー用）。"""
     engine = tenant_engine_registry.get_engine(facility_id)
     return Session(engine)
+
+
+def open_tenant_session(facility_id: str | None) -> Session:
+    """バックグラウンド処理向けに facility_id からテナント Session を返す。
+
+    facility_id が None の場合は master DB のセッションを返す。
+    これにより ``Session(engine)`` を ``open_tenant_session(facility_id)`` に
+    置換するだけでマルチテナント対応のセッション取得が可能になる。
+    """
+    if facility_id is None:
+        return Session(master_engine)
+    return get_session_for_facility(facility_id)

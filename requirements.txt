@@ -28,3 +28,10 @@ pandas>=3.0,<4
 numpy>=2.4
 pulp>=2.9,<3
 requests>=2.31,<3
+
+# キャッシュ（cache_service.py）で使用
+cachetools>=5.3,<6
+# PostgreSQL 接続（マルチテナント DB。SQLite 運用時は未使用）
+psycopg[binary]>=3.2,<4
+# シフト高速求解（HiGHS MILP。CBC の代替バックエンド）
+highspy>=1.7

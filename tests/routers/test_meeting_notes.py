@@ -11,6 +11,7 @@ from sqlalchemy.pool import StaticPool
 from sqlmodel import SQLModel, Session, create_engine, select
 
 from auth import Role, StaffUser
+import auth as auth_module
 from models import MeetingNote
 import routers.meeting_notes as meeting_notes_module
 from testing_helpers import authenticate_mock_staff
@@ -41,6 +42,7 @@ class MeetingNoteRouterTests(unittest.TestCase):
         self.app.dependency_overrides[meeting_notes_module.get_current_staff_user] = override_get_current_staff_user
         self.client = TestClient(self.app)
         authenticate_mock_staff(self.client)
+        auth_module.configure_auth_backends_from_environment()
 
     def tearDown(self):
         self.client.close()
