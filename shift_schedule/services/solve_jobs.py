@@ -19,7 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 
 from pulp import PULP_CBC_CMD
-from sqlmodel import select
+from sqlmodel import col, select
 
 from shiftai.local_rules import build_standard
 from shiftai.shift_patterns import default_patterns
@@ -171,7 +171,7 @@ def _run_solve_sync(
         )
 
         # 園定義勤務パターンマスタの取得
-        duty_patterns_rows = get_active_duty_patterns(session, setting_id=facility_settings_row.id or 1)
+        duty_patterns_rows = get_active_duty_patterns(session, setting_id=(facility_settings_row.id if facility_settings_row else None) or 1)
         shiftai_patterns = to_shiftai_patterns(duty_patterns_rows)
         if not shiftai_patterns:
             shiftai_patterns = default_patterns(facility_settings.day_open, facility_settings.day_close)
@@ -209,14 +209,14 @@ def _run_solve_sync(
             select(Child).where(
                 Child.status == ChildStatus.enrolled,
                 Child.enrollment_date <= end_date,
-                (Child.withdrawal_date.is_(None)) | (Child.withdrawal_date >= start_date),
+                (col(Child.withdrawal_date).is_(None)) | (col(Child.withdrawal_date) >= start_date),
             )
         ).all()
         users = session.exec(select(User)).all()
 
         # 全日登園記録の一括プリロード
         att_records = session.exec(
-            select(AttendanceRecord).where(AttendanceRecord.attendance_date.in_(all_days))
+            select(AttendanceRecord).where(col(AttendanceRecord.attendance_date).in_(all_days))
         ).all()
         att_map: dict[tuple[int, date], AttendanceRecord] = {
             (ar.child_id, ar.attendance_date): ar for ar in att_records if ar.child_id is not None
@@ -225,7 +225,7 @@ def _run_solve_sync(
         # 当該月出欠確認の一括取得
         from models import AttendanceVerification
         verif_records = session.exec(
-            select(AttendanceVerification).where(AttendanceVerification.target_date.in_(all_days))
+            select(AttendanceVerification).where(col(AttendanceVerification.target_date).in_(all_days))
         ).all()
         verif_map: dict[tuple[int, date], AttendanceVerification] = {
             (vr.child_id, vr.target_date): vr for vr in verif_records if vr.child_id is not None
@@ -234,8 +234,8 @@ def _run_solve_sync(
         all_defaults = session.exec(
             select(ChildPlannedArrivalDefaults).where(
                 ChildPlannedArrivalDefaults.effective_from <= end_date,
-                (ChildPlannedArrivalDefaults.effective_to.is_(None))
-                | (ChildPlannedArrivalDefaults.effective_to >= start_date),
+                (col(ChildPlannedArrivalDefaults.effective_to).is_(None))
+                | (col(ChildPlannedArrivalDefaults.effective_to) >= start_date),
             )
         ).all()
         defaults_by_child: dict[int, list[ChildPlannedArrivalDefaults]] = {}
@@ -248,7 +248,7 @@ def _run_solve_sync(
             select(ChildCareCertification).where(
                 ChildCareCertification.is_active == True,  # noqa: E712
                 ChildCareCertification.effective_from <= end_date,
-            ).order_by(ChildCareCertification.effective_from.desc(), ChildCareCertification.id.desc())
+            ).order_by(col(ChildCareCertification.effective_from).desc(), col(ChildCareCertification.id).desc())
         ).all()
         certs_by_child: dict[int, list[ChildCareCertification]] = {}
         for c in all_certs:
@@ -289,7 +289,7 @@ def _run_solve_sync(
                     attendance_record=attendance_record,
                     planned_arrival_default=planned_default,
                     certification=effective_cert,
-                    verification=verif_map.get((child.id, day_date)),
+                    verification=verif_map.get((child.id, day_date)) if child.id is not None else None,
                 )
                 if cp is not None:
                     day_plans.append(cp)
@@ -302,7 +302,7 @@ def _run_solve_sync(
         all_contracts = session.exec(
             select(StaffContracts).where(
                 StaffContracts.effective_from <= end_date,
-                (StaffContracts.effective_to.is_(None)) | (StaffContracts.effective_to >= start_date),
+                (col(StaffContracts.effective_to).is_(None)) | (col(StaffContracts.effective_to) >= start_date),
             )
         ).all()
         contracts_by_user = {str(c.staff_user_id): c for c in all_contracts}
@@ -336,8 +336,8 @@ def _run_solve_sync(
         from shift_schedule.db_models import ShiftFacilityClosedDays
         closed_rows = session.exec(
             select(ShiftFacilityClosedDays).where(
-                ShiftFacilityClosedDays.setting_id == (facility_settings_row.id or 1),
-                ShiftFacilityClosedDays.target_date.in_(all_days),
+                ShiftFacilityClosedDays.setting_id == ((facility_settings_row.id if facility_settings_row else None) or 1),
+                col(ShiftFacilityClosedDays.target_date).in_(all_days),
             )
         ).all()
         closed_days = [r.target_date for r in closed_rows if r.kind == "closed"]
@@ -352,10 +352,10 @@ def _run_solve_sync(
         )
 
         # 休園日の全職員スロットを OFF 固定として保護
-        for cd in closed_days:
+        for closed_d in closed_days:
             for s in day_staff:
                 for sl_label in [f"{h:02d}:{m:02d}-{(h + (m + 30)//60):02d}:{(m + 30)%60:02d}" for h in range(7, 20) for m in (0, 30)]:
-                    fixed_assignments[(s.staff_id, cd, sl_label)] = CellState.OFF
+                    fixed_assignments[(s.staff_id, closed_d, sl_label)] = CellState.OFF
 
         # 全月間の必要人員テーブルを一括構築
         requirements = build_requirements(
@@ -376,13 +376,13 @@ def _run_solve_sync(
         monthly_holiday_target = calculate_monthly_holiday_target(
             session,
             target_month,
-            setting_id=facility_settings_row.id or 1,
+            setting_id=(facility_settings_row.id if facility_settings_row else None) or 1,
         )
 
         # 施設別制約重みの構築 (Timefold: Runtime Constraint Weights)
         from .weights import build_runtime_objective_weights
         runtime_weights = build_runtime_objective_weights(
-            session, facility_id=facility_settings_row.id or 1
+            session, facility_id=(facility_settings_row.id if facility_settings_row else None) or 1
         )
 
         # 階層的月次求解コンテキスト構築
@@ -538,8 +538,8 @@ def _run_solve_sync(
             pass
 
         # 既存セル・違反を保存
-        for c in all_cells:
-            session.add(c)
+        for cell in all_cells:
+            session.add(cell)
         for v in all_violations:
             session.add(v)
 
@@ -607,7 +607,7 @@ def schedule_solve(
         active_job = session.exec(
             select(ShiftSolveJobs).where(
                 ShiftSolveJobs.plan_id == plan_id,
-                ShiftSolveJobs.status.in_([SolveJobStatus.QUEUED, SolveJobStatus.RUNNING]),
+                col(ShiftSolveJobs.status).in_([SolveJobStatus.QUEUED, SolveJobStatus.RUNNING]),
             )
         ).first()
         if active_job is not None:
@@ -625,6 +625,8 @@ def schedule_solve(
             time_limit_sec=time_limit_sec,
         )
         repo.create_solve_job(job)
+        if job.id is None:
+            raise RuntimeError("Created solve job has no id")
         job_id = job.id
         solver_manager.register_job(job_id)
     finally:
@@ -645,10 +647,10 @@ def process_next_solve_job(facility_id: str | None = None) -> bool:
             next_job = session.exec(
                 select(ShiftSolveJobs)
                 .where(ShiftSolveJobs.status == SolveJobStatus.QUEUED)
-                .order_by(ShiftSolveJobs.priority.asc(), ShiftSolveJobs.requested_at.asc())
+                .order_by(col(ShiftSolveJobs.priority).asc(), col(ShiftSolveJobs.requested_at).asc())
             ).first()
 
-            if next_job is None:
+            if next_job is None or next_job.id is None:
                 return False
 
             job_id = next_job.id
