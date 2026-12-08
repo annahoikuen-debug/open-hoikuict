@@ -456,7 +456,7 @@ class FamilyArchiveTests(unittest.TestCase):
         resumed = self.client.get("/data-transfers/", params={"preview": token})
         self.assertIn("対象行を再検証", resumed.text)
         self.assertNotIn(
-            "data-import-commit", resumed.text.split("{%")[0].split("<script>")[0]
+            "data-import-commit", resumed.text.split("{%")[0].split("<script")[0]
         )
         response = self.client.post(
             "/data-transfers/import/families/repreview",

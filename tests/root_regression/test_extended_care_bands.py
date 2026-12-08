@@ -184,7 +184,7 @@ def test_csrf_required_for_band_save_and_preview(nursery, monkeypatch):
     app.dependency_overrides=nursery.app.dependency_overrides.copy()
     with TestClient(app) as client:
         page=client.get('/extended-care-fees/settings')
-        token=re.search(r'name="csrf-token" content="([^"]+)"',page.text).group(1)
+        token=re.search(r'name="csrf-token"\s+content="([^"]+)"',page.text).group(1)
         for path in ('standard','preview'):
             assert client.post('/extended-care-fees/settings/bands/'+path,json=plan()).status_code==403
         response=client.post('/extended-care-fees/settings/bands/standard',json=plan(),headers={'X-CSRF-Token':token})

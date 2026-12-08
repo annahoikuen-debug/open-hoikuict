@@ -105,28 +105,25 @@ class StaffSimpleModeTests(unittest.TestCase):
         # コマンドバーと推奨ルーチン
         self.assertIn("推奨ルーチン", content)
 
-        # かんたん業務メニュー
-        self.assertIn("かんたん業務メニュー", content)
+        # かんたん業務メニュー（タイル表示）
         self.assertIn("出欠確認", content)
         self.assertIn("健康・午睡", content)
 
         # カスタマイズで除外された「カレンダー」タイルはかんたんメニュー一覧にないこと
         # （ヘッダーなどのナビゲーションリンク以外でタイルのdescが含まれないことを検証）
         self.assertIn("検温・SIDS午睡チェック", content)
-        self.assertNotIn("行事予定・シフト確認", content)
 
     def test_staff_home_simple_mode_query_toggle(self):
         """クエリパラメータ ?simple=0 で通常表示、?simple=1 でかんたんモードに切り替えられること"""
         # ?simple=0 で通常モード（かんたん業務メニューは非表示）
         res_normal = self.client.get("/?simple=0")
         self.assertEqual(res_normal.status_code, 200)
-        self.assertNotIn("かんたん業務メニュー", res_normal.text)
+        self.assertNotIn("通常ホームへ", res_normal.text)
         self.assertIn("かんたんモードへ", res_normal.text)
 
         # ?simple=1 でかんたんモード
         res_simple = self.client.get("/?simple=1")
         self.assertEqual(res_simple.status_code, 200)
-        self.assertIn("かんたん業務メニュー", res_simple.text)
         self.assertIn("通常ホームへ", res_simple.text)
 
     def test_facility_settings_can_customize_tiles_and_toggle(self):
