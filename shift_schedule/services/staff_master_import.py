@@ -9,7 +9,7 @@ import csv
 import io
 from datetime import date
 from typing import Optional
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from models import User
 from shiftai.domain import EmploymentType, Role
@@ -123,7 +123,7 @@ def import_staff_master_csv(session: Session, content_bytes: bytes) -> str:
             existing_contracts = session.exec(
                 select(StaffContracts).where(
                     StaffContracts.staff_user_id == uid_hex,
-                    (StaffContracts.effective_to.is_(None)) | (StaffContracts.effective_to >= today),
+                    (col(StaffContracts.effective_to).is_(None)) | (col(StaffContracts.effective_to) >= today),
                 )
             ).all()
             for ec in existing_contracts:

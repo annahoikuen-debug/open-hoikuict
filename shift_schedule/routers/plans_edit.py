@@ -30,7 +30,7 @@ def plans_edit_cell(
     lock_version: Optional[int] = Form(None),
     repo: ShiftRepository = Depends(ShiftRepositoryDep),
 ):
-    from sqlmodel import select
+    from sqlmodel import col, select
     from time_utils import utc_now
     from ..contracts import SolveJobStatus
     from ..db_models import ShiftDutyPatterns, ShiftSolveJobs
@@ -51,10 +51,11 @@ def plans_edit_cell(
         )
 
     # 求解中のセル編集競合を防止
-    active_job = repo.session.exec(
+    session = repo.session  # type: ignore[attr-defined]
+    active_job = session.exec(
         select(ShiftSolveJobs).where(
             ShiftSolveJobs.plan_id == plan_id,
-            ShiftSolveJobs.status.in_([SolveJobStatus.QUEUED, SolveJobStatus.RUNNING]),
+            col(ShiftSolveJobs.status).in_([SolveJobStatus.QUEUED, SolveJobStatus.RUNNING]),
         )
     ).first()
     if active_job is not None:
@@ -65,7 +66,7 @@ def plans_edit_cell(
     upper_label = cleaned_label.upper()
     is_off = upper_label in ("OFF", "休", "公休", "休暇") or cell_state == "OFF"
     if not is_off:
-        duty_patterns = repo.session.exec(select(ShiftDutyPatterns)).all()
+        duty_patterns = session.exec(select(ShiftDutyPatterns)).all()
         fs = repo.facility_settings()
         windows = resolve_slot_to_time_window(cleaned_label, settings=fs, duty_patterns=duty_patterns)
         # 形式チェック: "HH:MM-HH:MM" 形式か、あるいは既知パターン

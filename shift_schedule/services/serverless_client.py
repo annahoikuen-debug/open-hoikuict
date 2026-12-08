@@ -19,6 +19,7 @@ from serverless_solver.schema import (
     ShiftSlotSchema,
     ShiftSolveRequest,
     ShiftSolveResponse,
+    SolverOptionsSchema,
     StaffItemSchema,
 )
 
@@ -157,8 +158,8 @@ def execute_via_serverless_if_available(
                     name=str(getattr(ch, "name", ch.child_id)),
                     day=ch.day.isoformat() if hasattr(ch.day, "isoformat") else str(ch.day),
                     age_class=str(age_cls),
-                    arrive=arrive_t.strftime("%H:%M") if hasattr(arrive_t, "strftime") else "08:30",
-                    depart=depart_t.strftime("%H:%M") if hasattr(depart_t, "strftime") else "16:30",
+                    arrive=arrive_t.strftime("%H:%M") if arrive_t is not None and hasattr(arrive_t, "strftime") else "08:30",
+                    depart=depart_t.strftime("%H:%M") if depart_t is not None and hasattr(depart_t, "strftime") else "16:30",
                     is_short_time=bool(getattr(ch, "is_short_time", False)),
                     absent=bool(getattr(ch, "absent", False)),
                     uses_early_care=bool(getattr(ch, "uses_early_care", False)),
@@ -193,7 +194,7 @@ def execute_via_serverless_if_available(
             staff_list=staff_list,
             pinned_assignments=pinned_map,
             prior_duty_streaks=context.prior_duty_history or {},
-            options=dict(time_limit_sec=time_limit_sec),
+            options=SolverOptionsSchema(time_limit_sec=time_limit_sec),
         )
 
         resp = call_serverless_solve(req)
