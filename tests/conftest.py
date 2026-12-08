@@ -12,6 +12,11 @@ _test_db_dir = Path(tempfile.gettempdir()) / "hoikuict_pytest"
 _test_db_dir.mkdir(parents=True, exist_ok=True)
 _test_db_path = _test_db_dir / f"hoikuict_test_{_worker_id}.db"
 
+# 既存の環境変数がなければテスト用既定値を設定
+os.environ.setdefault("HOIKUICT_ENV", "development")
+os.environ.setdefault("HOIKUICT_ENABLE_MOCK_AUTH", "1")
+os.environ.setdefault("HOIKUICT_KIOSK_ACCESS_MODE", "open")
+
 # 既存の環境変数がなければ設定（xdist ワーカーが master の一時DB URL を継承した場合は上書き）
 _master_db_url = f"sqlite:///{(_test_db_dir / 'hoikuict_test_master.db').as_posix()}"
 if "HOIKUICT_DATABASE_URL" not in os.environ or (

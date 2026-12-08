@@ -88,10 +88,13 @@ def get_session_for_facility(facility_id: UUID | str) -> Session:
 def open_tenant_session(facility_id: str | None) -> Session:
     """バックグラウンド処理向けに facility_id からテナント Session を返す。
 
-    facility_id が None の場合は master DB のセッションを返す。
-    これにより ``Session(engine)`` を ``open_tenant_session(facility_id)`` に
-    置換するだけでマルチテナント対応のセッション取得が可能になる。
+    単一DBモード時はメインの ``database.engine`` を返す。
+    マルチテナント時は ``facility_id`` が None なら master DB、指定時は対象施設のセッションを返す。
     """
+    if not is_multi_tenant_enabled():
+        from database import engine
+
+        return Session(engine)
     if facility_id is None:
         return Session(master_engine)
     return get_session_for_facility(facility_id)

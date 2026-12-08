@@ -6,7 +6,7 @@ from typing import Optional
 import unicodedata
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import selectinload
 from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
@@ -55,8 +55,6 @@ from models import (
     DailyContactReplyStatus,
     Family,
     Notice,
-    NoticeAttachment,
-    NoticeRead,
     NoticeStatus,
     ParentAccount,
     ParentAccountStatus,
@@ -73,7 +71,6 @@ from models import (
     SurveyQuestion,
     SurveyStatus,
 )
-from notice_content import notice_attachment_path, render_notice_body_html
 from parent_push_subscription_service import (
     PARENT_PUSH_DEVICE_COOKIE,
     clear_parent_push_device_cookie,
