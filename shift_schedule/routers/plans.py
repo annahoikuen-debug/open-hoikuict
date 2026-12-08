@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Depends, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlmodel import select
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from sqlmodel import col, select
 
 from auth import require_can_edit
 from ..contracts import PlanStatus
@@ -28,7 +28,7 @@ def plans_list(
     request: Request,
     repo: ShiftRepository = Depends(ShiftRepositoryDep),
 ) -> HTMLResponse:
-    plans = repo.session.exec(select(ShiftPlans).order_by(ShiftPlans.target_month.desc())).all()
+    plans = repo.session.exec(select(ShiftPlans).order_by(col(ShiftPlans.target_month).desc())).all()
     from template_utils import create_templates
 
     templates = create_templates()
@@ -49,7 +49,7 @@ def plans_create(
     target_month: str = Form(...),
     staffing_standard_key: str = Form("fukuoka_city"),
     repo: ShiftRepository = Depends(ShiftRepositoryDep),
-) -> RedirectResponse:
+) -> Response:
     existing = repo.get_plan_by_month(target_month)
     if existing is not None:
         return RedirectResponse(url=f"/shifts/plans/{existing.id}", status_code=303)
@@ -62,6 +62,8 @@ def plans_create(
     repo.create_plan(plan)
     # DBコミット後のIDを取得するため再取得
     created = repo.get_plan_by_month(target_month)
+    if created is None:
+        raise HTTPException(status_code=500, detail="Created plan could not be loaded")
     return RedirectResponse(url=f"/shifts/plans/{created.id}", status_code=303)
 
 
@@ -81,7 +83,7 @@ def plans_detail(
     violations = repo.list_violations(plan_id)
     audits = repo.list_audits(plan_id)
     jobs = repo.session.exec(
-        select(ShiftSolveJobs).where(ShiftSolveJobs.plan_id == plan_id).order_by(ShiftSolveJobs.requested_at.desc())
+        select(ShiftSolveJobs).where(ShiftSolveJobs.plan_id == plan_id).order_by(col(ShiftSolveJobs.requested_at).desc())
     ).all()
 
     # 配置割れギャップ検査（今日以降またはプラン月最初の日のギャップチェック）
@@ -157,7 +159,7 @@ def plans_detail(
     latest_proposal = repo.session.exec(
         select(ShiftPlanProposals)
         .where(ShiftPlanProposals.plan_id == plan_id, ShiftPlanProposals.status == "pending")
-        .order_by(ShiftPlanProposals.created_at.desc())
+        .order_by(col(ShiftPlanProposals.created_at).desc())
     ).first()
 
     latest_job = jobs[0] if jobs else None
@@ -219,7 +221,7 @@ def plans_solve(
     request: Request,
     time_limit_sec: int = Form(30),
     repo: ShiftRepository = Depends(ShiftRepositoryDep),
-) -> RedirectResponse:
+) -> Response:
     plan = repo.get_plan(plan_id)
     if plan is None:
         from fastapi import HTTPException
@@ -279,7 +281,7 @@ def plans_solve(
         },
     )
 
-    from fastapi.responses import JSONResponse
+    from fastapi.responses import JSONResponse  # noqa: F401
     if (
         request.headers.get("accept") == "application/json"
         or request.headers.get("x-requested-with") == "XMLHttpRequest"
@@ -301,7 +303,7 @@ def plans_status(
         raise HTTPException(status_code=404, detail="Plan not found")
 
     latest_job = repo.session.exec(
-        select(ShiftSolveJobs).where(ShiftSolveJobs.plan_id == plan_id).order_by(ShiftSolveJobs.requested_at.desc())
+        select(ShiftSolveJobs).where(ShiftSolveJobs.plan_id == plan_id).order_by(col(ShiftSolveJobs.requested_at).desc())
     ).first()
 
     return {
@@ -317,7 +319,7 @@ def plans_status(
 def plans_approve(
     plan_id: int,
     repo: ShiftRepository = Depends(ShiftRepositoryDep),
-) -> RedirectResponse:
+) -> Response:
     plan = repo.get_plan(plan_id)
     if plan is None:
         from fastapi import HTTPException
@@ -343,7 +345,7 @@ def plans_approve(
 def plans_reopen(
     plan_id: int,
     repo: ShiftRepository = Depends(ShiftRepositoryDep),
-) -> RedirectResponse:
+) -> Response:
     """確定済みシフトを改訂モード（AI作成済み）に戻し、突発欠勤等の差し替えを可能にする。"""
     plan = repo.get_plan(plan_id)
     if plan is None:
@@ -392,7 +394,7 @@ def get_latest_plan_proposal(
     proposal = repo.session.exec(
         select(ShiftPlanProposals)
         .where(ShiftPlanProposals.plan_id == plan_id)
-        .order_by(ShiftPlanProposals.created_at.desc())
+        .order_by(col(ShiftPlanProposals.created_at).desc())
     ).first()
 
     if not proposal:
@@ -509,7 +511,7 @@ def _handle_suggestion_action(
     reason_note: str | None = None,
 ):
     from fastapi import HTTPException
-    from fastapi.responses import JSONResponse
+    from fastapi.responses import JSONResponse  # noqa: F401
     from audit_logger import record_audit_event
     from auth import get_current_staff_user
     from ..services.diagnostics_service import SuggestionActionError, record_suggestion_action
