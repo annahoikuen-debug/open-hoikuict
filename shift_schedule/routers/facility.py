@@ -27,7 +27,7 @@ def facility_settings(
     repo: ShiftRepository = Depends(ShiftRepositoryDep),
 ) -> HTMLResponse:
     settings = get_or_create_settings(repo)
-    closed_days = list_closed_days(repo, settings.id)
+    closed_days = list_closed_days(repo, settings.id or 1)
     from template_utils import create_templates
 
     templates = create_templates()
@@ -73,7 +73,7 @@ def facility_closed_day_add(
     repo: ShiftRepository = Depends(ShiftRepositoryDep),
 ) -> RedirectResponse:
     settings = get_or_create_settings(repo)
-    add_closed_day(repo, settings.id, date.fromisoformat(target_date), kind)
+    add_closed_day(repo, settings.id or 1, date.fromisoformat(target_date), kind)
     return RedirectResponse(url="/shifts/facility", status_code=303)
 
 

@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from datetime import date
 from typing import Any, Optional
 
-from sqlmodel import Session, delete, select
+from sqlmodel import Session, col, delete, select
 
 from shift_schedule.db_models import ShiftPlanCells, ShiftPlanProposals, ShiftPlans
 from time_utils import utc_now
@@ -147,13 +147,13 @@ def apply_proposal(session: Session, proposal_id: int) -> int:
     if not plan:
         raise ValueError(f"Plan {proposal.plan_id} not found")
 
-    cells_data = json.loads(proposal.proposal_cells)
+    cells_data = json.loads(proposal.proposal_cells or "[]")
 
     # ピン留めされたセル以外の既存セルを削除して置き換え
     pinned_cells = session.exec(
         select(ShiftPlanCells).where(
             ShiftPlanCells.plan_id == proposal.plan_id,
-            ShiftPlanCells.is_pinned.is_(True),
+            col(ShiftPlanCells.is_pinned).is_(True),
         )
     ).all()
     pinned_keys = {
@@ -164,8 +164,8 @@ def apply_proposal(session: Session, proposal_id: int) -> int:
     # 未固定セルをクリア
     session.exec(
         delete(ShiftPlanCells).where(
-            ShiftPlanCells.plan_id == proposal.plan_id,
-            ShiftPlanCells.is_pinned.is_(False),
+            col(ShiftPlanCells.plan_id) == proposal.plan_id,
+            col(ShiftPlanCells.is_pinned).is_(False),
         )
     )
 

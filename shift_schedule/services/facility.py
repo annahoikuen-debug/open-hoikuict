@@ -53,9 +53,11 @@ def update_settings(
 def list_closed_days(repo: ShiftRepository, setting_id: int) -> list[ShiftFacilityClosedDays]:
     from sqlmodel import select
 
-    return repo.session.exec(
-        select(ShiftFacilityClosedDays).where(ShiftFacilityClosedDays.setting_id == setting_id)
-    ).all()
+    return list(
+        repo.session.exec(
+            select(ShiftFacilityClosedDays).where(ShiftFacilityClosedDays.setting_id == setting_id)
+        ).all()
+    )
 
 
 def add_closed_day(

@@ -10,7 +10,7 @@ from datetime import date
 from typing import Annotated, Any, Protocol
 
 from fastapi import Depends
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from common.optimistic_lock import claim_lock_orm
 from database import get_session
@@ -26,6 +26,8 @@ from .db_models import (
 
 
 class ShiftRepository(Protocol):
+    session: Session
+
     def facility_settings(self) -> ShiftFacilitySettings | None: ...
 
     def save_facility_settings(self, settings: ShiftFacilitySettings) -> None: ...
@@ -82,6 +84,8 @@ class SqlModelShiftRepository:
 
     def save_plan(self, plan: ShiftPlans) -> None:
         """Optimistic-locked plan update via claim_lock_orm."""
+        if plan.id is None:
+            raise ValueError("plan.id is required")
         claim_lock_orm(
             self.session,
             model_class=ShiftPlans,
@@ -110,9 +114,11 @@ class SqlModelShiftRepository:
         ).first()
 
     def list_plan_cells(self, plan_id: int) -> list[ShiftPlanCells]:
-        return self.session.exec(
-            select(ShiftPlanCells).where(ShiftPlanCells.plan_id == plan_id)
-        ).all()
+        return list(
+            self.session.exec(
+                select(ShiftPlanCells).where(ShiftPlanCells.plan_id == plan_id)
+            ).all()
+        )
 
     def save_plan_cell(self, cell: ShiftPlanCells) -> None:
         self.session.add(cell)
@@ -140,9 +146,11 @@ class SqlModelShiftRepository:
         self.session.commit()
 
     def list_violations(self, plan_id: int) -> list[ShiftViolations]:
-        return self.session.exec(
-            select(ShiftViolations).where(ShiftViolations.plan_id == plan_id)
-        ).all()
+        return list(
+            self.session.exec(
+                select(ShiftViolations).where(ShiftViolations.plan_id == plan_id)
+            ).all()
+        )
 
     # ---- audits ------------------------------------------------------------
 
@@ -151,11 +159,13 @@ class SqlModelShiftRepository:
         self.session.commit()
 
     def list_audits(self, plan_id: int) -> list[ShiftPlanningAudits]:
-        return self.session.exec(
-            select(ShiftPlanningAudits)
-            .where(ShiftPlanningAudits.target_plan_id == plan_id)
-            .order_by(ShiftPlanningAudits.created_at.desc())
-        ).all()
+        return list(
+            self.session.exec(
+                select(ShiftPlanningAudits)
+                .where(ShiftPlanningAudits.target_plan_id == plan_id)
+                .order_by(col(ShiftPlanningAudits.created_at).desc())
+            ).all()
+        )
 
 
 def ShiftRepositoryDep(session: Annotated[Session, Depends(get_session)]) -> ShiftRepository:
