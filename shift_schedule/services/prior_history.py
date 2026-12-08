@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Sequence
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from models import User
 from ..db_models import ShiftPlanCells, ShiftPlans
@@ -34,7 +34,7 @@ def get_prior_month_duty_streaks(
     cells = session.exec(
         select(ShiftPlanCells).where(
             ShiftPlanCells.plan_id == prev_plan.id,
-            ShiftPlanCells.target_date.in_(history_days),
+            col(ShiftPlanCells.target_date).in_(history_days),
         )
     ).all()
 

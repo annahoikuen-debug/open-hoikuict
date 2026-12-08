@@ -5,7 +5,7 @@ from __future__ import annotations
 import calendar
 from datetime import date, time
 from typing import TYPE_CHECKING, Sequence
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from ..db_models import ShiftDutyPatterns, ShiftFacilityClosedDays, ShiftFacilitySettings, StaffContracts
 
@@ -17,7 +17,7 @@ def get_active_duty_patterns(session: Session, setting_id: int = 1) -> list[Shif
     """園で有効な勤務パターンマスタ一覧を取得する。未登録の場合は既定パターンを生成・登録する。"""
     patterns = session.exec(
         select(ShiftDutyPatterns)
-        .where(ShiftDutyPatterns.setting_id == setting_id, ShiftDutyPatterns.is_active.is_(True))
+        .where(ShiftDutyPatterns.setting_id == setting_id, col(ShiftDutyPatterns.is_active).is_(True))
         .order_by(ShiftDutyPatterns.start_time)
     ).all()
     if patterns:
@@ -125,7 +125,7 @@ def calculate_monthly_holiday_target(
     end_date = date(year, month, num_days)
 
     closed_days = session.exec(
-        select(ShiftFacilityClosedDays.target_date).where(
+        select(col(ShiftFacilityClosedDays.target_date)).where(
             ShiftFacilityClosedDays.setting_id == setting_id,
             ShiftFacilityClosedDays.target_date >= start_date,
             ShiftFacilityClosedDays.target_date <= end_date,

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import datetime as dt
 from dataclasses import replace
-from typing import Any
+from typing import Any, cast
 
 from sqlmodel import Session
 
@@ -50,7 +50,9 @@ def _to_contract(raw: Any) -> Contract:
             return default
         if isinstance(value, str):
             return dt.time.fromisoformat(value)
-        return value
+        if isinstance(value, dt.time):
+            return value
+        return default
 
     return Contract(
         weekly_hours=float(getattr(raw, "weekly_hours", None) or 40.0),
@@ -87,12 +89,15 @@ def _solve_stage1_daily_patterns(
     messages: list[str] | None = None,
 ) -> dict[tuple[str, dt.date], str]:
     """Stage 1: 日単位パターン割り当て（shiftai.monthly へ委譲）。"""
-    return shiftai_solve_stage1(
-        context=_normalize_context(context),
-        time_limit_sec=time_limit_sec,
-        solver_name=solver_name,
-        weights=weights,
-        messages=messages,
+    return cast(
+        dict[tuple[str, dt.date], str],
+        shiftai_solve_stage1(
+            context=_normalize_context(context),
+            time_limit_sec=time_limit_sec,
+            solver_name=solver_name,
+            weights=weights,
+            messages=messages,
+        ),
     )
 
 
