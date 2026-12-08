@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from datetime import date
 from typing import Any
 
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from models import (
     AttendanceRecord,
@@ -160,7 +160,7 @@ def execute_realtime_replan(
             day_preferences[str(u.id)] = build_staff_preferences(session, u)
 
     # パターン
-    facility_setting_id = facility_settings_row.id if facility_settings_row else 1
+    facility_setting_id = (facility_settings_row.id if facility_settings_row else None) or 1
     duty_patterns = get_active_duty_patterns(session, setting_id=facility_setting_id)
     shiftai_patterns = to_shiftai_patterns(duty_patterns) if duty_patterns else default_patterns()
 
@@ -169,19 +169,19 @@ def execute_realtime_replan(
         select(Child).where(
             Child.status == ChildStatus.enrolled,
             Child.enrollment_date <= max_target_date,
-            (Child.withdrawal_date.is_(None)) | (Child.withdrawal_date >= min_target_date),
+            (col(Child.withdrawal_date).is_(None)) | (col(Child.withdrawal_date) >= min_target_date),
         )
     ).all()
 
     att_records = session.exec(
-        select(AttendanceRecord).where(AttendanceRecord.attendance_date.in_(list(target_dates)))
+        select(AttendanceRecord).where(col(AttendanceRecord.attendance_date).in_(list(target_dates)))
     ).all()
     att_map: dict[tuple[int, date], AttendanceRecord] = {
         (ar.child_id, ar.attendance_date): ar for ar in att_records if ar.child_id is not None
     }
 
     verif_records = session.exec(
-        select(AttendanceVerification).where(AttendanceVerification.target_date.in_(list(target_dates)))
+        select(AttendanceVerification).where(col(AttendanceVerification.target_date).in_(list(target_dates)))
     ).all()
     verif_map: dict[tuple[int, date], AttendanceVerification] = {
         (vr.child_id, vr.target_date): vr for vr in verif_records if vr.child_id is not None
@@ -190,8 +190,8 @@ def execute_realtime_replan(
     all_defaults = session.exec(
         select(ChildPlannedArrivalDefaults).where(
             ChildPlannedArrivalDefaults.effective_from <= max_target_date,
-            (ChildPlannedArrivalDefaults.effective_to.is_(None))
-            | (ChildPlannedArrivalDefaults.effective_to >= min_target_date),
+            (col(ChildPlannedArrivalDefaults.effective_to).is_(None))
+            | (col(ChildPlannedArrivalDefaults.effective_to) >= min_target_date),
         )
     ).all()
     defaults_by_child: dict[int, list[ChildPlannedArrivalDefaults]] = {}
@@ -202,11 +202,11 @@ def execute_realtime_replan(
         select(ChildCareCertification).where(
             ChildCareCertification.is_active == True,  # noqa: E712
             ChildCareCertification.effective_from <= max_target_date,
-        ).order_by(ChildCareCertification.effective_from.desc(), ChildCareCertification.id.desc())
+        ).order_by(col(ChildCareCertification.effective_from).desc(), col(ChildCareCertification.id).desc())
     ).all()
     certs_by_child: dict[int, list[ChildCareCertification]] = {}
-    for c in all_certs:
-        certs_by_child.setdefault(c.child_id, []).append(c)
+    for cert in all_certs:
+        certs_by_child.setdefault(cert.child_id, []).append(cert)
 
     day_plans = []
     for day_date in target_dates:
@@ -242,7 +242,7 @@ def execute_realtime_replan(
                 attendance_record=attendance_record,
                 planned_arrival_default=planned_default,
                 certification=effective_cert,
-                verification=verif_map.get((child.id, day_date)),
+                verification=verif_map.get((child.id, day_date)) if child.id is not None else None,
             )
             if cp is not None:
                 day_plans.append(cp)
@@ -266,10 +266,10 @@ def execute_realtime_replan(
     if fast_heuristic and existing_cells:
         from collections import defaultdict
         initial_days: list[ShiftDay] = []
-        for d in sorted(target_dates):
+        for target_d in sorted(target_dates):
             day_map: dict[str, dict[str, CellState]] = defaultdict(dict)
             for c in existing_cells:
-                if c.target_date == d:
+                if c.target_date == target_d:
                     sid = str(c.staff_user_id).replace("-", "")
                     st = CellState[c.cell_state] if c.cell_state in CellState.__members__ else CellState.OFF
                     if sid in absent_staff_set:
@@ -384,10 +384,11 @@ def execute_realtime_replan(
                     )
                 )
 
-    score_dict = {}
-    if getattr(sub_res, "score", None):
+    score_dict: dict[str, Any] = {}
+    sub_score = getattr(sub_res, "score", None)
+    if sub_score is not None:
         try:
-            score_dict = sub_res.score.to_dict()
+            score_dict = sub_score.to_dict()
         except Exception:
             pass
 
@@ -395,7 +396,7 @@ def execute_realtime_replan(
     proposal = create_proposal(
         session=session,
         plan_id=plan_id,
-        job_id=job.id,
+        job_id=job.id or 0,
         proposal_cells=proposal_cells,
         score_dict=score_dict,
     )
@@ -427,7 +428,7 @@ def execute_realtime_replan(
     session.commit()
 
     applied_count = 0
-    if direct_apply:
+    if direct_apply and proposal.id is not None:
         applied_count = apply_proposal(session, proposal.id)
 
     return {

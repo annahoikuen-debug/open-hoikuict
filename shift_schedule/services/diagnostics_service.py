@@ -12,9 +12,9 @@ import hashlib
 import json
 from collections import defaultdict
 from datetime import date, datetime, timezone
-from typing import Any, Optional
+from typing import Any, cast, Optional
 
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from models import User
 from shift_schedule.db_models import (
@@ -100,7 +100,7 @@ def generate_diagnostics_report(
         # 不足日に希望休や不在を出している職員を抽出
         unavail_rows = session.exec(
             select(StaffShiftUnavailability).where(
-                StaffShiftUnavailability.target_date.in_(list(shortfall_dates)),
+                col(StaffShiftUnavailability.target_date).in_(list(shortfall_dates)),
                 StaffShiftUnavailability.status == "approved",
             )
         ).all()
@@ -123,8 +123,8 @@ def generate_diagnostics_report(
             unavails = unavail_by_date.get(d, [])
 
             if unavails:
-                names = [u["name"] for u in unavails]
-                staff_ids = [u["staff_user_id"] for u in unavails]
+                names = [str(u["name"]) for u in unavails if u["name"]]
+                staff_ids = [str(u["staff_user_id"]) for u in unavails if u["staff_user_id"]]
                 suggestions.append({
                     "id": compute_suggestion_id("SHIFT_REQUEST_CONCESSION", d_str, staff_ids),
                     "type": "SHIFT_REQUEST_CONCESSION",
@@ -219,7 +219,7 @@ def get_plan_diagnostics(session: Session, plan_id: int) -> dict[str, Any]:
     latest_job = session.exec(
         select(ShiftSolveJobs)
         .where(ShiftSolveJobs.plan_id == plan_id)
-        .order_by(ShiftSolveJobs.id.desc())
+        .order_by(col(ShiftSolveJobs.id).desc())
     ).first()
 
     if not latest_job or not latest_job.stats:
@@ -243,7 +243,7 @@ def get_plan_diagnostics(session: Session, plan_id: int) -> dict[str, Any]:
                         str(sg.get("target_date", "")),
                         sg.get("action_staff_ids") or [],
                     )
-            return diag
+            return cast(dict[str, Any], diag)
     except Exception:
         pass
 
@@ -310,7 +310,7 @@ def reconcile_resolved_holds(
             ShiftSuggestionActions.plan_id == plan.id,
             ShiftSuggestionActions.facility_id == plan.facility_id,
         )
-        .order_by(ShiftSuggestionActions.created_at.desc(), ShiftSuggestionActions.id.desc())
+        .order_by(col(ShiftSuggestionActions.created_at).desc(), col(ShiftSuggestionActions.id).desc())
     ).all()
 
     latest_by_id: dict[str, ShiftSuggestionActions] = {}
@@ -348,7 +348,7 @@ def get_plan_suggestions_with_state(
     plan: ShiftPlans,
 ) -> dict[str, Any]:
     """診断サジェストに現在の判断状態・保留経過日数・前回却下理由・履歴を付与して返す。"""
-    diag = get_plan_diagnostics(session, plan.id)
+    diag = get_plan_diagnostics(session, plan.id or 0)
     suggestions = list(diag.get("suggestions") or [])
 
     latest_snapshot = session.exec(
@@ -357,7 +357,7 @@ def get_plan_suggestions_with_state(
             ShiftSolveSnapshots.plan_id == plan.id,
             ShiftSolveSnapshots.facility_id == plan.facility_id,
         )
-        .order_by(ShiftSolveSnapshots.id.desc())
+        .order_by(col(ShiftSolveSnapshots.id).desc())
     ).first()
     latest_snapshot_id = latest_snapshot.id if latest_snapshot else None
 
@@ -377,7 +377,7 @@ def get_plan_suggestions_with_state(
             ShiftSuggestionActions.plan_id == plan.id,
             ShiftSuggestionActions.facility_id == plan.facility_id,
         )
-        .order_by(ShiftSuggestionActions.created_at.desc(), ShiftSuggestionActions.id.desc())
+        .order_by(col(ShiftSuggestionActions.created_at).desc(), col(ShiftSuggestionActions.id).desc())
     ).all()
 
     # 同一施設内の過去の却下履歴（同 type の「前回却下」表示用）
@@ -387,7 +387,7 @@ def get_plan_suggestions_with_state(
             ShiftSuggestionActions.facility_id == plan.facility_id,
             ShiftSuggestionActions.action == "rejected",
         )
-        .order_by(ShiftSuggestionActions.created_at.desc(), ShiftSuggestionActions.id.desc())
+        .order_by(col(ShiftSuggestionActions.created_at).desc(), col(ShiftSuggestionActions.id).desc())
     ).all()
     prev_rejected_by_type: dict[str, str] = {}
     for rej in facility_rejections:
@@ -465,7 +465,7 @@ def record_suggestion_action(
         if code == "その他" and not note:
             raise SuggestionActionError("「その他」を選択した場合は補足理由を入力してください。", status_code=400)
 
-    diag = get_plan_diagnostics(session, plan.id)
+    diag = get_plan_diagnostics(session, plan.id or 0)
     target_sg = next((sg for sg in (diag.get("suggestions") or []) if sg.get("id") == suggestion_id), None)
     if target_sg is None:
         raise SuggestionActionError("対象のサジェストが見つかりません。", status_code=404)
@@ -488,7 +488,7 @@ def record_suggestion_action(
             ShiftSolveSnapshots.plan_id == plan.id,
             ShiftSolveSnapshots.facility_id == plan.facility_id,
         )
-        .order_by(ShiftSolveSnapshots.id.desc())
+        .order_by(col(ShiftSolveSnapshots.id).desc())
     ).first()
 
     notified_ids: Optional[list[str]] = None
