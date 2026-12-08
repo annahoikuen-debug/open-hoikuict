@@ -59,7 +59,10 @@ def format_jst_datetime(
     """
     if value is None:
         return ""
-    return ensure_utc(value).astimezone(_local_timezone()).strftime(format_string)
+    utc_value = ensure_utc(value)
+    if utc_value is None:
+        return ""
+    return utc_value.astimezone(_local_timezone()).strftime(format_string)
 
 
 def ensure_utc(value: datetime | None) -> datetime | None:
