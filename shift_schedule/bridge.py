@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import date, time
 from typing import Any
 
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from shiftai.domain import (
     AgeClass,
@@ -56,7 +56,7 @@ def active_children(session: Session, day: date) -> list[Child]:
     statement = select(Child).where(
         Child.status == ChildStatus.enrolled,
         Child.enrollment_date <= day,
-        (Child.withdrawal_date.is_(None)) | (Child.withdrawal_date > day),
+        (col(Child.withdrawal_date).is_(None)) | (col(Child.withdrawal_date) > day),
     )
     return list(session.exec(statement).all())
 
@@ -215,9 +215,9 @@ def build_staff_member(
 
     qualifications = session.exec(
         select(StaffQualifications).where(
-            StaffQualifications.staff_user_id.in_(uids),
-            (StaffQualifications.effective_to.is_(None))
-            | (StaffQualifications.effective_to >= date.today()),
+            col(StaffQualifications.staff_user_id).in_(uids),
+            (col(StaffQualifications.effective_to).is_(None))
+            | (col(StaffQualifications.effective_to) >= date.today()),
         )
     ).all()
     if not qualifications:
@@ -227,10 +227,10 @@ def build_staff_member(
 
     contract = session.exec(
         select(StaffContracts).where(
-            StaffContracts.staff_user_id.in_(uids),
-            (StaffContracts.effective_to.is_(None))
-            | (StaffContracts.effective_to >= date.today()),
-        ).order_by(StaffContracts.effective_from.desc(), StaffContracts.id.desc())
+            col(StaffContracts.staff_user_id).in_(uids),
+            (col(StaffContracts.effective_to).is_(None))
+            | (col(StaffContracts.effective_to) >= date.today()),
+        ).order_by(col(StaffContracts.effective_from).desc(), col(StaffContracts.id).desc())
     ).first()
     if contract is None:
         return None

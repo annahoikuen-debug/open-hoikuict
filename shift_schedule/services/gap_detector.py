@@ -10,7 +10,7 @@ import re
 import uuid
 from typing import NamedTuple
 
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from models import (
     AttendanceRecord,
@@ -111,8 +111,8 @@ def detect_day_gap(
         planned_def = session.exec(
             select(ChildPlannedArrivalDefaults).where(
                 ChildPlannedArrivalDefaults.child_id == c.id,
-                (ChildPlannedArrivalDefaults.effective_to.is_(None))
-                | (ChildPlannedArrivalDefaults.effective_to >= target_date),
+                (col(ChildPlannedArrivalDefaults.effective_to).is_(None))
+                | (col(ChildPlannedArrivalDefaults.effective_to) >= target_date),
                 ChildPlannedArrivalDefaults.effective_from <= target_date,
             )
         ).first()
@@ -121,8 +121,8 @@ def detect_day_gap(
                 ChildCareCertification.child_id == c.id,
                 ChildCareCertification.is_active == True,  # noqa: E712
                 ChildCareCertification.effective_from <= target_date,
-                (ChildCareCertification.effective_to.is_(None))
-                | (ChildCareCertification.effective_to >= target_date),
+                (col(ChildCareCertification.effective_to).is_(None))
+                | (col(ChildCareCertification.effective_to) >= target_date),
             )
         ).first()
         verif = session.exec(
@@ -147,7 +147,7 @@ def detect_day_gap(
     # 休園日・祝日
     closed_rows = session.exec(
         select(ShiftFacilityClosedDays).where(
-            ShiftFacilityClosedDays.setting_id == (facility_row.id or 1),
+            ShiftFacilityClosedDays.setting_id == ((facility_row.id if facility_row else None) or 1),
             ShiftFacilityClosedDays.target_date == target_date,
         )
     ).all()
@@ -183,8 +183,9 @@ def detect_day_gap(
         try:
             s_t = time.fromisoformat(pat.start_time) if isinstance(pat.start_time, str) else pat.start_time
             e_t = time.fromisoformat(pat.end_time) if isinstance(pat.end_time, str) else pat.end_time
-            if pat.code:
-                pattern_map[pat.code] = (s_t, e_t)
+            pat_code = getattr(pat, "code", None)
+            if pat_code:
+                pattern_map[pat_code] = (s_t, e_t)
             if pat.name:
                 pattern_map[pat.name] = (s_t, e_t)
         except Exception:
@@ -192,17 +193,17 @@ def detect_day_gap(
 
     # 職員ごとの配置可能フラグをキャッシュ（N+1防止）
     placeable_cache: dict[str, bool] = {}
-    for c in active_cells:
-        uid_str = str(c.staff_user_id)
+    for cell in active_cells:
+        uid_str = str(cell.staff_user_id)
         if uid_str in placeable_cache:
             continue
         user = None
         target_uuid = None
-        if isinstance(c.staff_user_id, uuid.UUID):
-            target_uuid = c.staff_user_id
-        elif isinstance(c.staff_user_id, str):
+        if isinstance(cell.staff_user_id, uuid.UUID):
+            target_uuid = cell.staff_user_id
+        elif isinstance(cell.staff_user_id, str):
             try:
-                target_uuid = uuid.UUID(hex=c.staff_user_id) if len(c.staff_user_id) == 32 else uuid.UUID(c.staff_user_id)
+                target_uuid = uuid.UUID(hex=cell.staff_user_id) if len(cell.staff_user_id) == 32 else uuid.UUID(cell.staff_user_id)
             except Exception:
                 target_uuid = None
         if target_uuid is not None:
