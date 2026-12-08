@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlmodel import select
+from sqlmodel import col, select
 
 from audit_logger import record_audit_event
 from auth import StaffUser, get_current_staff_user, require_admin
@@ -37,7 +37,7 @@ def admin_shift_requests_list(
 
     requests = repo.session.exec(
         select(StaffShiftUnavailability)
-        .order_by(StaffShiftUnavailability.target_date.desc(), StaffShiftUnavailability.id.desc())
+        .order_by(col(StaffShiftUnavailability.target_date).desc(), col(StaffShiftUnavailability.id).desc())
     ).all()
 
     from template_utils import create_templates

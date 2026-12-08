@@ -11,7 +11,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from audit_logger import record_audit_event
 from auth import StaffUser, get_current_staff_user, require_can_edit
@@ -31,14 +31,14 @@ def staff_shift_requests_list(
 ) -> HTMLResponse:
     require_can_edit(current_user)
 
-    uid_hex = current_user.user_id.hex if hasattr(current_user.user_id, "hex") else str(current_user.user_id)
+    uid_hex = current_user.user_id.hex if current_user.user_id is not None and hasattr(current_user.user_id, "hex") else str(current_user.user_id)
     uid_str = str(current_user.user_id)
     uids = list({uid_hex, uid_str})
 
     requests = session.exec(
         select(StaffShiftUnavailability)
-        .where(StaffShiftUnavailability.staff_user_id.in_(uids))
-        .order_by(StaffShiftUnavailability.target_date.desc(), StaffShiftUnavailability.id.desc())
+        .where(col(StaffShiftUnavailability.staff_user_id).in_(uids))
+        .order_by(col(StaffShiftUnavailability.target_date).desc(), col(StaffShiftUnavailability.id).desc())
     ).all()
 
     return templates.TemplateResponse(
@@ -66,14 +66,14 @@ def staff_submit_shift_request(
     require_can_edit(current_user)
 
     parsed_date = date.fromisoformat(target_date)
-    uid_hex = current_user.user_id.hex if hasattr(current_user.user_id, "hex") else str(current_user.user_id)
+    uid_hex = current_user.user_id.hex if current_user.user_id is not None and hasattr(current_user.user_id, "hex") else str(current_user.user_id)
 
     # 重複チェック（同日に既に pending または approved の希望休があるか）
     existing = session.exec(
         select(StaffShiftUnavailability).where(
-            StaffShiftUnavailability.staff_user_id.in_([uid_hex, str(current_user.user_id)]),
+            col(StaffShiftUnavailability.staff_user_id).in_([uid_hex, str(current_user.user_id)]),
             StaffShiftUnavailability.target_date == parsed_date,
-            StaffShiftUnavailability.status.in_(["pending", "approved"]),
+            col(StaffShiftUnavailability.status).in_(["pending", "approved"]),
         )
     ).first()
     if existing is not None:
