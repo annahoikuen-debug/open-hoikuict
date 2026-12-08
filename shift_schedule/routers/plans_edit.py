@@ -51,7 +51,7 @@ def plans_edit_cell(
         )
 
     # 求解中のセル編集競合を防止
-    session = repo.session  # type: ignore[attr-defined]
+    session = repo.session
     active_job = session.exec(
         select(ShiftSolveJobs).where(
             ShiftSolveJobs.plan_id == plan_id,

@@ -11,7 +11,7 @@ from __future__ import annotations
 import csv
 import io
 from datetime import date
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from common.csv_utils import sanitize_csv_cell
 from models import (
@@ -99,17 +99,17 @@ def children_csv_string(session: Session, start_date: date, end_date: date) -> s
             select(Child).where(
                 Child.status == ChildStatus.enrolled,
                 Child.enrollment_date <= end_date,
-                (Child.withdrawal_date.is_(None)) | (Child.withdrawal_date > start_date),
+                (col(Child.withdrawal_date).is_(None)) | (col(Child.withdrawal_date) > start_date),
             )
         ).all()
     )
-    child_ids = [c.id for c in enrolled_children]
+    child_ids = [c.id for c in enrolled_children if c.id is not None]
     if not child_ids:
         return "\ufeff" + output.getvalue()
 
     att_records = session.exec(
         select(AttendanceRecord).where(
-            AttendanceRecord.child_id.in_(child_ids),
+            col(AttendanceRecord.child_id).in_(child_ids),
             AttendanceRecord.attendance_date >= start_date,
             AttendanceRecord.attendance_date <= end_date,
         )
@@ -117,31 +117,31 @@ def children_csv_string(session: Session, start_date: date, end_date: date) -> s
     att_map = {(r.child_id, r.attendance_date): r for r in att_records}
 
     p_defaults_by_child: dict[int, list[ChildPlannedArrivalDefaults]] = {}
-    for p_def in session.exec(
+    for p_def_item in session.exec(
         select(ChildPlannedArrivalDefaults).where(
-            ChildPlannedArrivalDefaults.child_id.in_(child_ids),
+            col(ChildPlannedArrivalDefaults.child_id).in_(child_ids),
             ChildPlannedArrivalDefaults.effective_from <= end_date,
-            (ChildPlannedArrivalDefaults.effective_to.is_(None))
-            | (ChildPlannedArrivalDefaults.effective_to >= start_date),
+            (col(ChildPlannedArrivalDefaults.effective_to).is_(None))
+            | (col(ChildPlannedArrivalDefaults.effective_to) >= start_date),
         )
     ).all():
-        p_defaults_by_child.setdefault(p_def.child_id, []).append(p_def)
+        p_defaults_by_child.setdefault(p_def_item.child_id, []).append(p_def_item)
 
     certs_by_child: dict[int, list[ChildCareCertification]] = {}
-    for cert in session.exec(
+    for cert_item in session.exec(
         select(ChildCareCertification).where(
-            ChildCareCertification.child_id.in_(child_ids),
+            col(ChildCareCertification.child_id).in_(child_ids),
             ChildCareCertification.is_active == True,  # noqa: E712
             ChildCareCertification.effective_from <= end_date,
-            (ChildCareCertification.effective_to.is_(None))
-            | (ChildCareCertification.effective_to >= start_date),
+            (col(ChildCareCertification.effective_to).is_(None))
+            | (col(ChildCareCertification.effective_to) >= start_date),
         )
     ).all():
-        certs_by_child.setdefault(cert.child_id, []).append(cert)
+        certs_by_child.setdefault(cert_item.child_id, []).append(cert_item)
 
     verifs = session.exec(
         select(AttendanceVerification).where(
-            AttendanceVerification.child_id.in_(child_ids),
+            col(AttendanceVerification.child_id).in_(child_ids),
             AttendanceVerification.target_date >= start_date,
             AttendanceVerification.target_date <= end_date,
         )
@@ -156,6 +156,8 @@ def children_csv_string(session: Session, start_date: date, end_date: date) -> s
             if c.enrollment_date <= day and (c.withdrawal_date is None or c.withdrawal_date > day)
         ]
         for child in kids:
+            if child.id is None:
+                continue
             rec = session.exec(
                 select(AttendanceRecord).where(
                     AttendanceRecord.child_id == child.id,
@@ -165,8 +167,8 @@ def children_csv_string(session: Session, start_date: date, end_date: date) -> s
             p_def = session.exec(
                 select(ChildPlannedArrivalDefaults).where(
                     ChildPlannedArrivalDefaults.child_id == child.id,
-                    (ChildPlannedArrivalDefaults.effective_to.is_(None))
-                    | (ChildPlannedArrivalDefaults.effective_to >= day),
+                    (col(ChildPlannedArrivalDefaults.effective_to).is_(None))
+                    | (col(ChildPlannedArrivalDefaults.effective_to) >= day),
                     ChildPlannedArrivalDefaults.effective_from <= day,
                 )
             ).first()
@@ -175,8 +177,8 @@ def children_csv_string(session: Session, start_date: date, end_date: date) -> s
                     ChildCareCertification.child_id == child.id,
                     ChildCareCertification.is_active == True,  # noqa: E712
                     ChildCareCertification.effective_from <= day,
-                    (ChildCareCertification.effective_to.is_(None))
-                    | (ChildCareCertification.effective_to >= day),
+                    (col(ChildCareCertification.effective_to).is_(None))
+                    | (col(ChildCareCertification.effective_to) >= day),
                 )
             ).first()
             verif = session.exec(
@@ -249,7 +251,7 @@ def staff_csv_string(session: Session) -> str:
 
     today = date.today()
     users = session.exec(
-        select(User).where(User.is_active == True).order_by(User.staff_sort_order, User.display_name)  # noqa: E712
+        select(User).where(User.is_active == True).order_by(col(User.staff_sort_order), col(User.display_name))  # noqa: E712
     ).all()
 
     for u in users:
@@ -259,15 +261,15 @@ def staff_csv_string(session: Session) -> str:
 
         quals = session.exec(
             select(StaffQualifications).where(
-                StaffQualifications.staff_user_id.in_(uids),
-                (StaffQualifications.effective_to.is_(None)) | (StaffQualifications.effective_to >= today),
+                col(StaffQualifications.staff_user_id).in_(uids),
+                (col(StaffQualifications.effective_to).is_(None)) | (col(StaffQualifications.effective_to) >= today),
             )
         ).all()
         contract = session.exec(
             select(StaffContracts).where(
-                StaffContracts.staff_user_id.in_(uids),
-                (StaffContracts.effective_to.is_(None)) | (StaffContracts.effective_to >= today),
-            ).order_by(StaffContracts.effective_from.desc(), StaffContracts.id.desc())
+                col(StaffContracts.staff_user_id).in_(uids),
+                (col(StaffContracts.effective_to).is_(None)) | (col(StaffContracts.effective_to) >= today),
+            ).order_by(col(StaffContracts.effective_from).desc(), col(StaffContracts.id).desc())
         ).first()
 
         if quals and quals[0].role:
