@@ -17,7 +17,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlmodel import select
+from sqlmodel import col, select
 
 from audit_logger import record_audit_event
 from auth import get_optional_current_staff_user, require_can_edit
@@ -44,12 +44,12 @@ def staff_master_list(
 ) -> HTMLResponse:
     today = date.today()
     users = repo.session.exec(
-        select(User).where(User.is_active == True).order_by(User.staff_sort_order, User.display_name)  # noqa: E712
+        select(User).where(User.is_active == True).order_by(col(User.staff_sort_order), col(User.display_name))  # noqa: E712
     ).all()
 
     quals = repo.session.exec(
         select(StaffQualifications).where(
-            (StaffQualifications.effective_to.is_(None)) | (StaffQualifications.effective_to >= today)
+            (col(StaffQualifications.effective_to).is_(None)) | (col(StaffQualifications.effective_to) >= today)
         )
     ).all()
     qual_map: dict[str, list[StaffQualifications]] = {}
@@ -58,7 +58,7 @@ def staff_master_list(
 
     contracts = repo.session.exec(
         select(StaffContracts).where(
-            (StaffContracts.effective_to.is_(None)) | (StaffContracts.effective_to >= today)
+            (col(StaffContracts.effective_to).is_(None)) | (col(StaffContracts.effective_to) >= today)
         )
     ).all()
     contract_map: dict[str, StaffContracts] = {c.staff_user_id: c for c in contracts}
@@ -175,7 +175,7 @@ def staff_save_contract(
     existing = repo.session.exec(
         select(StaffContracts).where(
             StaffContracts.staff_user_id == clean_uid,
-            (StaffContracts.effective_to.is_(None)) | (StaffContracts.effective_to >= eff_from_date),
+            (col(StaffContracts.effective_to).is_(None)) | (col(StaffContracts.effective_to) >= eff_from_date),
         )
     ).all()
     for ex in existing:
