@@ -16,6 +16,7 @@ _test_db_path = _test_db_dir / f"hoikuict_test_{_worker_id}.db"
 os.environ.setdefault("HOIKUICT_ENV", "development")
 os.environ.setdefault("HOIKUICT_ENABLE_MOCK_AUTH", "1")
 os.environ.setdefault("HOIKUICT_KIOSK_ACCESS_MODE", "open")
+os.environ.setdefault("HOIKUICT_TENANT_DB_MODE", "single")
 
 # 既存の環境変数がなければ設定（xdist ワーカーが master の一時DB URL を継承した場合は上書き）
 _master_db_url = f"sqlite:///{(_test_db_dir / 'hoikuict_test_master.db').as_posix()}"
