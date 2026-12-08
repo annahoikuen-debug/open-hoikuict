@@ -167,7 +167,7 @@
   </form>
 </div>
 
-<script nonce="{{ request.state.csp_nonce }}">
+<script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}">
 (() => {
   const toggle = document.getElementById("attendance-search-toggle");
   const panel = document.getElementById("attendance-search-panel");
@@ -407,7 +407,7 @@
 {% endblock %}
 
 {% block body_end %}
-<script nonce="{{ request.state.csp_nonce }}">
+<script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}">
   (() => {
     const toggle = document.getElementById('attendance-extended-toggle');
     const table = document.getElementById('attendance-table-scroll');

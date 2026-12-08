@@ -36,6 +36,6 @@
   </div>
   <div id="message" role="status" aria-live="polite"></div>
 </div>
-<script nonce="{{ request.state.csp_nonce }}" id="monthly-library-boot" type="application/json">{{ boot | tojson }}</script>
-<script nonce="{{ request.state.csp_nonce }}" src="{{ static_asset_url('js/monthly-review-feedback.js') }}" defer></script>
-<script nonce="{{ request.state.csp_nonce }}" src="{{ static_asset_url('js/monthly-library.js') }}" defer></script>
+<script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}" id="monthly-library-boot" type="application/json">{{ boot | tojson }}</script>
+<script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}" src="{{ static_asset_url('js/monthly-review-feedback.js') }}" defer></script>
+<script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}" src="{{ static_asset_url('js/monthly-library.js') }}" defer></script>

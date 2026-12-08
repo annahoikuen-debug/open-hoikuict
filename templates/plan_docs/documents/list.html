@@ -3,7 +3,7 @@
 {% block head %}
   {{ super() }}
   <link rel="stylesheet" href="{{ static_asset_url('css/document-search.css') }}">
-  <script nonce="{{ request.state.csp_nonce }}" defer src="{{ static_asset_url('js/document-search.js') }}"></script>
+  <script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}" defer src="{{ static_asset_url('js/document-search.js') }}"></script>
 {% endblock %}
 {% block content %}
   <section class="toolbar-band">

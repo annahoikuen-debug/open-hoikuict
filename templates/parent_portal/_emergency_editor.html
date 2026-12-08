@@ -16,4 +16,4 @@
     {% for item in candidates %}<button type="button" class="m-1 rounded border p-2" data-add data-label="{{ item.label }}" data-phone="{{ item.phone }}">{{ item.label }}　{{ item.phone }}</button>{% endfor %}</details>{% endif %}
   <button type="button" class="rounded border bg-white p-2" data-add>{{ '連絡先を追加' if base_editor else 'この日だけの連絡先を追加' }}</button>
 </div>
-<script nonce="{{ request.state.csp_nonce }}" src="{{ static_asset_url('js/family-emergency.js') }}" defer></script>
+<script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}" src="{{ static_asset_url('js/family-emergency.js') }}" defer></script>

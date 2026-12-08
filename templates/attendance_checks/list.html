@@ -99,5 +99,5 @@
     <div class="flex justify-end gap-3"><button type="button" onclick="document.getElementById('verification-dialog').close()" class="rounded border px-4 py-2">戻る</button><button type="submit" class="rounded bg-indigo-600 px-4 py-2 text-white">記録する</button></div>
   </form>
 </dialog>
-<script nonce="{{ request.state.csp_nonce }}" src="/static/js/attendance-checks.js?v=20261124-1" defer></script>
+<script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}" src="/static/js/attendance-checks.js?v=20261124-1" defer></script>
 {% endblock %}

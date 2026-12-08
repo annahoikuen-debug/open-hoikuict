@@ -4,11 +4,11 @@
 {% block head %}
   {% if daily_revision %}
     <link rel="stylesheet" href="{{ static_asset_url('css/daily-plan-review.css') }}">
-    <script nonce="{{ request.state.csp_nonce }}" defer src="{{ static_asset_url('js/daily-plan-review.js') }}"></script>
+    <script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}" defer src="{{ static_asset_url('js/daily-plan-review.js') }}"></script>
   {% endif %}
   {% if can_insert_daily_rows %}
     <link rel="stylesheet" href="{{ static_asset_url('css/daily-plan-edit.css') }}">
-    <script nonce="{{ request.state.csp_nonce }}" src="{{ static_asset_url('js/daily-plan-edit.js') }}" defer></script>
+    <script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}" src="{{ static_asset_url('js/daily-plan-edit.js') }}" defer></script>
   {% endif %}
 {% endblock %}
 {% block content %}

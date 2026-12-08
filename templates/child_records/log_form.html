@@ -121,4 +121,4 @@
 {% endblock %}
 
 
-{% block body_end %}{{ super() }}<script nonce="{{ request.state.csp_nonce }}" src="/static/js/child-records.js?v=20260925-1" defer></script>{% endblock %}
+{% block body_end %}{{ super() }}<script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}" src="/static/js/child-records.js?v=20260925-1" defer></script>{% endblock %}

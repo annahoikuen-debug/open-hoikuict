@@ -363,7 +363,7 @@
 {% endblock %}
 
 {% block body_end %}
-<script nonce="{{ request.state.csp_nonce }}">
+<script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}">
   (() => {
     document.addEventListener("submit", async (event) => {
       const form = event.target.closest("form.js-inline-confirm");

@@ -1,4 +1,4 @@
-﻿<script nonce="{{ request.state.csp_nonce }}">
+﻿<script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}">
 (() => {
   const token = location.hash.slice(1);
   if (!token) return;

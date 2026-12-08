@@ -71,7 +71,7 @@
 </div>
 {% endblock %}
 {% block body_end %}
-<script nonce="{{ request.state.csp_nonce }}">
+<script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}">
 (() => {
  const form = document.getElementById('contact-settings-form');
  const sync = () => document.querySelectorAll('[data-method]').forEach(el => {el.hidden = el.dataset.method !== form.elements.mode.value;});

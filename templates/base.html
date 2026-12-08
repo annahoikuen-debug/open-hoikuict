@@ -11,7 +11,8 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png">
   <link rel="stylesheet" href="/static/css/tailwind.built.css">
-  <script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}" src="/static/js/htmx.min.js"></script>
+  <script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}"
+    src="/static/js/htmx.min.js"></script>
   <link rel="stylesheet" href="/static/css/htmx-indicator.css">
   <style>
     @media print {
@@ -1341,30 +1342,31 @@ current_path.startswith('/parent-accounts/registration-qr') %}
                   class="mt-4 w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white hover:bg-indigo-700">閉じる</button>
               </div>
             </div>
-            <script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}">
-              (() => {
-                const openBtn = document.getElementById("global-open-qr-btn");
-                const modal = document.getElementById("global-parent-qr-modal");
-                const closeX = document.getElementById("global-qr-close-x");
-                const closeBtn = document.getElementById("global-qr-close-btn");
-                const topMenu = document.getElementById("parent-top-menu");
-                if (topMenu) {
-                  document.addEventListener("click", (ev) => {
-                    if (topMenu.open && !topMenu.contains(ev.target)) topMenu.open = false;
+            <script
+              nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}">
+                (() => {
+                  const openBtn = document.getElementById("global-open-qr-btn");
+                  const modal = document.getElementById("global-parent-qr-modal");
+                  const closeX = document.getElementById("global-qr-close-x");
+                  const closeBtn = document.getElementById("global-qr-close-btn");
+                  const topMenu = document.getElementById("parent-top-menu");
+                  if (topMenu) {
+                    document.addEventListener("click", (ev) => {
+                      if (topMenu.open && !topMenu.contains(ev.target)) topMenu.open = false;
+                    });
+                  }
+                  if (!openBtn || !modal) return;
+                  const closeModal = () => modal.classList.add("hidden");
+                  openBtn.addEventListener("click", () => {
+                    const pageModalBtn = document.getElementById("btn-open-qr-modal");
+                    if (pageModalBtn) { pageModalBtn.click(); return; }
+                    modal.classList.remove("hidden");
                   });
-                }
-                if (!openBtn || !modal) return;
-                const closeModal = () => modal.classList.add("hidden");
-                openBtn.addEventListener("click", () => {
-                  const pageModalBtn = document.getElementById("btn-open-qr-modal");
-                  if (pageModalBtn) { pageModalBtn.click(); return; }
-                  modal.classList.remove("hidden");
-                });
-                closeX?.addEventListener("click", closeModal);
-                closeBtn?.addEventListener("click", closeModal);
-                modal.addEventListener("click", (ev) => { if (ev.target === modal) closeModal(); });
-              })();
-            </script>
+                  closeX?.addEventListener("click", closeModal);
+                  closeBtn?.addEventListener("click", closeModal);
+                  modal.addEventListener("click", (ev) => { if (ev.target === modal) closeModal(); });
+                })();
+              </script>
             {% endif %}
           </main>
         </div>
@@ -1696,10 +1698,13 @@ current_path.startswith('/parent-accounts/registration-qr') %}
   {% if not is_parent_portal %}
   {% include "shared/shortcut_help.html" %}
   {% include "shared/template_picker.html" %}
-  <script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}" src="/static/js/keyboard-shortcuts.js" defer></script>
-  <script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}" src="/static/js/onboarding-tour.js" defer></script>
+  <script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}"
+    src="/static/js/keyboard-shortcuts.js" defer></script>
+  <script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}"
+    src="/static/js/onboarding-tour.js" defer></script>
   {% endif %}
-  <script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}" src="/static/js/hoiku-autosave.js" defer></script>
+  <script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}"
+    src="/static/js/hoiku-autosave.js" defer></script>
 </body>
 
 </html>

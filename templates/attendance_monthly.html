@@ -77,5 +77,5 @@
   </form></dialog>
   {% endif %}
 </div>
-<script nonce="{{ request.state.csp_nonce }}" src="/static/js/attendance-monthly.js?v=20261004" defer></script>
+<script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}" src="/static/js/attendance-monthly.js?v=20261004" defer></script>
 {% endblock %}

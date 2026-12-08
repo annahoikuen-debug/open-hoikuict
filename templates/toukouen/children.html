@@ -193,7 +193,7 @@
   </div>
 </div>
 
-<script nonce="{{ request.state.csp_nonce }}">
+<script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}">
 function openEditModalFromButton(btn) {
   document.getElementById('modal-title').textContent = '園児情報の編集';
   document.getElementById('form-is-edit').value = '1';

@@ -469,7 +469,7 @@
   </form>
 </dialog>
 
-<script nonce="{{ request.state.csp_nonce }}">
+<script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}">
   function openEditFeeModal(id, name, amount, taxableType, isActive, order) {
     const form = document.getElementById('edit-fee-item-form');
     form.action = `/billing/settings/fee-items/${id}/edit`;

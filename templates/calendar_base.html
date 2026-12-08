@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{% block title %}カレンダー | open-hoikuict{% endblock %}</title>
-  <script nonce="{{ request.state.csp_nonce }}" src="/static/js/tailwindcss.js"></script>
-  <script nonce="{{ request.state.csp_nonce }}" src="/static/js/htmx.min.js"></script>
+  <script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}" src="/static/js/tailwindcss.js"></script>
+  <script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}" src="/static/js/htmx.min.js"></script>
   <style>
     body { background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%); }
     .calendar-scrollbar::-webkit-scrollbar { width: 10px; height: 10px; }
@@ -46,7 +46,7 @@
   </main>
 
   {% block scripts %}{% endblock %}
-  <script nonce="{{ request.state.csp_nonce }}">
+  <script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}">
     (() => {
       const token = document.querySelector('meta[name="csrf-token"]')?.content || "";
       const addToken = (root) => {

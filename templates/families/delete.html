@@ -76,5 +76,5 @@
 {% endif %}
 {% endblock %}
 {% block body_end %}
-<script nonce="{{ request.state.csp_nonce }}" src="/static/js/family-delete.js" defer></script>
+<script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}" src="/static/js/family-delete.js" defer></script>
 {% endblock %}

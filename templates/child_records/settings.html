@@ -146,7 +146,7 @@
 {% endblock %}
 
 {% block body_end %}
-<script nonce="{{ request.state.csp_nonce }}">
+<script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}">
   (() => {
     const form = document.getElementById("child-record-settings-form");
     if (!form) return;

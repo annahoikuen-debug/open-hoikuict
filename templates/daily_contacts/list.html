@@ -195,5 +195,5 @@
 </div>
 {% endif %}
 </section>
-<script nonce="{{ request.state.csp_nonce }}" src="{{ static_asset_url('js/daily-contact-list.js') }}" defer></script>
+<script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}" src="{{ static_asset_url('js/daily-contact-list.js') }}" defer></script>
 {% endblock %}

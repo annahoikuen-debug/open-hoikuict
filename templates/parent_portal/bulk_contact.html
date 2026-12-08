@@ -228,7 +228,7 @@
 {% endblock %}
 
 {% block body_end %}
-<script nonce="{{ request.state.csp_nonce }}">
+<script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}">
   (() => {
     // 各園児カード内の出欠切り替えトグル
     document.querySelectorAll("[data-child-card]").forEach((card) => {

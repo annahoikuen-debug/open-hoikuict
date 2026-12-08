@@ -105,8 +105,8 @@
     </div>
   </form>
 </div>
-<script nonce="{{ request.state.csp_nonce }}" id="guardian-account-choices" type="application/json">{{ guardian_choices|tojson }}</script>
-<script nonce="{{ request.state.csp_nonce }}">
+<script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}" id="guardian-account-choices" type="application/json">{{ guardian_choices|tojson }}</script>
+<script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}">
 (() => {
   const choices = JSON.parse(document.getElementById('guardian-account-choices').textContent);
   const selector = document.getElementById('guardian-link');

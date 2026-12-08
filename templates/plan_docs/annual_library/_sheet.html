@@ -43,5 +43,5 @@
     <footer class="no-print"><span id="annual-message" role="status" aria-live="polite"></span><span>本文を直接編集 · BS/Deleteで削除</span></footer>
   </main>
 </div>
-<script nonce="{{ request.state.csp_nonce }}" id="annual-library-boot" type="application/json">{{ boot | tojson }}</script>
-<script nonce="{{ request.state.csp_nonce }}" src="{{ static_asset_url('js/annual-library.js') }}" defer></script>
+<script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}" id="annual-library-boot" type="application/json">{{ boot | tojson }}</script>
+<script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}" src="{{ static_asset_url('js/annual-library.js') }}" defer></script>

@@ -125,7 +125,7 @@
   </section>
 </div>
 
-<script nonce="{{ request.state.csp_nonce }}">
+<script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}">
   // リアルタイム出勤不可時間メーター & プリセット連動
   document.addEventListener('DOMContentLoaded', () => {
     const startTimeInput = document.getElementById('shift-start-time');

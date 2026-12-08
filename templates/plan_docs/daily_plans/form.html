@@ -203,7 +203,7 @@
       <button type="button" id="insertPreviousDayReflection" class="button button--secondary"
         data-target="daily_aims">前日の振り返りを挿入</button>
     </div>
-    <script nonce="{{ request.state.csp_nonce }}">
+    <script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}">
       document.getElementById("insertPreviousDayReflection")?.addEventListener("click", () => {
         const block = document.querySelector("[data-previous-day-reflection]");
         const target = document.getElementById("daily_aims") || document.querySelector('textarea[name="daily_aims"]');
@@ -318,7 +318,7 @@
           rows="4"></textarea></label></td>
   </tr>
 </template>
-<script nonce="{{ request.state.csp_nonce }}">
+<script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}">
   (() => {
     document.querySelector(".daily-example-panel")?.addEventListener("click", (event) => {
       const closeButton = event.target.closest(".close-daily-example");
@@ -357,6 +357,6 @@
     });
   })();
 </script>
-<script nonce="{{ request.state.csp_nonce }}" src="{{ static_asset_url('js/daily-example-search.js') }}"></script>
-<script nonce="{{ request.state.csp_nonce }}" src="{{ static_asset_url('js/daily-plan-validation.js') }}"></script>
+<script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}" src="{{ static_asset_url('js/daily-example-search.js') }}"></script>
+<script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}" src="{{ static_asset_url('js/daily-plan-validation.js') }}"></script>
 {% endblock %}

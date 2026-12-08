@@ -277,7 +277,7 @@
 {% endblock %}
 
 {% block body_end %}
-<script nonce="{{ request.state.csp_nonce }}">
+<script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}">
   (() => {
     const modal = document.getElementById("qr-modal");
     const btnOpen = document.getElementById("btn-open-qr-modal");

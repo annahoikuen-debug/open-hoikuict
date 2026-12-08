@@ -28,5 +28,5 @@
     </div>
   </section>
 </div>
-<script nonce="{{ request.state.csp_nonce }}" src="/static/js/child-progress.js" defer></script>
+<script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}" src="/static/js/child-progress.js" defer></script>
 {% endblock %}

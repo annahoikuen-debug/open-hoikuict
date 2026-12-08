@@ -316,7 +316,7 @@
 
 {% block body_end %}
 {{ super() }}
-<script nonce="{{ request.state.csp_nonce }}">
+<script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}">
   (() => {
     const storageKey = "open-hoikuict.dataTransfers.visibleDatasets";
     const toggles = Array.from(document.querySelectorAll("[data-dataset-toggle]"));

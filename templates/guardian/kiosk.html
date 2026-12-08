@@ -140,7 +140,7 @@
     </div>
   </section>
   </div>
-  <script nonce="{{ request.state.csp_nonce }}">
+  <script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}">
     (() => {
       const tabs = document.querySelectorAll("[data-kiosk-tab]");
       const qrSec = document.getElementById("qr-scan-section");
@@ -228,7 +228,7 @@ main a.kiosk-child-name { display: flex; align-items: center; justify-content: c
 [data-actual-pickup][aria-pressed=true] { background: #4f46e5; border-color: #4f46e5; color: white; }
 main button[data-punch] { min-height: 96px; font-size: 30px; }
 </style>
-<script nonce="{{ request.state.csp_nonce }}">
+<script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}">
 (() => {
   const form = document.querySelector('[data-departure-form]'); if (!form) return;
   const input = form.querySelector('[name=actual_pickup_person]'), error = form.querySelector('[data-departure-error]');
