@@ -1246,10 +1246,6 @@ def _staff_signature(st: StaffMember, prefs: Mapping[str, StaffPreferences] | No
         c.min_rest_hours,
         c.earliest_start,
         c.latest_end,
-        c.can_open,
-        c.can_close,
-        c.can_lead,
-        c.is_placeable,
         # 36協定・契約細部：有無で daily_cap が変わるため、同一署名でも
         # 交換不可能な職員が混ざると対称性破り（WLOG）が崩れる。
         c.has_36_agreement,
