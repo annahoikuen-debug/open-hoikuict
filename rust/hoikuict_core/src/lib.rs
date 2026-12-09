@@ -2,9 +2,12 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
 
+use primitives::SimpleDate;
+
 mod doc_export;
 mod extended_care;
 mod pdf_gen;
+mod primitives;
 mod zengin;
 
 // ============================================================================
@@ -81,6 +84,45 @@ fn zengin_parse_trailer_json(record: &str) -> PyResult<String> {
             let prefix = if is_validation { "VALIDATION:" } else { "ERROR:" };
             Err(PyValueError::new_err(format!("{prefix}{msg}")))
         }
+    }
+}
+
+// ============================================================================
+// Primitives (共通プリミティブ: 対象月パース・端数処理・年度年齢)
+// ============================================================================
+
+#[pyfunction]
+fn primitives_parse_year_month_json(raw: &str) -> PyResult<String> {
+    match primitives::parse_year_month(raw) {
+        Ok((first, last)) => {
+            let payload = serde_json::json!({
+                "first": {"year": first.year, "month": first.month, "day": first.day,
+                          "iso": first.to_ymd_string(), "weekday_mon0": first.weekday_mon0()},
+                "last": {"year": last.year, "month": last.month, "day": last.day,
+                         "iso": last.to_ymd_string(), "weekday_mon0": last.weekday_mon0()},
+                "days": last.day,
+            });
+            serde_json::to_string(&payload).map_err(|e| PyValueError::new_err(e.to_string()))
+        }
+        Err(msg) => Err(PyValueError::new_err(format!("VALIDATION:{msg}"))),
+    }
+}
+
+#[pyfunction]
+fn primitives_apply_proration_rounding(
+    numerator: i64,
+    denominator: i64,
+    mode: &str,
+) -> PyResult<i64> {
+    primitives::apply_proration_rounding_ratio(numerator as i128, denominator as i128, mode)
+        .map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
+fn primitives_fiscal_age(birth_date: &str, fiscal_year: i32) -> PyResult<i32> {
+    match SimpleDate::parse_ymd(birth_date) {
+        Ok(d) => primitives::fiscal_age_on(d, fiscal_year).map_err(PyValueError::new_err),
+        Err(msg) => Err(PyValueError::new_err(format!("VALIDATION:{msg}"))),
     }
 }
 
@@ -167,6 +209,9 @@ fn hoikuict_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(zengin_normalize_result_records, m)?)?;
     m.add_function(wrap_pyfunction!(zengin_parse_data_result_record_json, m)?)?;
     m.add_function(wrap_pyfunction!(zengin_parse_trailer_json, m)?)?;
+    m.add_function(wrap_pyfunction!(primitives_parse_year_month_json, m)?)?;
+    m.add_function(wrap_pyfunction!(primitives_apply_proration_rounding, m)?)?;
+    m.add_function(wrap_pyfunction!(primitives_fiscal_age, m)?)?;
     m.add_function(wrap_pyfunction!(extended_care_normalize_plan_json, m)?)?;
     m.add_function(wrap_pyfunction!(extended_care_evaluate_plan_json, m)?)?;
     m.add_function(wrap_pyfunction!(build_zip_archive, m)?)?;

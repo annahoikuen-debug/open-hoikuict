@@ -4,6 +4,7 @@ use pyo3::prelude::*;
 mod evaluator;
 mod lahc;
 mod statutory;
+mod time_util;
 
 #[pyfunction]
 fn required_break_minutes(work_minutes: i64) -> i64 {
