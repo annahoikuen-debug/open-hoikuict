@@ -520,7 +520,7 @@ def guardian_terminal_status(request: Request, session: Session = Depends(get_se
         device_id = cookie.split(".", 1)[0]
         terminal = session.get(GuardianTerminalStatus, device_id)
         if terminal is None:
-            terminal = GuardianTerminalStatus(device_id=device_id, label="保護者端末 " + device_id[:6])
+            terminal = GuardianTerminalStatus(device_id=device_id, label="登園・降園打刻端末 " + device_id[:6])
         terminal.last_seen_at = utc_now()
         session.add(terminal)
         try:

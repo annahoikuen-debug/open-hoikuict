@@ -127,7 +127,9 @@ class BillingReopenTests(unittest.TestCase):
                 item.status = status
                 session.add(item)
                 session.commit()
-                with self.subTest(status=status), self.assertRaises(ZenginError):
+                # execnet (pytest-xdist) が Enum をシリアライズできないため
+                # subTest のパラメータは文字列で渡す (SEC03)。
+                with self.subTest(status=status.name), self.assertRaises(ZenginError):
                     self.cancel(session)
                 self.assertEqual(session.get(BillingClaim, self.claim_id).status, BillingClaimStatus.exported)
 

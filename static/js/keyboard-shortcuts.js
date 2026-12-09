@@ -121,5 +121,10 @@
     if (closeBtn) {
       closeBtn.addEventListener("click", closeShortcutModal);
     }
+    // フッターの「閉じる」ボタン（CSP対応のため onclick から移管）
+    var footerCloseBtn = document.getElementById("shortcut-modal-footer-close-btn");
+    if (footerCloseBtn) {
+      footerCloseBtn.addEventListener("click", closeShortcutModal);
+    }
   });
 })();

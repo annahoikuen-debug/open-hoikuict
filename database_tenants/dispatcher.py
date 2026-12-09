@@ -50,9 +50,16 @@ def _set_master_sqlite_pragmas(dbapi_connection, connection_record) -> None:
 
 
 def is_multi_tenant_enabled() -> bool:
-    """マルチテナントモード（1園1DB）が有効か判定する。"""
-    mode = os.getenv("HOIKUICT_TENANT_DB_MODE", "multi").lower()
-    return mode in ("multi", "1", "true", "enabled")
+    """マルチテナントモード（1園1DB）が有効か判定する。
+
+    判定は profile_config.should_enable_multi_tenant() に一本化する。
+    （以前は未指定時に "multi" を既定としていたため、テーブル作成先の
+    単一DBと recover_stale_jobs 等の参照先 master DB が食い違い、
+    起動時の "no such table" クラッシュを引き起こしていた）
+    """
+    from profile_config import should_enable_multi_tenant
+
+    return should_enable_multi_tenant()
 
 
 def get_tenant_session() -> Generator[Session, None, None]:

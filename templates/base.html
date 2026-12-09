@@ -151,6 +151,100 @@
     .icon-card:hover .icon-pixel {
       filter: drop-shadow(0 0 4px rgba(99, 102, 241, 0.5));
     }
+
+    /* ダークモード用スタイル（tailwind dark: クラス未生成のため代替） */
+    body.dark-mode {
+      background: #0f172a !important;
+      color: #f1f5f9 !important;
+    }
+
+    body.dark-mode .bg-slate-50 {
+      background: #1e293b !important;
+    }
+
+    body.dark-mode .bg-white {
+      background: #0f172a !important;
+    }
+
+    body.dark-mode .bg-slate-100 {
+      background: #334155 !important;
+    }
+
+    body.dark-mode .bg-white\\/10 {
+      background: rgba(255, 255, 255, 0.05) !important;
+    }
+
+    body.dark-mode .bg-white\\/50 {
+      background: rgba(255, 255, 255, 0.05) !important;
+    }
+
+    body.dark-mode .bg-indigo-50 {
+      background: #1e1b4b !important;
+    }
+
+    body.dark-mode .bg-amber-50\\/50 {
+      background: rgba(245, 158, 11, 0.1) !important;
+    }
+
+    body.dark-mode .bg-indigo-50\\/40 {
+      background: rgba(99, 102, 241, 0.15) !important;
+    }
+
+    body.dark-mode .text-slate-900 {
+      color: #f8fafc !important;
+    }
+
+    body.dark-mode .text-slate-800 {
+      color: #f1f5f9 !important;
+    }
+
+    body.dark-mode .text-slate-700 {
+      color: #e2e8f0 !important;
+    }
+
+    body.dark-mode .text-slate-600 {
+      color: #cbd5e1 !important;
+    }
+
+    body.dark-mode .text-slate-500 {
+      color: #94a3b8 !important;
+    }
+
+    body.dark-mode .text-slate-400 {
+      color: #64748b !important;
+    }
+
+    body.dark-mode .text-slate-300 {
+      color: #94a3b8 !important;
+    }
+
+    body.dark-mode .text-slate-200 {
+      color: #cbd5e1 !important;
+    }
+
+    body.dark-mode .border-slate-200 {
+      border-color: #334155 !important;
+    }
+
+    body.dark-mode .border-slate-300 {
+      border-color: #475569 !important;
+    }
+
+    body.dark-mode .border-slate-100 {
+      border-color: #334155 !important;
+    }
+
+    body.dark-mode .border-amber-200 {
+      border-color: #b45309 !important;
+    }
+
+    body.dark-mode .border-indigo-200 {
+      border-color: #3730a3 !important;
+    }
+
+    body.dark-mode .bg-gradient-to-br.from-slate-950 {
+      background: linear-gradient(to bottom right, #020617, #1e293b) !important;
+    }
   </style>
   {% if request is defined and request and request.url.path.startswith('/plans') %}
   <style>
@@ -947,7 +1041,13 @@ current_path.startswith('/parent-accounts/registration-qr') %}
 {% set current_staff_name = staff_session_user.name if has_staff_session else "職員未選択" %}
 {% set staff_login_redirect = current_path or '/' %}
 
-<body class="bg-slate-50 text-slate-800">
+<body class="bg-slate-50 text-slate-800 text-lg leading-relaxed" id="dark-mode-body">
+  <!-- ダークモード切替ボタン（ヘッダー右上） -->
+  <button id="dark-mode-toggle"
+    class="fixed top-4 right-4 z-50 rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 dark-mode:bg-slate-800 dark-mode:border-slate-600 dark-mode:text-slate-200 dark-mode:hover:bg-slate-700"
+    aria-label="ダークモードへ切替">
+    🌙
+  </button>
   <div id="htmx-global-bar" aria-hidden="true"></div>
   <a href="#main-content" class="skip-link">本文へスキップ</a>
   {% if is_parent_portal %}
@@ -956,7 +1056,7 @@ current_path.startswith('/parent-accounts/registration-qr') %}
       <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-4">
         <span class="flex items-center gap-2 text-lg font-bold">
           <img src="/static/icon-192.png" alt="Nusoft" class="h-7 w-7 rounded-lg bg-white p-0.5 shadow-sm">
-          <span>open-hoikuict</span>
+          <span>Nusoft</span>
         </span>
         <a href="/parent-portal/" class="text-sm font-medium hover:underline">保護者ホーム</a>
         {% if current_parent_user is defined and current_parent_user %}
@@ -1015,7 +1115,7 @@ current_path.startswith('/parent-accounts/registration-qr') %}
             <div>
               <a href="/" class="flex items-center gap-2 text-lg font-bold text-slate-900">
                 <img src="/static/icon-192.png" alt="Nusoft" class="h-8 w-8 rounded-lg shadow-sm">
-                <span>open-hoikuict</span>
+                <span>Nusoft</span>
               </a>
               <p class="mt-1 text-xs font-medium uppercase tracking-[0.2em] text-indigo-600">Staff Console</p>
             </div>
@@ -1027,18 +1127,6 @@ current_path.startswith('/parent-accounts/registration-qr') %}
           </div>
 
           <div class="flex-1 overflow-y-auto px-4 py-5">
-            <div class="rounded-2xl bg-slate-900 px-4 py-4 text-white">
-              <p class="text-xs font-semibold uppercase tracking-[0.2em] text-slate-300">{% if has_staff_session
-                %}ログイン中{% else %}未ログイン{% endif %}</p>
-              <p class="mt-2 text-base font-semibold">{{ current_staff_name }}</p>
-              {% if has_staff_session %}
-              <p class="mt-1 text-sm text-slate-300">{{ staff_session_user.role_label }}</p>
-              {% else %}
-              <p class="mt-1 text-sm text-slate-300">職員を選択してください</p>
-              {% endif %}
-            </div>
-            <a href="/staff/login?redirect=/"
-              class="mt-3 block rounded-xl bg-slate-900 px-3 py-2.5 text-center text-sm font-medium text-white hover:bg-slate-800">職員を選択する</a>
 
             <!-- サイドバーメニュー検索 & ピン留め -->
             <div class="mt-4 space-y-3">
@@ -1208,6 +1296,8 @@ current_path.startswith('/parent-accounts/registration-qr') %}
                     class="block rounded-xl px-3 py-2 text-sm font-medium {% if current_path.startswith('/toukouen') %}bg-indigo-50 text-indigo-700{% else %}text-slate-700 hover:bg-slate-100{% endif %}">登降園打刻（PIMS）</a>
                   <a href="/guardian/setup"
                     class="block rounded-xl px-3 py-2 text-sm font-medium {% if current_path.startswith('/guardian') %}bg-indigo-50 text-indigo-700{% else %}text-slate-700 hover:bg-slate-100{% endif %}">保護者キオスク</a>
+                  <a href="/settings/guardian-terminals"
+                    class="block rounded-xl px-3 py-2 text-sm font-medium {% if current_path.startswith('/settings/guardian-terminals') %}bg-indigo-50 text-indigo-700{% else %}text-slate-700 hover:bg-slate-100{% endif %}">登園・降園打刻端末（接続状況）</a>
                   <a href="/data-transfers/"
                     class="block rounded-xl px-3 py-2 text-sm font-medium {% if current_path.startswith('/data-transfers') or current_path.startswith('/initial-ledger') %}bg-indigo-50 text-indigo-700{% else %}text-slate-700 hover:bg-slate-100{% endif %}">データ入出力</a>
                   <a href="/settings/setup-wizard"
@@ -1276,13 +1366,19 @@ current_path.startswith('/parent-accounts/registration-qr') %}
                 <a href="/staff/search"
                   class="text-xs text-indigo-600 hover:text-indigo-800 font-medium hidden sm:inline-block">詳細検索</a>
                 <div>
-                  <p class="text-sm font-semibold text-slate-900 leading-tight">{{ current_staff_name }}</p>
+                  <p class="text-base font-bold text-slate-900 leading-tight">{{ current_staff_name }}</p>
                   {% if has_staff_session %}
-                  <p class="text-xs text-slate-500 leading-tight">{{ staff_session_user.role_label }}</p>
+                  <p class="text-sm text-slate-500 leading-tight">{{ staff_session_user.role_label }}</p>
                   {% else %}
-                  <p class="text-xs text-slate-500 leading-tight">未ログイン</p>
+                  <p class="text-sm text-slate-500 leading-tight">未ログイン</p>
                   {% endif %}
                 </div>
+                {% if has_staff_session %}
+                <a href="/staff/login?redirect=/"
+                  class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-indigo-700 transition-colors">
+                  職員を変更する
+                </a>
+                {% endif %}
               </div>
             </div>
           </header>
@@ -1523,6 +1619,36 @@ current_path.startswith('/parent-accounts/registration-qr') %}
       });
       renderPins();
 
+      // ダッシュボードタイルのピン留めボタン
+      const tilePinButtons = document.querySelectorAll("a[data-tile-key] [data-pin-toggle]");
+      tilePinButtons.forEach((btn) => {
+        const tileLink = btn.closest("a[data-tile-key]");
+        const href = tileLink.getAttribute("href");
+        const labelEl = tileLink.querySelector("span:nth-child(2)");
+        const label = labelEl ? labelEl.textContent.trim() : tileLink.textContent.trim();
+        const active = loadPins().some((p) => p.href === href);
+        btn.textContent = active ? "★" : "☆";
+        btn.classList.toggle("text-amber-500", active);
+        btn.classList.toggle("opacity-100", active);
+        btn.classList.toggle("text-slate-300", !active);
+        btn.addEventListener("click", (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const current = loadPins();
+          const exists = current.some((p) => p.href === href);
+          const next = exists
+            ? current.filter((p) => p.href !== href)
+            : [{ href, label }, ...current].slice(0, MAX_PINS);
+          savePins(next);
+          renderPins();
+          const nowActive = next.some((p) => p.href === href);
+          btn.textContent = nowActive ? "★" : "☆";
+          btn.classList.toggle("text-amber-500", nowActive);
+          btn.classList.toggle("opacity-100", nowActive);
+          btn.classList.toggle("text-slate-300", !nowActive);
+        });
+      });
+
       if (filterInput && navEl) {
         const applyFilter = () => {
           const q = normalizeText(filterInput.value);
@@ -1559,6 +1685,38 @@ current_path.startswith('/parent-accounts/registration-qr') %}
           }
         });
       }
+    })();
+
+    // ダッシュボードタイルのキーボードナビゲーション（矢印キー移動・Enterで実行）
+    (() => {
+      const tiles = Array.from(document.querySelectorAll("a[data-tile-key]"));
+      if (!tiles.length) return;
+      let currentIndex = -1;
+
+      const focusTile = (idx) => {
+        if (idx < 0) idx = tiles.length - 1;
+        if (idx >= tiles.length) idx = 0;
+        const el = tiles[idx];
+        if (el) {
+          el.focus({ preventScroll: true });
+          currentIndex = idx;
+        }
+      };
+
+      tiles.forEach((tile, idx) => {
+        tile.addEventListener("keydown", (e) => {
+          if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+            e.preventDefault();
+            focusTile(idx + 1);
+          } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+            e.preventDefault();
+            focusTile(idx - 1);
+          } else if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            tile.click();
+          }
+        });
+      });
     })();
   </script>
   {% endif %}
@@ -1705,6 +1863,24 @@ current_path.startswith('/parent-accounts/registration-qr') %}
   {% endif %}
   <script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}"
     src="/static/js/hoiku-autosave.js" defer></script>
+  <script nonce="{{ request.state.csp_nonce if request is defined and request and request.state is defined else '' }}">
+    (() => {
+      const body = document.getElementById('dark-mode-body');
+      const toggle = document.getElementById('dark-mode-toggle');
+      if (!body || !toggle) return;
+      const saved = localStorage.getItem('hoiku-dark-mode');
+      const isDark = saved === '1';
+      if (isDark) body.classList.add('dark-mode');
+      toggle.textContent = isDark ? '☀️' : '🌙';
+      toggle.setAttribute('aria-pressed', String(isDark));
+      toggle.addEventListener('click', () => {
+        const next = body.classList.toggle('dark-mode');
+        localStorage.setItem('hoiku-dark-mode', next ? '1' : '0');
+        toggle.textContent = next ? '☀️' : '🌙';
+        toggle.setAttribute('aria-pressed', String(next));
+      });
+    })();
+  </script>
 </body>
 
 </html>

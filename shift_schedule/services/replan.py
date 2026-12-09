@@ -275,7 +275,7 @@ def execute_realtime_replan(
                     if sid in absent_staff_set:
                         st = CellState.OFF
                     day_map[sid][c.slot_label] = st
-            initial_days.append(ShiftDay(day=d, assignments=day_map))
+            initial_days.append(ShiftDay(day=target_d, assignments=day_map))
 
         base_res = SolveResult(
             status=SolveStatus.FEASIBLE,

@@ -118,7 +118,7 @@ from csrf import CsrfTokenMiddleware, verify_csrf
 from class_kiosk.router import router as class_kiosk_router, admin_router as class_kiosk_admin_router, KioskResponseHeaders
 from class_kiosk.push import enabled as class_kiosk_worker_enabled, worker_loop as class_kiosk_worker_loop
 from class_kiosk.push import validate_configuration as validate_class_kiosk_push_configuration
-from security_config import deployment_environment, parent_auth_mode, staff_auth_mode, validate_runtime_security
+from security_config import deployment_environment, is_production, parent_auth_mode, staff_auth_mode, validate_runtime_security
 from security_headers import SecurityHeadersMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -219,11 +219,16 @@ async def global_exception_handler(request, exc: Exception):
         content={"detail": "Internal Server Error", "error_id": error_id},
     )
 
+# 本番環境では API 設計図 (/docs, /redoc) と OpenAPI スキーマ (/openapi.json) を非公開にする (SEC01)。
+_production_docs_hidden = is_production()
 app = FastAPI(
     title="open-hoikuict",
     version=__version__,
     lifespan=lifespan,
     dependencies=[Depends(verify_csrf)],
+    docs_url=None if _production_docs_hidden else "/docs",
+    redoc_url=None if _production_docs_hidden else "/redoc",
+    openapi_url=None if _production_docs_hidden else "/openapi.json",
 )
 app.add_exception_handler(StarletteHTTPException, staff_auth_http_exception_handler)
 app.add_exception_handler(Exception, global_exception_handler)
@@ -255,11 +260,13 @@ app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), na
 @app.get("/favicon.ico", include_in_schema=False)
 def favicon():
     return FileResponse(Path(__file__).parent / "static" / "favicon.ico")
-app.mount(
-    "/manual-guide-preview",
-    StaticFiles(directory=Path(__file__).parent / "docs" / "manual-guide-preview", html=True),
-    name="manual_guide",
-)
+# 操作マニュアルのプレビューは開発環境・ステージング限定で公開する (SEC01)。
+if not is_production():
+    app.mount(
+        "/manual-guide-preview",
+        StaticFiles(directory=Path(__file__).parent / "docs" / "manual-guide-preview", html=True),
+        name="manual_guide",
+    )
 app.include_router(staff_portal_router)
 app.include_router(class_kiosk_router)
 app.include_router(class_kiosk_admin_router)
@@ -349,4 +356,7 @@ def switch_role(redirect: str = "/"):
 
 @app.get("/healthz")
 def healthz():
+    # 本番環境ではアプリのバージョン情報を外部に露出しない (SEC01)。
+    if is_production():
+        return {"status": "ok"}
     return {"status": "ok", "version": __version__}

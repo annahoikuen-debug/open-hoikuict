@@ -74,7 +74,9 @@ class MonthlyCollaborationTests(TestCase):
                  ('can_edit', [(1,date(2026,11,1),None)], False),
                  ('can_edit', [(2,date(2026,10,1),None)], False)]
         for role, assignments, expected in cases:
-            with self.subTest(role=role, assignments=assignments):
+            # execnet (pytest-xdist) がタプル内の datetime.date をシリアライズできないため
+            # subTest のパラメータは repr 文字列で渡す (SEC03)。
+            with self.subTest(role=role, assignments=repr(assignments)):
                 staff = self.staff('架空職員', role, assignments)
                 context = self.context(staff)
                 self.assertEqual(context['editable'], expected)

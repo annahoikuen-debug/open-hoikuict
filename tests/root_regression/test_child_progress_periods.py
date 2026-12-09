@@ -84,7 +84,9 @@ class ChildProgressPeriodTests(unittest.TestCase):
         for today, start, end in [(date(2026, 10, 8), "2026-09-01", "2026-09-30"),
                                  (date(2027, 1, 8), "2026-12-01", "2026-12-31"),
                                  (date(2027, 4, 8), "2027-03-01", "2027-03-31")]:
-            with self.subTest(today=today), patch("child_records.router.local_today", return_value=today):
+            # execnet (pytest-xdist) が datetime.date をシリアライズできないため
+            # subTest のパラメータは ISO 文字列で渡す (SEC03)。
+            with self.subTest(today=today.isoformat()), patch("child_records.router.local_today", return_value=today):
                 _, fields = self.form()
                 self.assertEqual((fields.values["period_start"], fields.values["period_end"]), (start, end))
 
@@ -93,7 +95,7 @@ class ChildProgressPeriodTests(unittest.TestCase):
         for today, start, end in [(date(2026, 10, 8), "2026-07-01", "2026-09-30"),
                                  (date(2026, 11, 8), "2026-07-01", "2026-09-30"),
                                  (date(2027, 4, 8), "2027-01-01", "2027-03-31")]:
-            with self.subTest(today=today), patch("child_records.router.local_today", return_value=today):
+            with self.subTest(today=today.isoformat()), patch("child_records.router.local_today", return_value=today):
                 _, fields = self.form()
                 self.assertEqual((fields.values["period_start"], fields.values["period_end"]), (start, end))
 

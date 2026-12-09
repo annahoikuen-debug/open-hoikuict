@@ -1,6 +1,8 @@
-pytest==8.4.2
+pytest==9.0.3
 pytest-xdist>=3.6
 pytest-cov>=7.0
 ruff==0.16.10
 httpx==0.28.1
 mypy>=1.14
+# 依存ライブラリの既知脆弱性チェック（CI で実行。SEC02）
+pip-audit>=2.7

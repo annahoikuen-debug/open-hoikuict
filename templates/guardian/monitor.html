@@ -1,8 +1,8 @@
 ﻿{% extends "base.html" %}
-{% block title %}保護者端末の接続状況 | open-hoikuict{% endblock %}
+{% block title %}登園・降園打刻端末の接続状況 | open-hoikuict{% endblock %}
 {% block content %}
 {% include "settings/_back.html" %}
-<div class="mx-auto max-w-4xl space-y-5"><h1 class="text-2xl font-bold">保護者端末の接続状況</h1>
+<div class="mx-auto max-w-4xl space-y-5"><h1 class="text-2xl font-bold">登園・降園打刻端末の接続状況</h1>
 <p>登録済みKIOSKから30秒ごとに接続を確認します。監視時間中に2分以上応答がない場合、管理者ホームに警告します。通信切断・スリープ・画面を閉じた状態などが考えられます。</p>
 {% for row in statuses %}{% set device = row.terminal %}<form method="post" action="/settings/guardian-terminals/{{ device.device_id }}" class="space-y-3 rounded-xl border bg-white p-5">
 <p class="break-all font-mono">登録番号 {{ device.registration_number }}</p>

@@ -265,7 +265,7 @@ class NapChecksTimelineTests(unittest.TestCase):
 
         # 10分間隔のスロットになっていること（00, 10, 20... があり、05がない）
         self.assertIn("10", res.text)
-        self.assertNotIn("05", res.text)
+        self.assertNotIn(":05", res.text)
 
         # 再びONに戻す
         with Session(self.engine) as session:
@@ -278,7 +278,7 @@ class NapChecksTimelineTests(unittest.TestCase):
         res2 = self.client.get("/nap-checks/")
         self.assertEqual(res2.status_code, 200)
         self.assertIn("スマートタイムライン [ON]", res2.text)
-        self.assertIn("05", res2.text)
+        self.assertIn(":05", res2.text)
 
 
 if __name__ == "__main__":

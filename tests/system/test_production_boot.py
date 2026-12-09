@@ -3,6 +3,10 @@
 ``HOIKUICT_ENV=production`` の必須環境変数を揃えたうえで
 ``initialize_application()`` が例外なく完了し、``/health/live`` と
 ``/health/ready`` が応答することを検証する。
+
+SEC01: 本番環境では API 設計図 (/docs, /redoc, /openapi.json)、
+``/healthz`` の ``version`` 情報、``/manual-guide-preview`` が
+非公開になることを検証する。
 """
 from __future__ import annotations
 
@@ -52,3 +56,37 @@ def test_production_boot_and_health_endpoints(tmp_path: Path) -> None:
             assert ready.status_code == 200
             body = ready.json()
             assert "checks" in body
+
+
+def test_production_hides_docs_openapi_version_and_manual_preview(tmp_path: Path) -> None:
+    """本番環境 (SEC01) で公開情報が隠されること。
+
+    - ``/docs`` ``/redoc`` ``/openapi.json`` → 404
+    - ``/healthz`` レスポンスに ``version`` を含まない
+    - ``/manual-guide-preview`` → 404 (非本番限定マウント)
+    """
+    blocklist = tmp_path / "password_blocklist.txt"
+    blocklist.write_text("password\nqwerty\n", encoding="utf-8")
+
+    import importlib
+
+    import main
+
+    from starlette.testclient import TestClient
+
+    with patch.dict(os.environ, _production_env(str(blocklist)), clear=False):
+        # main.py はモジュール読み込み時に is_production() を評価するため再読み込みする
+        main = importlib.reload(main)
+        main.initialize_application()
+
+        with TestClient(main.app) as client:
+            assert client.get("/docs").status_code == 404
+            assert client.get("/redoc").status_code == 404
+            assert client.get("/openapi.json").status_code == 404
+            assert client.get("/manual-guide-preview/").status_code == 404
+
+            healthz = client.get("/healthz")
+            assert healthz.status_code == 200
+            body = healthz.json()
+            assert body["status"] == "ok"
+            assert "version" not in body

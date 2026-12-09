@@ -1,7 +1,7 @@
 import os
 from dataclasses import dataclass
 from enum import Enum
-from typing import Annotated, Literal, Optional, Protocol
+from typing import Annotated, Any, Literal, Optional, Protocol
 from urllib.parse import quote, unquote, urlencode
 from uuid import UUID
 
@@ -39,7 +39,7 @@ LOCAL_PARENT_SESSION_COOKIE = "hoikuict_parent_session"
 PRODUCTION_PARENT_SESSION_COOKIE = "__Host-hoikuict_parent_session"
 
 
-def _auth_cookie_kwargs() -> dict[str, object]:
+def _auth_cookie_kwargs() -> dict[str, Any]:
     return {
         "httponly": True,
         "secure": secure_cookie_enabled(),
@@ -109,7 +109,8 @@ class StaffSessionSubject:
 
 
 class StaffAuthBackend(Protocol):
-    mode: Literal["mock", "local_password", "external", "disabled"]
+    @property
+    def mode(self) -> Literal["mock", "local_password", "external", "disabled"]: ...
 
     def resolve_principal(self, connection: HTTPConnection) -> StaffUser | None: ...
 
@@ -123,7 +124,8 @@ class StaffAuthBackend(Protocol):
 
 
 class ParentPortalAuthBackend(Protocol):
-    mode: Literal["mock", "local_password", "external", "disabled"]
+    @property
+    def mode(self) -> Literal["mock", "local_password", "external", "disabled"]: ...
 
     def get_parent_account_id(self, request: Request) -> Optional[int]: ...
 

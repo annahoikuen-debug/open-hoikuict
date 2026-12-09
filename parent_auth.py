@@ -9,12 +9,13 @@ import secrets
 import unicodedata
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from typing import Any, cast
 from uuid import UUID
 from urllib.parse import urlsplit
 
 from fastapi import Request
 from sqlalchemy import and_, or_, update
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from auth_mail import send_auth_mail
 
@@ -103,7 +104,7 @@ def normalize_verification_name(value: str, name_type: str) -> str:
         normalized = normalized.strip()
         normalized = re.sub(r"\s+", " ", normalized)
         normalized = normalized.translate(
-            str.maketrans(
+            cast(Any, str.maketrans)(
                 {
                     "‐": "-",
                     "‑": "-",
@@ -169,6 +170,7 @@ def _credential_for_parent(
 def ensure_parent_credential(
     session: Session, account: ParentAccount
 ) -> PasswordCredential:
+    assert account.id is not None
     credential = _credential_for_parent(session, account.id)
     login_id = account.email.strip()
     normalized = normalize_login_id(login_id)
@@ -211,6 +213,7 @@ def _linked_children(session: Session, parent_account_id: int):
 
 
 def parent_invitation_requirements(session: Session, account: ParentAccount, *, allow_initial_restart: bool = False) -> list[str]:
+    assert account.id is not None
     if account.email_removed:
         return ["メールアドレスが削除されているため招待できません"]
     from parent_enrollment import latest_enrollment, prepare_enrollment
@@ -261,7 +264,7 @@ def cancel_open_parent_registrations(
     requests = session.exec(
         select(ParentRegistrationRequest).where(
             ParentRegistrationRequest.parent_account_id == parent_account_id,
-            ParentRegistrationRequest.status.in_(
+            col(ParentRegistrationRequest.status).in_(
                 ["invited", "pending_review", "approved"]
             ),
         )
@@ -293,6 +296,7 @@ def issue_parent_invitation(
         raise ValueError("操作理由を入力してください")
     if account.email_removed:
         raise ValueError("メールアドレスが削除されているため招待できません")
+    assert account.id is not None
     credential = ensure_parent_credential(session, account)
     if account.status != ParentAccountStatus.active:
         if credential.password_hash:
@@ -306,6 +310,7 @@ def issue_parent_invitation(
         credential.updated_at = now
         session.add_all([account, credential])
     from parent_enrollment import latest_enrollment, prepare_enrollment
+    assert account.id is not None
     previous_enrollment = enrollment or latest_enrollment(session, account.id)
     if previous_enrollment and not previous_enrollment.applied_at:
         enrollment = prepare_enrollment(session, account, previous_enrollment.child_name,
@@ -321,18 +326,18 @@ def issue_parent_invitation(
             ParentMailDelivery.message_type == "invitation",
             ParentMailDelivery.created_at >= now - timedelta(days=1),
         )
-        .order_by(ParentMailDelivery.created_at.desc())
+        .order_by(col(ParentMailDelivery.created_at).desc())
     ).all()
-    if recent_deliveries and ensure_utc(
+    if recent_deliveries and cast(datetime, ensure_utc(
         recent_deliveries[0].created_at
-    ) > now - timedelta(seconds=60):
+    )) > now - timedelta(seconds=60):
         raise ValueError("招待の再送は60秒以上あけてください")
     if len(recent_deliveries) >= 10:
         raise ValueError("本日の招待送信上限に達しました")
     previous = session.exec(
         select(ParentRegistrationRequest)
         .where(ParentRegistrationRequest.parent_account_id == account.id)
-        .order_by(ParentRegistrationRequest.created_at.desc())
+        .order_by(col(ParentRegistrationRequest.created_at).desc())
     ).first()
     cancel_open_parent_registrations(session, account.id, now)
     raw_token = secrets.token_urlsafe(32)
@@ -414,8 +419,8 @@ def registration_token_from_input(value: str, purpose: str) -> str:
 def list_pending_parent_registrations(session: Session):
     """Metadata for admin review queues; do not load tokens or submitted profiles."""
     return session.exec(
-        select(
-            ParentRegistrationRequest.id.label("registration_id"),
+        cast(Any, select)(
+            col(ParentRegistrationRequest.id).label("registration_id"),
             ParentRegistrationRequest.parent_account_id,
             ParentRegistrationRequest.submitted_at,
             ParentRegistrationRequest.created_at,
@@ -472,16 +477,16 @@ def _queue_registration_mail(
 def _mail_claim_conditions(at: datetime) -> tuple:
     return (
         or_(
-            ParentMailDelivery.status == "pending",
+            col(ParentMailDelivery.status) == "pending",
             and_(
-                ParentMailDelivery.status == "processing",
-                ParentMailDelivery.lease_expires_at.is_not(None),
-                ParentMailDelivery.lease_expires_at <= at,
+                col(ParentMailDelivery.status) == "processing",
+                col(ParentMailDelivery.lease_expires_at).is_not(None),
+                col(ParentMailDelivery.lease_expires_at) <= at,
             ),
         ),
         or_(
-            ParentMailDelivery.next_retry_at.is_(None),
-            ParentMailDelivery.next_retry_at <= at,
+            col(ParentMailDelivery.next_retry_at).is_(None),
+            col(ParentMailDelivery.next_retry_at) <= at,
         ),
     )
 
@@ -490,7 +495,7 @@ def _action_code_mail_is_current(session: Session, delivery: ParentMailDelivery)
     token = session.get(CredentialActionToken, delivery.action_token_hash) if delivery.action_token_hash else None
     if (
         token is None or token.action != delivery.message_type or token.consumed_at
-        or token.revoked_at or ensure_utc(token.expires_at) <= utc_now()
+        or token.revoked_at or token.expires_at is None or cast(datetime, ensure_utc(token.expires_at)) <= utc_now()
     ):
         return False
     credential = session.get(PasswordCredential, token.credential_id)
@@ -531,7 +536,7 @@ def dispatch_pending_parent_mail(
         claim_result = session.execute(
             update(ParentMailDelivery)
             .where(
-                ParentMailDelivery.id == delivery_id,
+                col(ParentMailDelivery.id) == delivery_id,
                 *_mail_claim_conditions(claimed_at),
             )
             .values(
@@ -544,7 +549,7 @@ def dispatch_pending_parent_mail(
             .execution_options(synchronize_session=False)
         )
         session.commit()
-        if claim_result.rowcount != 1:
+        if cast(Any, claim_result).rowcount != 1:
             continue
         delivery = session.get(ParentMailDelivery, delivery_id)
         if delivery is None:
@@ -641,7 +646,7 @@ def exchange_invitation_token(session: Session, raw_token: str) -> str:
     if registration is None:
         raise AuthenticationFailed("招待リンクを確認してください")
     account = session.get(ParentAccount, registration.parent_account_id)
-    if ensure_utc(registration.invitation_expires_at) <= now or account is None:
+    if registration.invitation_expires_at is None or cast(datetime, ensure_utc(registration.invitation_expires_at)) <= now or account is None:
         registration.status = "expired"
         registration.invitation_token_hash = None
         registration.updated_at = now
@@ -657,11 +662,11 @@ def exchange_invitation_token(session: Session, raw_token: str) -> str:
     if account.status != ParentAccountStatus.active:
         raise AuthenticationFailed("招待リンクを確認してください")
     claimed = session.execute(update(ParentRegistrationRequest).where(
-        ParentRegistrationRequest.id == registration.id,
-        ParentRegistrationRequest.invitation_token_hash == token_hash(raw_token),
-        ParentRegistrationRequest.status == "invited",
+        col(ParentRegistrationRequest.id) == registration.id,
+        col(ParentRegistrationRequest.invitation_token_hash) == token_hash(raw_token),
+        col(ParentRegistrationRequest.status) == "invited",
     ).values(invitation_token_hash=None, updated_at=now).execution_options(synchronize_session=False))
-    if claimed.rowcount != 1:
+    if cast(Any, claimed).rowcount != 1:
         session.rollback()
         raise AuthenticationFailed("招待リンクを確認してください")
     raw_state = _issue_registration_session(
@@ -672,6 +677,7 @@ def exchange_invitation_token(session: Session, raw_token: str) -> str:
     )
     if session.get(ParentEnrollment, registration.id):
         state = session.get(ParentRegistrationSession, token_hash(raw_state))
+        assert state is not None
         state.expires_at = now + timedelta(hours=2)
         session.add(state)
     registration.invitation_token_hash = None
@@ -694,7 +700,8 @@ def _get_registration_session(
         state is None
         or state.purpose != purpose
         or state.consumed_at is not None
-        or ensure_utc(state.expires_at) <= now
+        or state.expires_at is None
+        or cast(datetime, ensure_utc(state.expires_at)) <= now
     ):
         raise AuthenticationFailed("手続きを最初からやり直してください")
     if consume:
@@ -729,13 +736,14 @@ def submit_parent_identity(
         session.commit()
         raise AuthenticationFailed("手続きを最初からやり直してください")
     registration.verification_attempt_count += 1
+    assert account.id is not None
     guardian_match = hmac.compare_digest(
         normalize_verification_name(
-            guardian_name, account.registration_verification_name_type
+            guardian_name, account.registration_verification_name_type or ""
         ).encode("utf-8"),
         normalize_verification_name(
-            account.registration_verification_name,
-            account.registration_verification_name_type,
+            account.registration_verification_name or "",
+            account.registration_verification_name_type or "",
         ).encode("utf-8"),
     )
     matched_link = None
@@ -807,6 +815,7 @@ def review_parent_registration(
     account = session.get(ParentAccount, registration.parent_account_id)
     if account is None or account.status != ParentAccountStatus.active:
         raise ValueError("保護者アカウントが見つかりません")
+    assert account.id is not None
     credential = _credential_for_parent(session, account.id)
     now = utc_now()
     raw_token = None
@@ -876,7 +885,7 @@ def exchange_completion_token(session: Session, raw_token: str) -> str:
     ).first()
     if registration is None:
         raise AuthenticationFailed("パスワード設定リンクを確認してください")
-    if ensure_utc(registration.completion_expires_at) <= now:
+    if registration.completion_expires_at is None or cast(datetime, ensure_utc(registration.completion_expires_at)) <= now:
         registration.status = "expired"
         registration.completion_token_hash = None
         registration.updated_at = now
@@ -928,7 +937,9 @@ def complete_parent_registration(
     registration = session.get(ParentRegistrationRequest, state.registration_request_id)
     account = session.get(ParentAccount, state.parent_account_id)
     credential = (
-        _credential_for_parent(session, account.id) if account is not None else None
+        _credential_for_parent(session, account.id)
+        if account is not None and account.id is not None
+        else None
     )
     if (
         account is None
@@ -1039,6 +1050,7 @@ def authenticate_parent(
     throttle = session.get(LoginThrottle, account_bucket)
     if throttle:
         session.delete(throttle)
+    assert account is not None and credential is not None and credential.password_hash is not None
     if PASSWORD_HASHER.check_needs_rehash(credential.password_hash):
         credential.password_hash = hash_password(password)
         credential.updated_at = now
@@ -1109,7 +1121,7 @@ def verify_parent_mfa_code(
         return None
     if pending.attempt_count >= PARENT_MFA_MAX_ATTEMPTS:
         return None
-    if ensure_utc(pending.expires_at) <= now:
+    if cast(datetime, ensure_utc(pending.expires_at)) <= now:
         return None
 
     if token_hash(code.strip().upper()) != pending.code_hash:
@@ -1183,9 +1195,9 @@ def resolve_parent_session(session: Session, raw_token: str) -> ParentAccount | 
         else None
     )
     reason = None
-    if ensure_utc(auth_session.idle_expires_at) <= now:
+    if auth_session.idle_expires_at is None or cast(datetime, ensure_utc(auth_session.idle_expires_at)) <= now:
         reason = "idle_expired"
-    elif ensure_utc(auth_session.absolute_expires_at) <= now:
+    elif auth_session.absolute_expires_at is None or cast(datetime, ensure_utc(auth_session.absolute_expires_at)) <= now:
         reason = "absolute_expired"
     elif not credential or credential.disabled_at:
         reason = "credential_disabled"
@@ -1199,10 +1211,11 @@ def resolve_parent_session(session: Session, raw_token: str) -> ParentAccount | 
         session.add(auth_session)
         session.commit()
         return None
-    if ensure_utc(auth_session.last_seen_at) <= now - timedelta(minutes=5):
+    if auth_session.last_seen_at is not None and cast(datetime, ensure_utc(auth_session.last_seen_at)) <= now - timedelta(minutes=5):
+        assert auth_session.absolute_expires_at is not None
         auth_session.last_seen_at = now
         auth_session.idle_expires_at = min(
-            now + PARENT_SESSION_IDLE, ensure_utc(auth_session.absolute_expires_at)
+            now + PARENT_SESSION_IDLE, cast(datetime, ensure_utc(auth_session.absolute_expires_at))
         )
         session.add(auth_session)
         session.commit()
@@ -1242,7 +1255,7 @@ def revoke_parent_sessions(
         select(AuthSession).where(
             AuthSession.principal_type == PRINCIPAL_PARENT,
             AuthSession.parent_account_id == parent_account_id,
-            AuthSession.revoked_at.is_(None),
+            col(AuthSession.revoked_at).is_(None),
         )
     ).all()
     for item in sessions:
@@ -1281,6 +1294,7 @@ def issue_parent_password_code(
 ) -> str:
     if not reason.strip():
         raise ValueError("操作理由を入力してください")
+    assert account.id is not None
     credential = ensure_parent_credential(session, account)
     if account.email_removed:
         raise ValueError("メールアドレスが削除されているため設定できません")
@@ -1348,6 +1362,7 @@ def issue_parent_password_code(
     if send_email:
         session.flush()
         token = session.get(CredentialActionToken, token_hash(raw_code))
+        assert token is not None
         action_path = {"parent_activate": "activate", "parent_reset": "reset", "parent_resume": "resume"}[action]
         label = {"parent_activate": "初回パスワード設定", "parent_reset": "パスワード再設定", "parent_resume": "パスワード再設定を伴う利用再開"}[action]
         base_url = _registration_base_url()
@@ -1382,10 +1397,10 @@ def _validate_action_code_mail_request(session: Session, account: ParentAccount)
     now = utc_now()
     recent = session.exec(select(ParentMailDelivery.created_at).where(
         ParentMailDelivery.parent_account_id == account.id,
-        ParentMailDelivery.message_type.in_(PARENT_CODE_MAIL_TYPES),
+        col(ParentMailDelivery.message_type).in_(PARENT_CODE_MAIL_TYPES),
         ParentMailDelivery.created_at >= now - timedelta(days=1),
-    ).order_by(ParentMailDelivery.created_at.desc())).all()
-    if recent and ensure_utc(recent[0]) > now - timedelta(seconds=60):
+    ).order_by(col(ParentMailDelivery.created_at).desc())).all()
+    if recent and cast(datetime, ensure_utc(recent[0])) > now - timedelta(seconds=60):
         raise ValueError("コードの再発行・メール送信は60秒以上あけてください")
     if len(recent) >= 10:
         raise ValueError("本日のコード送信上限に達しました")
@@ -1410,7 +1425,8 @@ def exchange_parent_action_code(
         or token.action != action
         or token.consumed_at
         or token.revoked_at
-        or ensure_utc(token.expires_at) <= now
+        or token.expires_at is None
+        or cast(datetime, ensure_utc(token.expires_at)) <= now
     ):
         _record_failure(session, network_bucket, "action_code", now)
         session.commit()
@@ -1422,6 +1438,7 @@ def exchange_parent_action_code(
         raise AuthenticationFailed("再設定コードを確認してください")
     token.consumed_at = now
     session.add(token)
+    assert credential.parent_account_id is not None
     raw_state = _issue_registration_session(
         session,
         parent_account_id=credential.parent_account_id,
@@ -1483,6 +1500,7 @@ def complete_parent_action_password(
     account.updated_at = now
     session.add(credential)
     session.add(account)
+    assert account.id is not None
     revoke_parent_sessions(session, account.id, "password_reset", now)
     disable_parent_push_subscriptions(session, account.id, "password_reset", now)
     revoke_parent_recovery_artifacts(session, account.id, now)
@@ -1508,6 +1526,7 @@ def change_parent_password(
     new_password: str,
     password_confirmation: str,
 ) -> str:
+    assert account.id is not None
     credential = _credential_for_parent(session, account.id)
     if (
         not credential
@@ -1569,6 +1588,7 @@ def change_parent_login_id_by_admin(
     ):
         raise ValueError("受信可能な新しいメールアドレスを入力してください")
 
+    assert account.id is not None
     credential = _credential_for_parent(session, account.id)
     if credential is None or credential.password_hash is None:
         raise ValueError("初回登録完了後の保護者だけログインIDを変更できます")
@@ -1710,6 +1730,7 @@ def suspend_parent_authentication(
     account.status = ParentAccountStatus.inactive
     account.updated_at = disabled_at
     session.add(account)
+    assert account.id is not None
     credential = _credential_for_parent(session, account.id)
     if credential and not credential.disabled_at:
         credential.disabled_at = disabled_at
@@ -1736,8 +1757,8 @@ def revoke_parent_recovery_artifacts(
         tokens = session.exec(
             select(CredentialActionToken).where(
                 CredentialActionToken.credential_id == credential.id,
-                CredentialActionToken.consumed_at.is_(None),
-                CredentialActionToken.revoked_at.is_(None),
+                col(CredentialActionToken.consumed_at).is_(None),
+                col(CredentialActionToken.revoked_at).is_(None),
             )
         ).all()
         for token in tokens:
@@ -1746,7 +1767,7 @@ def revoke_parent_recovery_artifacts(
     states = session.exec(
         select(ParentRegistrationSession).where(
             ParentRegistrationSession.parent_account_id == parent_account_id,
-            ParentRegistrationSession.consumed_at.is_(None),
+            col(ParentRegistrationSession.consumed_at).is_(None),
         )
     ).all()
     for state in states:
@@ -1755,8 +1776,8 @@ def revoke_parent_recovery_artifacts(
     cancel_open_parent_registrations(session, parent_account_id, revoked_at)
     for delivery in session.exec(select(ParentMailDelivery).where(
         ParentMailDelivery.parent_account_id == parent_account_id,
-        ParentMailDelivery.message_type.in_(PARENT_CODE_MAIL_TYPES),
-        ParentMailDelivery.status.in_(["pending", "processing"]),
+        col(ParentMailDelivery.message_type).in_(PARENT_CODE_MAIL_TYPES),
+        col(ParentMailDelivery.status).in_(["pending", "processing"]),
     )).all():
         delivery.status = "cancelled"
         delivery.next_retry_at = None

@@ -2,7 +2,7 @@ import parent_contact_fields as contact_fields
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 import re
-from typing import Optional
+from typing import Any, Optional, cast
 import unicodedata
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
@@ -10,7 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import selectinload
 from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from attendance_checks_service import sync_attendance_alarm
 from auth import (
@@ -77,13 +77,9 @@ from parent_push_subscription_service import (
     disable_parent_push_subscription_for_browser,
 )
 from survey_service import (
-    answer_value_for_display,
-    closes_soon,
     eligible_children_for_survey,
     load_existing_survey_answer,
     resolve_parent_answer_scope,
-    response_by_question,
-    save_survey_answer,
     survey_is_open,
     survey_matches_parent_targets,
 )
@@ -159,7 +155,7 @@ def _jp_short_label(value: Optional[datetime]) -> str:
 def _close_label(closes_at: Optional[datetime]) -> str:
     if closes_at is None:
         return ""
-    close = ensure_utc_from_local(closes_at)
+    close = cast(datetime, ensure_utc_from_local(closes_at))
     now = utc_now()
     delta = (close - now).total_seconds()
     if delta <= 0:
@@ -190,13 +186,13 @@ def _load_published_daily_contact_replies(
 ) -> list[DailyContactReply]:
     if not child_ids:
         return []
-    return session.exec(
+    return list(session.exec(
         select(DailyContactReply).where(
-            DailyContactReply.child_id.in_(child_ids),
+            col(DailyContactReply.child_id).in_(child_ids),
             DailyContactReply.target_date == target_date,
             DailyContactReply.status == DailyContactReplyStatus.published,
         )
-    ).all()
+    ).all())
 
 
 def _load_published_daily_contact_reply(
@@ -254,7 +250,7 @@ def _render_contact_form(
     published_reply: Optional[DailyContactReply] = None,
     notice: str = "",
     form_error: str = "",
-    form_data: Optional[dict[str, str]] = None,
+    form_data: Optional[dict[str, Any]] = None,
     pickup_record=None,
     pickup_editable: bool = True,
     status_code: int = 200,
@@ -279,7 +275,7 @@ def _render_contact_form(
     }
     if form_data is not None:
         pickup_values.update({key: form_data[key] for key in (*pickup_values, "pickup_hour", "pickup_minute") if key in form_data})
-        pickup_editable = form_data.get("_pickup_editable", pickup_editable)
+        pickup_editable = bool(form_data.get("_pickup_editable", pickup_editable))
     return templates.TemplateResponse(
         request,
         "parent_portal/contact_form.html",
@@ -295,7 +291,7 @@ def _render_contact_form(
             "closing_time": closing_time(session) if session else "18:00",
             "response_conflict": status_code == 409,
             "contact_revision": (form_data or {}).get("contact_revision") or (
-                ensure_utc(entry.updated_at).isoformat() if entry and entry.id is not None else "new"),
+                cast(datetime, ensure_utc(entry.updated_at)).isoformat() if entry and entry.id is not None else "new"),
             "emergency": emergency,
             "notice": notice,
             "form_error": form_error,
@@ -326,19 +322,19 @@ def _get_parent_account(request: Request, session: Session) -> Optional[ParentAc
     statement = (
         select(ParentAccount)
         .options(
-            selectinload(ParentAccount.family)
-            .selectinload(Family.children)
-            .selectinload(Child.classroom),
-            selectinload(ParentAccount.family)
-            .selectinload(Family.children)
-            .selectinload(Child.guardians),
-            selectinload(ParentAccount.family).selectinload(Family.parent_accounts),
-            selectinload(ParentAccount.child_links)
-            .selectinload(ParentChildLink.child)
-            .selectinload(Child.classroom),
-            selectinload(ParentAccount.child_links)
-            .selectinload(ParentChildLink.child)
-            .selectinload(Child.guardians),
+            selectinload(cast(Any, ParentAccount.family))
+            .selectinload(cast(Any, Family.children))
+            .selectinload(cast(Any, Child.classroom)),
+            selectinload(cast(Any, ParentAccount.family))
+            .selectinload(cast(Any, Family.children))
+            .selectinload(cast(Any, Child.guardians)),
+            selectinload(cast(Any, ParentAccount.family)).selectinload(cast(Any, Family.parent_accounts)),
+            selectinload(cast(Any, ParentAccount.child_links))
+            .selectinload(cast(Any, ParentChildLink.child))
+            .selectinload(cast(Any, Child.classroom)),
+            selectinload(cast(Any, ParentAccount.child_links))
+            .selectinload(cast(Any, ParentChildLink.child))
+            .selectinload(cast(Any, Child.guardians)),
         )
         .where(ParentAccount.id == parent_account_id)
     )
@@ -402,7 +398,7 @@ def _load_pending_child_profile_request(
             ChildProfileChangeRequest.child_id == child_id,
             ChildProfileChangeRequest.status == ChildProfileChangeRequestStatus.pending,
         )
-        .order_by(ChildProfileChangeRequest.submitted_at.desc())
+        .order_by(col(ChildProfileChangeRequest.submitted_at).desc())
     ).first()
 
 
@@ -418,10 +414,10 @@ def _load_pending_child_profile_requests_by_child_id(
         select(ChildProfileChangeRequest)
         .where(
             ChildProfileChangeRequest.parent_account_id == parent_account_id,
-            ChildProfileChangeRequest.child_id.in_(child_ids),
+            col(ChildProfileChangeRequest.child_id).in_(child_ids),
             ChildProfileChangeRequest.status == ChildProfileChangeRequestStatus.pending,
         )
-        .order_by(ChildProfileChangeRequest.submitted_at.desc())
+        .order_by(col(ChildProfileChangeRequest.submitted_at).desc())
     ).all()
     request_by_child_id: dict[int, ChildProfileChangeRequest] = {}
     for change_request in requests:
@@ -466,8 +462,8 @@ def _load_visible_notices(session: Session, parent_account: ParentAccount) -> li
     now = utc_now()
     notices = session.exec(
         select(Notice)
-        .options(selectinload(Notice.targets), selectinload(Notice.reads))
-        .order_by(Notice.priority.desc(), Notice.publish_start_at.desc(), Notice.created_at.desc())
+        .options(selectinload(cast(Any, Notice.targets)), selectinload(cast(Any, Notice.reads)))
+        .order_by(col(Notice.priority).desc(), col(Notice.publish_start_at).desc(), col(Notice.created_at).desc())
     ).all()
     return [notice for notice in notices if _notice_is_active(notice, now) and _notice_matches_account(notice, parent_account)]
 
@@ -477,7 +473,7 @@ def _read_notice_ids(parent_account: ParentAccount, notices: list[Notice]) -> se
     read_ids: set[int] = set()
     for notice in notices:
         for read in notice.reads:
-            if read.parent_account_id == account_id:
+            if read.parent_account_id == account_id and notice.id is not None:
                 read_ids.add(notice.id)
                 break
     return read_ids
@@ -599,10 +595,10 @@ def _load_parent_updates(
     parent_notifications = session.exec(
         select(ParentNotification)
         .where(ParentNotification.parent_account_id == parent_account.id)
-        .order_by(ParentNotification.created_at.desc(), ParentNotification.id.desc())
+        .order_by(col(ParentNotification.created_at).desc(), col(ParentNotification.id).desc())
     ).all()
     unanswered_surveys = _load_unanswered_parent_surveys(session, parent_account) if include_surveys else []
-    latest_updates = [
+    latest_updates: list[dict[str, Any]] = [
         {
             "kind": "notice",
             "notice": item,
@@ -675,8 +671,8 @@ def _load_urgent_surveys(
     threshold = current_time + timedelta(days=3)
     for survey in unanswered:
         if survey.closes_at:
-            close_dt = ensure_utc_from_local(survey.closes_at)
-            curr_utc = ensure_utc(current_time)
+            close_dt = cast(datetime, ensure_utc_from_local(survey.closes_at))
+            curr_utc = cast(datetime, ensure_utc(current_time))
             if curr_utc <= close_dt <= threshold:
                 remaining_seconds = max(0, (close_dt - curr_utc).total_seconds())
                 remaining_days = int(remaining_seconds // 86400)
@@ -706,12 +702,13 @@ def parent_home(
 
     day = _parse_target_date(target_date)
     children = _linked_children(current_parent_user)
+    assert current_parent_user.id is not None
     child_ids = [child.id for child in children if child.id is not None]
 
     entries = (
         session.exec(
             select(DailyContactEntry).where(
-                DailyContactEntry.child_id.in_(child_ids) if child_ids else False,
+                col(DailyContactEntry.child_id).in_(child_ids),
                 DailyContactEntry.target_date == day,
             )
         ).all()
@@ -725,6 +722,7 @@ def parent_home(
         reply.child_id: reply_items_for_display(reply)
         for reply in replies
     }
+    assert current_parent_user.id is not None
     pending_request_by_child_id = _load_pending_child_profile_requests_by_child_id(
         session,
         parent_account_id=current_parent_user.id,
@@ -739,19 +737,19 @@ def parent_home(
                 select(ParentMedicalResponse.child_id, ParentMedicalResponse.status)
                 .where(
                     ParentMedicalResponse.parent_account_id == current_parent_user.id,
-                    ParentMedicalResponse.child_id.in_(linked_ids),
+                    col(ParentMedicalResponse.child_id).in_(linked_ids),
                 )
-                .order_by(ParentMedicalResponse.id)
+                .order_by(col(ParentMedicalResponse.id))
             ).all()
         )
 
     latest_updates = _load_parent_updates(session, current_parent_user)
     urgent_surveys = _load_urgent_surveys(session, current_parent_user)
     recent_replies = session.exec(
-        select(DailyContactReply).options(selectinload(DailyContactReply.child)).where(
-            DailyContactReply.child_id.in_(child_ids) if child_ids else False,
+        select(DailyContactReply).options(selectinload(cast(Any, DailyContactReply.child))).where(
+            col(DailyContactReply.child_id).in_(child_ids) if child_ids else False,
             DailyContactReply.status == DailyContactReplyStatus.published,
-        ).order_by(DailyContactReply.published_at.desc(), DailyContactReply.id.desc()).limit(5)
+        ).order_by(col(DailyContactReply.published_at).desc(), col(DailyContactReply.id).desc()).limit(5)
     ).all()
 
     return templates.TemplateResponse(
@@ -864,6 +862,7 @@ def parent_child_profile_selector(
     if len(children) == 1:
         return RedirectResponse(url=f"/parent-portal/children/{children[0].id}/profile", status_code=303)
 
+    assert current_parent_user.id is not None
     child_ids = [child.id for child in children if child.id is not None]
     pending_request_by_child_id = _load_pending_child_profile_requests_by_child_id(
         session,
@@ -967,7 +966,7 @@ def save_parent_profile(
         "workplace_address": workplace_address,
         "workplace_phone": workplace_phone,
     }
-    change_details = _profile_change_details(current_parent_user, updated_values)
+    change_details = _profile_change_details(current_parent_user, cast(dict[str, str | None], updated_values))
 
     current_parent_user.email = normalized_email
     current_parent_user.phone = _normalized_text(phone)
@@ -1003,6 +1002,7 @@ def parent_child_profile_form(
     if not current_parent_user:
         return RedirectResponse(url="/parent-portal/login", status_code=303)
 
+    assert current_parent_user.id is not None
     child = _load_accessible_child(current_parent_user, child_id)
     pending_request = _load_pending_child_profile_request(
         session,
@@ -1071,6 +1071,7 @@ def save_parent_child_profile_request(
     if not current_parent_user:
         return RedirectResponse(url="/parent-portal/login", status_code=303)
 
+    assert current_parent_user.id is not None
     child = _load_accessible_child(current_parent_user, child_id)
     pending_request = _load_pending_child_profile_request(
         session,
@@ -1528,7 +1529,7 @@ def save_parent_contact(
                 form_error=str(exc), form_data=form_data)
     if selected_contact_type in {ParentContactType.present, ParentContactType.absent_sick}:
         temperature_error = _present_temperature_error(
-            form_data["temperature"] if selected_contact_type == ParentContactType.present else absence_temperature,
+            str(form_data["temperature"] or "") if selected_contact_type == ParentContactType.present else absence_temperature,
             check_limit=selected_contact_type == ParentContactType.present,
         )
         if temperature_error:
@@ -1545,11 +1546,11 @@ def save_parent_contact(
             )
 
     if contact_revision:
-        revision = ensure_utc(entry.updated_at).isoformat() if entry else "new"
+        revision = cast(datetime, ensure_utc(entry.updated_at)).isoformat() if entry else "new"
         matched = contact_revision == revision
         if matched and entry:
-            matched = session.execute(update(DailyContactEntry).where(DailyContactEntry.id == entry.id,
-                DailyContactEntry.updated_at == entry.updated_at).values(updated_at=entry.updated_at)).rowcount == 1
+            matched = cast(Any, session.execute(update(DailyContactEntry).where(col(DailyContactEntry.id) == entry.id,
+                col(DailyContactEntry.updated_at) == entry.updated_at).values(updated_at=entry.updated_at))).rowcount == 1
         if not matched:
             session.rollback()
             return _render_contact_form(request, session, current_parent_user=current_parent_user, child=child,
@@ -1578,6 +1579,7 @@ def save_parent_contact(
                 form_error=str(exc.detail), form_data=form_data, status_code=exc.status_code)
 
     now = utc_now()
+    assert current_parent_user.id is not None
     if not entry:
         entry = DailyContactEntry(
             child_id=child_id,
@@ -1599,17 +1601,17 @@ def save_parent_contact(
     normalized_absence_note = (absence_note or "").strip()
 
     if selected_contact_type == ParentContactType.present:
-        entry.temperature = (form_data.get("temperature") or "").strip() or None
-        entry.sleep_notes = (form_data.get("sleep_notes") or "").strip() or None
+        entry.temperature = str(form_data.get("temperature") or "").strip() or None
+        entry.sleep_notes = str(form_data.get("sleep_notes") or "").strip() or None
         if meal_fields_version != "1":
-            entry.breakfast_status = (form_data.get("breakfast_status") or "").strip() or None
-        entry.bowel_movement_status = (form_data.get("bowel_movement_status") or "").strip() or None
-        entry.mood = (form_data.get("mood") or "").strip() or None
-        entry.cough = (form_data.get("cough") or "").strip() or None
-        entry.runny_nose = (form_data.get("runny_nose") or "").strip() or None
-        entry.medication = (form_data.get("medication") or "").strip() or None
-        entry.condition_note = (form_data.get("condition_note") or "").strip() or None
-        entry.contact_note = (form_data.get("contact_note") or "").strip() or None
+            entry.breakfast_status = str(form_data.get("breakfast_status") or "").strip() or None
+        entry.bowel_movement_status = str(form_data.get("bowel_movement_status") or "").strip() or None
+        entry.mood = str(form_data.get("mood") or "").strip() or None
+        entry.cough = str(form_data.get("cough") or "").strip() or None
+        entry.runny_nose = str(form_data.get("runny_nose") or "").strip() or None
+        entry.medication = str(form_data.get("medication") or "").strip() or None
+        entry.condition_note = str(form_data.get("condition_note") or "").strip() or None
+        entry.contact_note = str(form_data.get("contact_note") or "").strip() or None
         entry.absence_temperature = None
         entry.absence_symptoms = None
         entry.absence_diagnosis = None
@@ -1727,6 +1729,7 @@ def bulk_contact_form(
     existing_entries = {}
     pickup_records = {}
     for c in children:
+        assert c.id is not None
         e = session.exec(select(DailyContactEntry).where(
             DailyContactEntry.child_id == c.id,
             DailyContactEntry.target_date == day,
@@ -1740,6 +1743,7 @@ def bulk_contact_form(
     has_any_previous = False
     latest_previous_by_child = {}
     for c in children:
+        assert c.id is not None
         prev = load_latest_previous_contact(session, child_id=c.id, before_date=day)
         if prev:
             has_any_previous = True
@@ -1756,6 +1760,7 @@ def bulk_contact_form(
     children_values = {}
 
     for c in children:
+        assert c.id is not None
         e = existing_entries.get(c.id)
         r = pickup_records.get(c.id)
         if e:
@@ -1777,7 +1782,7 @@ def bulk_contact_form(
                 "absence_symptoms": e.absence_symptoms or "",
             }
             if not common_values["breakfast_contents"] and extra.get("breakfast_contents"):
-                common_values["breakfast_contents"] = extra.get("breakfast_contents")
+                common_values["breakfast_contents"] = str(extra.get("breakfast_contents") or "")
         elif copy_previous == "1" and c.id in latest_previous_by_child:
             _, fields = latest_previous_by_child[c.id]
             children_values[c.id] = {
@@ -1794,13 +1799,13 @@ def bulk_contact_form(
                 "absence_symptoms": "",
             }
             if not common_values["planned_pickup_time"] and fields.get("planned_pickup_time"):
-                common_values["planned_pickup_time"] = fields.get("planned_pickup_time")
+                common_values["planned_pickup_time"] = fields.get("planned_pickup_time") or ""
             if not common_values["pickup_person"] and fields.get("pickup_person"):
-                common_values["pickup_person"] = fields.get("pickup_person")
+                common_values["pickup_person"] = fields.get("pickup_person") or ""
             if not common_values["snack_required"] and fields.get("snack_required"):
-                common_values["snack_required"] = fields.get("snack_required")
+                common_values["snack_required"] = fields.get("snack_required") or ""
             if not common_values["breakfast_contents"] and fields.get("breakfast_contents"):
-                common_values["breakfast_contents"] = fields.get("breakfast_contents")
+                common_values["breakfast_contents"] = fields.get("breakfast_contents") or ""
 
         if r:
             if not common_values["planned_pickup_time"] and r.planned_pickup_time:
@@ -1864,7 +1869,7 @@ async def submit_bulk_contact(
 
     for cid_str in child_ids_raw:
         try:
-            cid = int(cid_str)
+            cid = int(str(cid_str))
         except ValueError:
             continue
         c_mode = str(form_data.get(f"attendance_mode_{cid}") or "present")
@@ -1951,13 +1956,13 @@ def parent_contact_history(
     today = local_today()
     entry_stmt = (
         select(DailyContactEntry)
-        .options(selectinload(DailyContactEntry.child))
-        .where(DailyContactEntry.child_id.in_(child_ids) if child_ids else False)
+        .options(selectinload(cast(Any, DailyContactEntry.child)))
+        .where(col(DailyContactEntry.child_id).in_(child_ids) if child_ids else False)
     )
     reply_stmt = (
         select(DailyContactReply)
         .where(
-            DailyContactReply.child_id.in_(child_ids) if child_ids else False,
+            col(DailyContactReply.child_id).in_(child_ids) if child_ids else False,
             DailyContactReply.status == DailyContactReplyStatus.published,
         )
     )
@@ -1981,7 +1986,7 @@ def parent_contact_history(
 
     entries = (
         session.exec(
-            entry_stmt.order_by(DailyContactEntry.target_date.desc(), DailyContactEntry.updated_at.desc())
+            entry_stmt.order_by(col(DailyContactEntry.target_date).desc(), col(DailyContactEntry.updated_at).desc())
         ).all()
         if child_ids
         else []
@@ -1997,7 +2002,7 @@ def parent_contact_history(
     }
     entry_by_key = {_contact_reply_key(entry.child_id, entry.target_date): entry for entry in entries}
     children_by_id = {child.id: child for child in _linked_children(current_parent_user)}
-    history_items = []
+    history_items: list[dict[str, Any]] = []
     family_answers = {}
     if may_share(current_parent_user):
         days = {e.target_date.isoformat() for e in entries
@@ -2005,14 +2010,15 @@ def parent_contact_history(
         if days:
             family_answers = {a.scope: a for a in session.exec(select(FamilyEmergencyOrder).where(
                 FamilyEmergencyOrder.family_id == current_parent_user.family_id,
-                FamilyEmergencyOrder.scope.in_(days), FamilyEmergencyOrder.mode != "withdraw"))}
-    individual_answers = {}
+                col(FamilyEmergencyOrder.scope).in_(days), FamilyEmergencyOrder.mode != "withdraw"))}
+    individual_answers: dict[str, Any] = {}
     for child in children_by_id.values():
         if not linked_to(current_parent_user, child):
             continue
+        assert child.id is not None
         records = session.exec(select(ChildEmergencyOrder).where(
             ChildEmergencyOrder.child_id == child.id, ChildEmergencyOrder.family_key == (child.family_id or 0),
-            ChildEmergencyOrder.scope != "usual").order_by(ChildEmergencyOrder.revision.desc()))
+            ChildEmergencyOrder.scope != "usual").order_by(col(ChildEmergencyOrder.revision).desc()))
         for record in records:
             individual_answers.setdefault(_contact_reply_key(child.id, date.fromisoformat(record.scope)), record)
     for key in entry_by_key.keys() | reply_by_key.keys() | individual_answers.keys():
@@ -2022,10 +2028,15 @@ def parent_contact_history(
         answer = individual_answers.get(key)
         if not answer and entry and (entry.extra_data or {}).get("submitted_family_id") == current_parent_user.family_id:
             answer = family_answers.get(entry.target_date.isoformat())
-        if not contact and answer.mode == "withdraw":
+        if not contact and (answer is None or answer.mode == "withdraw"):
             continue
-        c_id = contact.child_id if contact else answer.child_id
-        target_date = contact.target_date if contact else date.fromisoformat(answer.scope)
+        if contact is not None:
+            c_id = contact.child_id
+            target_date = contact.target_date
+        else:
+            assert answer is not None
+            c_id = answer.child_id
+            target_date = date.fromisoformat(answer.scope)
         history_items.append(
             {
                 "entry": entry,
@@ -2108,9 +2119,9 @@ def _load_parent_survey(session: Session, survey_id: int) -> Optional[Survey]:
     return session.exec(
         select(Survey)
         .options(
-            selectinload(Survey.targets),
-            selectinload(Survey.questions).selectinload(SurveyQuestion.options),
-            selectinload(Survey.answers).selectinload(SurveyAnswer.responses),
+            selectinload(cast(Any, Survey.targets)),
+            selectinload(cast(Any, Survey.questions)).selectinload(cast(Any, SurveyQuestion.options)),
+            selectinload(cast(Any, Survey.answers)).selectinload(cast(Any, SurveyAnswer.responses)),
         )
         .where(Survey.id == survey_id)
     ).first()
@@ -2120,13 +2131,13 @@ def _load_visible_parent_surveys(session: Session, parent_account: ParentAccount
     surveys = session.exec(
         select(Survey)
         .options(
-            selectinload(Survey.targets),
+            selectinload(cast(Any, Survey.targets)),
         )
         .where(
             Survey.audience_type == SurveyAudienceType.parent,
             Survey.status == SurveyStatus.published,
         )
-        .order_by(Survey.closes_at, Survey.updated_at.desc())
+        .order_by(col(Survey.closes_at), col(Survey.updated_at).desc())
     ).all()
     return [
         survey
@@ -2162,207 +2173,11 @@ def _load_unanswered_parent_surveys(
     ]
 
 
-@router.get("/surveys", response_class=HTMLResponse)
-def parent_survey_list(
-    request: Request,
-    notice: Optional[str] = Query(default=None),
-    session: Session = Depends(get_session),
-):
-    current_parent_user = _get_parent_account(request, session)
-    if not current_parent_user:
-        return RedirectResponse(url="/parent-portal/login", status_code=303)
-
-    survey_cards = []
-    for survey in _load_visible_parent_surveys(session, current_parent_user):
-        if survey.answer_unit == SurveyAnswerUnit.family:
-            scope = resolve_parent_answer_scope(survey, current_parent_user)
-            answer = load_existing_survey_answer(session, survey, scope) if scope else None
-            survey_cards.append(
-                {
-                    "survey": survey,
-                    "answer": answer,
-                    "blocked": scope is None,
-                    "children": [],
-                    "closes_soon": closes_soon(survey) and answer is None,
-                }
-            )
-        else:
-            children = []
-            for child in eligible_children_for_survey(survey, current_parent_user):
-                scope = resolve_parent_answer_scope(survey, current_parent_user, child.id)
-                answer = load_existing_survey_answer(session, survey, scope) if scope else None
-                children.append({"child": child, "answer": answer})
-            survey_cards.append(
-                {
-                    "survey": survey,
-                    "answer": None,
-                    "blocked": False,
-                    "children": children,
-                    "closes_soon": closes_soon(survey) and any(item["answer"] is None for item in children),
-                }
-            )
-
-    return templates.TemplateResponse(
-        request,
-        "parent_portal/surveys.html",
-        {
-            "request": request,
-            "current_parent_user": current_parent_user,
-            "parent_portal_mode": True,
-            "survey_cards": survey_cards,
-            "notice": "回答しました。" if notice == "saved" else "",
-        },
-    )
-
-
-@router.get("/surveys/{survey_id}", response_class=HTMLResponse)
-def parent_survey_form(
-    request: Request,
-    survey_id: int,
-    child_id: Optional[int] = Query(default=None),
-    session: Session = Depends(get_session),
-):
-    current_parent_user = _get_parent_account(request, session)
-    if not current_parent_user:
-        return RedirectResponse(url="/parent-portal/login", status_code=303)
-
-    survey = _load_parent_survey(session, survey_id)
-    if survey and survey_matches_parent_targets(survey, current_parent_user) and not survey_is_open(survey, utc_now()) and "text/html" in request.headers.get("accept", ""):
-        raise HTTPException(status_code=410, detail="このアンケートは受付期間外です。締切後は回答を変更できません。アンケート一覧へ戻ってください。")
-    if not survey or not survey_is_open(survey, utc_now()) or not survey_matches_parent_targets(survey, current_parent_user):
-        raise HTTPException(status_code=404, detail="アンケートが見つかりません")
-
-    eligible_children = eligible_children_for_survey(survey, current_parent_user)
-    if survey.answer_unit == SurveyAnswerUnit.child and child_id is None:
-        if len(eligible_children) == 1 and eligible_children[0].id is not None:
-            return RedirectResponse(url=f"/parent-portal/surveys/{survey_id}?child_id={eligible_children[0].id}", status_code=303)
-        return templates.TemplateResponse(
-            request,
-            "parent_portal/survey_child_selector.html",
-            {
-                "request": request,
-                "current_parent_user": current_parent_user,
-                "parent_portal_mode": True,
-                "survey": survey,
-                "children": eligible_children,
-            },
-        )
-
-    scope = resolve_parent_answer_scope(survey, current_parent_user, child_id)
-    if scope is None:
-        return templates.TemplateResponse(
-            request,
-            "parent_portal/survey_form.html",
-            {
-                "request": request,
-                "current_parent_user": current_parent_user,
-                "parent_portal_mode": True,
-                "survey": survey,
-                "questions": sorted(survey.questions, key=lambda item: (item.order, item.id or 0)),
-                "answer": None,
-                "responses": {},
-                "child_id": child_id,
-                "errors": ["家族情報を特定できないため、このアンケートには回答できません。園へお問い合わせください。"],
-                "blocked": True,
-                "answer_value_for_display": answer_value_for_display,
-            },
-            status_code=409,
-        )
-
-    answer = load_existing_survey_answer(session, survey, scope)
-    return templates.TemplateResponse(
-        request,
-        "parent_portal/survey_form.html",
-        {
-            "request": request,
-            "current_parent_user": current_parent_user,
-            "parent_portal_mode": True,
-            "survey": survey,
-            "questions": sorted(survey.questions, key=lambda item: (item.order, item.id or 0)),
-            "answer": answer,
-            "responses": response_by_question(answer),
-            "child_id": child_id,
-            "errors": [],
-            "blocked": False,
-            "answer_value_for_display": answer_value_for_display,
-        },
-    )
-
-
-@router.post("/surveys/{survey_id}")
-async def save_parent_survey_answer(
-    request: Request,
-    survey_id: int,
-    child_id: Optional[int] = Form(None),
-    session: Session = Depends(get_session),
-):
-    current_parent_user = _get_parent_account(request, session)
-    if not current_parent_user:
-        return RedirectResponse(url="/parent-portal/login", status_code=303)
-
-    survey = _load_parent_survey(session, survey_id)
-    if survey and survey_matches_parent_targets(survey, current_parent_user) and not survey_is_open(survey, utc_now()) and "text/html" in request.headers.get("accept", ""):
-        raise HTTPException(status_code=410, detail="このアンケートは受付期間外です。締切後は回答を変更できません。アンケート一覧へ戻ってください。")
-    if not survey or not survey_is_open(survey, utc_now()) or not survey_matches_parent_targets(survey, current_parent_user):
-        raise HTTPException(status_code=404, detail="アンケートが見つかりません")
-
-    scope = resolve_parent_answer_scope(survey, current_parent_user, child_id)
-    if scope is None:
-        return templates.TemplateResponse(
-            request,
-            "parent_portal/survey_form.html",
-            {
-                "request": request,
-                "current_parent_user": current_parent_user,
-                "parent_portal_mode": True,
-                "survey": survey,
-                "questions": sorted(survey.questions, key=lambda item: (item.order, item.id or 0)),
-                "answer": None,
-                "responses": {},
-                "child_id": child_id,
-                "errors": ["家族情報を特定できないため、このアンケートには回答できません。園へお問い合わせください。"],
-                "blocked": True,
-                "answer_value_for_display": answer_value_for_display,
-            },
-            status_code=409,
-        )
-
-    form_data = await request.form()
-    result = save_survey_answer(
-        session,
-        survey=survey,
-        scope=scope,
-        form_data=form_data,
-        parent_account=current_parent_user,
-    )
-    if result.errors:
-        answer = load_existing_survey_answer(session, survey, scope)
-        return templates.TemplateResponse(
-            request,
-            "parent_portal/survey_form.html",
-            {
-                "request": request,
-                "current_parent_user": current_parent_user,
-                "parent_portal_mode": True,
-                "survey": survey,
-                "questions": sorted(survey.questions, key=lambda item: (item.order, item.id or 0)),
-                "answer": answer,
-                "responses": response_by_question(answer),
-                "child_id": child_id,
-                "errors": result.errors,
-                "blocked": False,
-                "answer_value_for_display": answer_value_for_display,
-            },
-            status_code=400,
-        )
-
-    commit_with_retry(session)
-    return RedirectResponse(url="/parent-portal/surveys?notice=saved", status_code=303)
-
-
 from routers.parent_portal.notices_routes import router as notices_router
+from routers.parent_portal.surveys_routes import router as surveys_router
 
 router.include_router(notices_router)
+router.include_router(surveys_router)
 
 
 @router.get("/photos/{photo_id}")
@@ -2375,10 +2190,10 @@ def parent_profile_photo(request: Request, photo_id: str, session: Session = Dep
     allowed_ids = {child.photo_id for child in children if child.photo_id}
     for child in children:
         if child.family:
-            allowed_ids.update(p.get("photo_id") for p in child.family.guardian_profiles())
+            allowed_ids.update(str(p.get("photo_id")) for p in child.family.guardian_profiles() if p.get("photo_id"))
     drafts = session.exec(select(ChildProfileChangeRequest).where(
         ChildProfileChangeRequest.parent_account_id == parent.id,
-        ChildProfileChangeRequest.child_id.in_(child_ids),
+        col(ChildProfileChangeRequest.child_id).in_(child_ids),
         ChildProfileChangeRequest.status == ChildProfileChangeRequestStatus.pending,
     )).all()
     for draft in drafts:

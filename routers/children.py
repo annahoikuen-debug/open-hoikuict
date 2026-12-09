@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Optional
+from typing import Any, Optional, cast
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import selectinload
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from auth import get_current_staff_user, require_can_edit, require_child_record_manager
 from child_records.access import (
@@ -84,13 +84,13 @@ def _current_certifications_for_children(
     target_date = local_today()
     rows = session.exec(
         select(ChildCareCertification)
-        .options(selectinload(ChildCareCertification.reasons))
+        .options(selectinload(cast(Any, ChildCareCertification.reasons)))
         .where(
-            ChildCareCertification.child_id.in_(child_ids),
+            col(ChildCareCertification.child_id).in_(child_ids),
             ChildCareCertification.is_active == True,  # noqa: E712
             ChildCareCertification.effective_from <= target_date,
         )
-        .order_by(ChildCareCertification.effective_from.desc(), ChildCareCertification.id.desc())
+        .order_by(col(ChildCareCertification.effective_from).desc(), col(ChildCareCertification.id).desc())
     ).all()
 
     candidates: dict[int, list[ChildCareCertification]] = {}
@@ -125,49 +125,51 @@ def _parse_optional_int(raw: Optional[str]) -> Optional[int]:
 
 
 def _all_children(session: Session) -> list[Child]:
-    return session.exec(
+    return list(session.exec(
         select(Child)
-        .options(selectinload(Child.family))
+        .options(selectinload(cast(Any, Child.family)))
         .order_by(Child.last_name_kana, Child.first_name_kana)
-    ).all()
+    ).all())
 
 
 def _all_classrooms(session: Session) -> list[Classroom]:
-    return session.exec(select(Classroom).order_by(Classroom.display_order, Classroom.id)).all()
+    return list(session.exec(select(Classroom).order_by(col(Classroom.display_order), col(Classroom.id))).all())
 
 
 def _apply_child_sort(statement, sort_by: str, sort_order: str):
     sort_direction = sort_order if sort_order in SORT_ORDER_OPTIONS else "asc"
     if sort_by == "birth_date":
-        first = Child.birth_date.asc() if sort_direction == "asc" else Child.birth_date.desc()
-        second = Child.last_name_kana.asc() if sort_direction == "asc" else Child.last_name_kana.desc()
-        third = Child.first_name_kana.asc() if sort_direction == "asc" else Child.first_name_kana.desc()
-        return statement.order_by(first, second, third)
+        return statement.order_by(
+            col(Child.birth_date).asc() if sort_direction == "asc" else col(Child.birth_date).desc(),
+            col(Child.last_name_kana).asc() if sort_direction == "asc" else col(Child.last_name_kana).desc(),
+            col(Child.first_name_kana).asc() if sort_direction == "asc" else col(Child.first_name_kana).desc(),
+        )
 
-    first = Child.last_name_kana.asc() if sort_direction == "asc" else Child.last_name_kana.desc()
-    second = Child.first_name_kana.asc() if sort_direction == "asc" else Child.first_name_kana.desc()
-    third = Child.birth_date.asc() if sort_direction == "asc" else Child.birth_date.desc()
-    return statement.order_by(first, second, third)
+    return statement.order_by(
+        col(Child.last_name_kana).asc() if sort_direction == "asc" else col(Child.last_name_kana).desc(),
+        col(Child.first_name_kana).asc() if sort_direction == "asc" else col(Child.first_name_kana).desc(),
+        col(Child.birth_date).asc() if sort_direction == "asc" else col(Child.birth_date).desc(),
+    )
 
 
 def _all_families(session: Session) -> list[Family]:
-    return session.exec(
+    return list(session.exec(
         select(Family)
-        .options(selectinload(Family.children), selectinload(Family.parent_accounts))
-        .order_by(Family.family_name, Family.id)
-    ).all()
+        .options(selectinload(cast(Any, Family.children)), selectinload(cast(Any, Family.parent_accounts)))
+        .order_by(Family.family_name, col(Family.id))
+    ).all())
 
 
 def _load_child(session: Session, child_id: int) -> Child:
     child = session.exec(
         select(Child)
         .options(
-            selectinload(Child.classroom),
-            selectinload(Child.guardians),
-            selectinload(Child.older_sibling).selectinload(Child.classroom),
-            selectinload(Child.younger_siblings).selectinload(Child.classroom),
-            selectinload(Child.family).selectinload(Family.children).selectinload(Child.classroom),
-            selectinload(Child.family).selectinload(Family.parent_accounts),
+            selectinload(cast(Any, Child.classroom)),
+            selectinload(cast(Any, Child.guardians)),
+            selectinload(cast(Any, Child.older_sibling)).selectinload(cast(Any, Child.classroom)),
+            selectinload(cast(Any, Child.younger_siblings)).selectinload(cast(Any, Child.classroom)),
+            selectinload(cast(Any, Child.family)).selectinload(cast(Any, Family.children)).selectinload(cast(Any, Child.classroom)),
+            selectinload(cast(Any, Child.family)).selectinload(cast(Any, Family.parent_accounts)),
         )
         .where(Child.id == child_id)
     ).first()
@@ -307,11 +309,11 @@ def list_children(
     current_user=Depends(get_current_staff_user),
 ):
     stmt = select(Child).options(
-        selectinload(Child.classroom),
-        selectinload(Child.guardians),
-        selectinload(Child.family).selectinload(Family.parent_accounts),
-        selectinload(Child.older_sibling),
-        selectinload(Child.parent_links).selectinload(ParentChildLink.parent_account),
+        selectinload(cast(Any, Child.classroom)),
+        selectinload(cast(Any, Child.guardians)),
+        selectinload(cast(Any, Child.family)).selectinload(cast(Any, Family.parent_accounts)),
+        selectinload(cast(Any, Child.older_sibling)),
+        selectinload(cast(Any, Child.parent_links)).selectinload(cast(Any, ParentChildLink.parent_account)),
     )
     if status and status != "all":
         stmt = stmt.where(Child.status == status)
@@ -320,7 +322,7 @@ def list_children(
     current_certifications = _current_certifications_for_children(session, children)
 
     if not fields:
-        fields = [field["key"] for field in CHILD_FIELDS if field["default"]]
+        fields = [str(field["key"]) for field in CHILD_FIELDS if field["default"]]
 
     return templates.TemplateResponse(
         request,
@@ -353,11 +355,11 @@ def children_table(
     current_user=Depends(get_current_staff_user),
 ):
     stmt = select(Child).options(
-        selectinload(Child.classroom),
-        selectinload(Child.guardians),
-        selectinload(Child.family).selectinload(Family.parent_accounts),
-        selectinload(Child.older_sibling),
-        selectinload(Child.parent_links).selectinload(ParentChildLink.parent_account),
+        selectinload(cast(Any, Child.classroom)),
+        selectinload(cast(Any, Child.guardians)),
+        selectinload(cast(Any, Child.family)).selectinload(cast(Any, Family.parent_accounts)),
+        selectinload(cast(Any, Child.older_sibling)),
+        selectinload(cast(Any, Child.parent_links)).selectinload(cast(Any, ParentChildLink.parent_account)),
     )
     if status and status != "all":
         stmt = stmt.where(Child.status == status)
@@ -366,7 +368,7 @@ def children_table(
     current_certifications = _current_certifications_for_children(session, children)
 
     if not fields:
-        fields = [field["key"] for field in CHILD_FIELDS if field["default"]]
+        fields = [str(field["key"]) for field in CHILD_FIELDS if field["default"]]
 
     field_labels = {field["key"]: field["label"] for field in CHILD_FIELDS}
     return templates.TemplateResponse(
@@ -901,7 +903,7 @@ def child_profile_history_list(
     histories = session.exec(
         select(ChildProfileHistory)
         .where(ChildProfileHistory.child_id == child_id)
-        .order_by(ChildProfileHistory.recorded_at.desc(), ChildProfileHistory.id.desc())
+        .order_by(col(ChildProfileHistory.recorded_at).desc(), col(ChildProfileHistory.id).desc())
     ).all()
     history_items = [_history_presentation(history) for history in histories]
     return templates.TemplateResponse(
@@ -990,6 +992,7 @@ def child_detail(
         else []
     )
     guardian_profiles = child.family.guardian_profiles() if child.family else []
+    assert child.id is not None
     care_certifications = list_certifications(session, child.id)
     active_care_certification = current_certification(session, child.id)
     config, _ = effective_config(session)
@@ -1012,7 +1015,7 @@ def child_detail(
             "emergency_day": emergency_day,
             "emergency": load_orders(session, child, emergency_day),
             "emergency_history": session.exec(child_orders(child).order_by(None).order_by(
-                ChildEmergencyOrder.updated_at.desc(), ChildEmergencyOrder.revision.desc())).all(),
+                col(ChildEmergencyOrder.updated_at).desc(), col(ChildEmergencyOrder.revision).desc())).all(),
             "family_parent_accounts": family_parent_accounts,
             "parent_lifecycle_states": parent_lifecycle_states(session, family_parent_accounts),
             "family_parent_accounts_by_id": {
@@ -1218,8 +1221,8 @@ def update_child(
         if linked_parent_ids:
             for registration in session.exec(
                 select(ParentRegistrationRequest).where(
-                    ParentRegistrationRequest.parent_account_id.in_(linked_parent_ids),
-                    ParentRegistrationRequest.status.in_(["invited", "pending_review", "approved"]),
+                    col(ParentRegistrationRequest.parent_account_id).in_(linked_parent_ids),
+                    col(ParentRegistrationRequest.status).in_(["invited", "pending_review", "approved"]),
                 )
             ).all():
                 registration.status = "cancelled"
@@ -1273,7 +1276,7 @@ def update_child(
     if old_family_id and old_family_id != family.id:
         previous_family = session.exec(
             select(Family)
-            .options(selectinload(Family.children), selectinload(Family.parent_accounts))
+            .options(selectinload(cast(Any, Family.children)), selectinload(cast(Any, Family.parent_accounts)))
             .where(Family.id == old_family_id)
         ).first()
         if previous_family:

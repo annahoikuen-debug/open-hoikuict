@@ -147,6 +147,108 @@ def build_next_action_recommendation(local_current: datetime) -> dict[str, objec
         }
 
 
+def _build_tile_badges(
+    session: Session, staff_user: User, target_date, now
+) -> dict[str, int]:
+    """ダッシュボードタイルごとの未読・未処理件数バッジを集計する。
+
+    新規テーブル・スキーマ変更は行わず、既存のクエリ結果のみを利用する。
+    """
+    badges: dict[str, int] = {}
+
+    # 要確認：出欠点呼・要調査園児・未回答アンケート
+    attendance_attention_count = 0
+    try:
+        summaries = build_attendance_summaries(
+            session,
+            [],
+            target_date,
+            attention_limit=0,
+        )
+        attendance_attention_count = sum(
+            getattr(item, "attention_count", 0) for item in summaries
+        )
+    except Exception:
+        attendance_attention_count = 0
+
+    try:
+        survey_pending_count = 0
+        _, survey_pending_count = build_unanswered_survey_items(
+            session, staff_user, now
+        )
+    except Exception:
+        survey_pending_count = 0
+
+    badges["attendance_checks"] = attendance_attention_count
+    badges["attention"] = attendance_attention_count + survey_pending_count
+
+    # お知らせ：未読の計画文書・児童票通知
+    try:
+        nursery_ref = os.getenv("HOIKU_NURSERY_REF", DEFAULT_NURSERY_REF)
+        plan_notifications = list_review_notifications(
+            session,
+            recipient_user_id=staff_user.id,
+            nursery_ref=nursery_ref,
+        )
+        badges["notices"] = sum(
+            1 for notification in plan_notifications if notification.read_at is None
+        )
+    except Exception:
+        badges["notices"] = 0
+
+    # 文書確認：差し戻しありの文書確認依頼
+    try:
+        returned_document_reviews = session.exec(
+            select(DocumentReviewRequest).where(
+                DocumentReviewRequest.requested_by_user_id == staff_user.id,
+                DocumentReviewRequest.status == "returned",
+                DocumentReviewRequest.return_acknowledged_at.is_(None),
+            )
+        ).all()
+        badges["document_reviews"] = len(returned_document_reviews)
+    except Exception:
+        badges["document_reviews"] = 0
+
+    # 承認待ち：管理者のみ
+    if staff_user.staff_role == "admin":
+        try:
+            pending_notices = session.exec(
+                select(Notice).where(Notice.status == NoticeStatus.pending_approval)
+            ).all()
+        except Exception:
+            pending_notices = []
+        try:
+            pending_child_change_requests = session.exec(
+                select(ChildProfileChangeRequest).where(
+                    ChildProfileChangeRequest.status
+                    == ChildProfileChangeRequestStatus.pending
+                )
+            ).all()
+        except Exception:
+            pending_child_change_requests = []
+        badges["settings"] = len(pending_notices) + len(pending_child_change_requests)
+    else:
+        badges["settings"] = 0
+
+    # その他のタイルは 0 件扱い（既存情報源がないため）
+    for key in (
+        "attendance",
+        "daily_contacts",
+        "health",
+        "plans",
+        "calendar",
+        "staff_rooms",
+        "children",
+        "child_records",
+        "staff_users",
+        "billing",
+        "reports",
+    ):
+        badges.setdefault(key, 0)
+
+    return badges
+
+
 def _render_login_prompt(request: Request):
     current = local_now()
     response = templates.TemplateResponse(
@@ -455,6 +557,7 @@ def _render_staff_home(
     show_simple_mode = (simple == "1") if simple in ("0", "1") else is_simple_mode_feature_enabled
     simple_tiles = get_simple_mode_tiles(session)
     next_action = build_next_action_recommendation(local_current)
+    tile_badges = _build_tile_badges(session, staff_user, target_date, now)
 
     response = templates.TemplateResponse(
         request,
@@ -501,6 +604,7 @@ def _render_staff_home(
             "simple_tiles": simple_tiles,
             "next_action": next_action,
             "simple_param": "1" if show_simple_mode else "0",
+            "tile_badges": tile_badges,
         },
     )
     return _no_store(response)

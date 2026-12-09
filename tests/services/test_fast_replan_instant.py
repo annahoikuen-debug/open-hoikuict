@@ -222,7 +222,7 @@ def test_replan_instant_api_endpoint(test_client):
             "direct_apply": False,
         },
     )
-    assert resp.status_code == 200
+    assert resp.status_code == 200, resp.text
     data = resp.json()
     assert "proposal_id" in data
     assert data["elapsed_sec"] < 1.0

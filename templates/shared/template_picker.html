@@ -1,10 +1,11 @@
-﻿<dialog id="message-template-picker-modal" class="p-0 rounded-2xl shadow-2xl backdrop:bg-slate-900/50 border-0 max-w-lg w-full">
+﻿<dialog id="message-template-picker-modal"
+  class="p-0 rounded-2xl shadow-2xl backdrop:bg-slate-900/50 border-0 max-w-lg w-full">
   <div class="bg-white p-6 space-y-4">
     <div class="flex items-center justify-between border-b border-slate-100 pb-3">
       <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
         <span>📋</span> 定型文を選択して挿入
       </h3>
-      <button type="button" onclick="document.getElementById('message-template-picker-modal').close()" class="text-slate-400 hover:text-slate-600 font-bold p-1">✕</button>
+      <button type="button" data-picker-close class="text-slate-400 hover:text-slate-600 font-bold p-1">✕</button>
     </div>
 
     <div id="picker-template-list" class="space-y-2 max-h-80 overflow-y-auto">
@@ -13,7 +14,8 @@
 
     <div class="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
       <a href="/message-templates" target="_blank" class="text-indigo-600 hover:underline">定型文の管理・追加 →</a>
-      <button type="button" onclick="document.getElementById('message-template-picker-modal').close()" class="px-4 py-2 border border-slate-300 text-slate-700 rounded-xl font-semibold">閉じる</button>
+      <button type="button" data-picker-close
+        class="px-4 py-2 border border-slate-300 text-slate-700 rounded-xl font-semibold">閉じる</button>
     </div>
   </div>
 </dialog>
@@ -76,6 +78,11 @@
   }
 
   function escapePickerHtml(str) {
-    return (str || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[m]);
+    return (str || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m]);
   }
+
+  // 閉じるボタンのイベント紐付け（CSP対応のため onclick から移管）
+  document.querySelectorAll('[data-picker-close]').forEach(btn => {
+    btn.addEventListener('click', () => document.getElementById('message-template-picker-modal')?.close());
+  });
 </script>

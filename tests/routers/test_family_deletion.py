@@ -221,7 +221,9 @@ class FamilyDeletionTests(unittest.TestCase):
 
     def test_graduated_and_withdrawn_children_are_protected(self):
         for status in (ChildStatus.graduated, ChildStatus.withdrawn):
-            with self.subTest(status=status), Session(self.engine) as session:
+            # execnet (pytest-xdist) が Enum をシリアライズできないため
+            # subTest のパラメータは文字列で渡す (SEC03)。
+            with self.subTest(status=status.name), Session(self.engine) as session:
                 child = self.child(status=status)
                 session.add(child)
                 session.commit()
