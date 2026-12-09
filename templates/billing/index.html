@@ -228,8 +228,8 @@
                 <p>再ダウンロード・銀行提出・結果取込はできません。</p>
               </div>
               {% endif %}
-              {% if current_user and (current_user.is_admin or current_user.can_export_zengin) and row.export.status.value == "submitted" %}
-              <form method="post" action="/billing/zengin/exports/{{ row.export.id }}/import-paid-demo">
+              {% if current_user and (current_user.is_admin or current_user.can_export_zengin) and row.export.status.value == "submitted" and not is_production() %}
+              <form method="post" action="/billing/zengin/exports/{{ row.export.id }}/import-paid-demo" onsubmit="return confirm('疑似の振替結果を取り込みます。請求データが変更されるため、本番環境では実行できません。続行しますか？');">
                 <button type="submit" class="rounded border border-emerald-300 px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-50">全件振替済みで取込</button>
               </form>
               {% endif %}

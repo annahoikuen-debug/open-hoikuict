@@ -85,9 +85,9 @@ def _verify_signed_token(token: str) -> dict[str, Any]:
 def generate_parent_qr_token(
     parent_account_id: int,
     family_id: Optional[int] = None,
-    expires_in_days: int = 30,
+    expires_in_days: int = 1,
 ) -> str:
-    """保護者用のHMAC署名付き登降園QRトークンを生成する。"""
+    """保護者用のHMAC署名付き登降園QRトークンを生成する（短縮期限：既定1日）。"""
     now = int(time.time())
     exp = now + (expires_in_days * 86400)
     payload = {

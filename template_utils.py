@@ -5,7 +5,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from time_utils import format_jst_datetime, format_local_datetime
-from security_config import parent_auth_mode
+from security_config import is_production, parent_auth_mode
 
 _STATIC_ROOT = Path(__file__).resolve().parent / "static"
 _TEMPLATE_ROOT = Path(__file__).resolve().parent / "templates"
@@ -28,6 +28,7 @@ def create_templates(directory: str | Path = "templates") -> Jinja2Templates:
     templates.env.filters["jst_datetime"] = format_jst_datetime
     templates.env.filters["local_datetime"] = format_local_datetime
     templates.env.globals["parent_enrollment_enabled"] = lambda: parent_auth_mode() == "local_password"
+    templates.env.globals["is_production"] = is_production
     templates.env.globals["static_asset_url"] = static_asset_url
     templates.env.globals["meal_dates"] = meal_dates
     templates.env.globals["contact_field_enabled"] = contact_field_enabled

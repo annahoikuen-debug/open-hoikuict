@@ -35,6 +35,7 @@ from models import (
     ZenginExportLine,
     ZenginExportStatus,
 )
+from security_config import is_production
 from staff_permissions import (
     can_export_zengin,
     can_manage_billing_accounts,
@@ -1279,6 +1280,8 @@ def seed_demo_billing_data(
     session: Session = Depends(get_session),
     current_user=Depends(get_current_staff_user),
 ):
+    if is_production():
+        raise HTTPException(status_code=404)
     require_can_edit(current_user)
     cycle = _create_blank_input_cycle(session, created_by=current_user.name)
     commit_with_retry(session)
@@ -1472,6 +1475,8 @@ def import_paid_demo_result(
     session: Session = Depends(get_session),
     current_user=Depends(get_current_staff_user),
 ):
+    if is_production():
+        raise HTTPException(status_code=404)
     require_zengin_exporter(session, current_user)
     export = session.get(ZenginExport, export_id)
     if export is None:

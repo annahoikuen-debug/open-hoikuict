@@ -701,6 +701,8 @@ def parent_home(
         return RedirectResponse(url="/parent-portal/login", status_code=303)
 
     day = _parse_target_date(target_date)
+    prev_date = day - timedelta(days=1)
+    next_date = day + timedelta(days=1)
     children = _linked_children(current_parent_user)
     assert current_parent_user.id is not None
     child_ids = [child.id for child in children if child.id is not None]
@@ -761,6 +763,8 @@ def parent_home(
             "parent_portal_mode": True,
             "target_date": day,
             "target_date_value": day.isoformat(),
+            "prev_date_value": prev_date.isoformat(),
+            "next_date_value": next_date.isoformat(),
             "target_date_jp": _jp_date_label(day),
             "children": children,
             "entry_by_child_id": entry_by_child_id,

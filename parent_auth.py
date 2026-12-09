@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import asyncio
 import hmac
 import os
@@ -18,6 +19,8 @@ from sqlalchemy import and_, or_, update
 from sqlmodel import Session, col, select
 
 from auth_mail import send_auth_mail
+
+logger = logging.getLogger(__name__)
 
 from local_auth import (
     AuthenticationFailed,
@@ -605,8 +608,12 @@ async def parent_mail_worker_loop() -> None:
             dispatch_pending_parent_mail(worker_session)
 
     while True:
-        await asyncio.sleep(5)
-        await asyncio.to_thread(run_cycle)
+        try:
+            await asyncio.sleep(5)
+            await asyncio.to_thread(run_cycle)
+        except Exception:
+            logger.exception("保護者メールワーカーループでエラーが発生しました。続行します。")
+            await asyncio.sleep(5)
 
 
 def _send_smtp(delivery: ParentMailDelivery) -> None:

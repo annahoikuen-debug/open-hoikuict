@@ -223,7 +223,7 @@
     keepScreenAwake();
     repeat(checkConnection, 30000);
     repeat(() => {
-      if (!active || submitting || resetPending) return;
+      if (submitting || resetPending) return;
       const remaining = Math.ceil((idleMs - (Date.now() - lastActivity)) / 1000);
       if (remaining <= 0) { reset(); return; }
       idleWarning.hidden = remaining > 15;

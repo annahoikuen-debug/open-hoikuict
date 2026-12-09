@@ -14,7 +14,7 @@ from database import commit_with_retry, get_session
 from auth import get_current_staff_user
 from security_config import kiosk_access_mode
 from extended_care_fee_service import recalculate_attendance_charge
-from models import AttendanceRecord, AttendanceVerification, AttendanceVerificationStatus, Child, ChildStatus, Classroom, ParentAccount
+from models import AttendanceRecord, AttendanceVerification, AttendanceVerificationStatus, Child, ChildStatus, Classroom, ParentAccount, ParentAccountStatus
 from time_utils import local_naive_now, local_today, utc_now
 from pickup_plan_service import pickup_revision, save_pickup_plan
 from guardian_terminal import GuardianRoute, TERMINAL_START, is_terminal, remember_terminal, render_guardian
@@ -586,6 +586,11 @@ async def guardian_qr_scan(
         raise HTTPException(status_code=400, detail=str(exc))
 
     parent_id = payload.get("pid")
+    parent = session.get(ParentAccount, parent_id)
+    if not parent or parent.status != ParentAccountStatus.active:
+        raise HTTPException(status_code=404, detail="保護者アカウントが見つからないか、無効です。")
+    if kiosk_is_closed(session, local_naive_now()):
+        raise HTTPException(status_code=400, detail="閉園時刻を過ぎているため、QR打刻を受け付けられません。")
     info = get_sibling_qr_punch_info(session, parent_account_id=parent_id)
     return JSONResponse(info)
 
@@ -618,15 +623,17 @@ async def guardian_qr_commit(
 
     parent_id = payload.get("pid")
     parent = session.get(ParentAccount, parent_id)
-    if not parent:
-        raise HTTPException(status_code=404, detail="保護者が見つかりません。")
+    if not parent or parent.status != ParentAccountStatus.active:
+        raise HTTPException(status_code=404, detail="保護者アカウントが見つからないか、無効です。")
+    if kiosk_is_closed(session, local_naive_now()):
+        raise HTTPException(status_code=400, detail="閉園時刻を過ぎているため、QR打刻を受け付けられません。")
 
     accessible_ids = set()
     for link in parent.child_links or []:
-        if link.child and link.child.id:
+        if link.child and link.child.id and link.child.status == ChildStatus.enrolled:
             accessible_ids.add(link.child.id)
     if not accessible_ids and parent.family and parent.family.children:
-        accessible_ids = {c.id for c in parent.family.children if c.id}
+        accessible_ids = {c.id for c in parent.family.children if c.id and c.status == ChildStatus.enrolled}
 
     target_cids = []
     for cid_val in child_ids_raw:

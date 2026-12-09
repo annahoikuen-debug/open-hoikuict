@@ -11,6 +11,7 @@ from models import SurveyAnswerUnit
 from survey_service import (
     answer_value_for_display,
     closes_soon,
+    eligible_children_for_survey,
     load_existing_survey_answer,
     resolve_parent_answer_scope,
     response_by_question,
@@ -97,7 +98,6 @@ def parent_survey_detail(
 ):
     from routers.parent_portal import (
         _get_parent_account,
-        _linked_children,
         _load_parent_survey,
         templates,
     )
@@ -113,13 +113,13 @@ def parent_survey_detail(
         raise HTTPException(status_code=404, detail="アンケートが見つかりません")
 
     if survey.answer_unit == SurveyAnswerUnit.child and child_id is None:
-        linked = _linked_children(current_parent_user)
+        linked = eligible_children_for_survey(survey, current_parent_user)
         if len(linked) == 1:
             child_id = linked[0].id
         else:
             return templates.TemplateResponse(
                 request,
-                "parent_portal/survey_child_select.html",
+                "parent_portal/survey_child_selector.html",
                 {
                     "request": request,
                     "current_parent_user": current_parent_user,

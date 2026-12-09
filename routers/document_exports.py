@@ -78,7 +78,7 @@ def document_export_dashboard(
     logs = session.exec(
         select(DocumentExportLog)
         .where(DocumentExportLog.created_at >= since)
-        .order_by(DocumentExportLog.created_at.desc())
+        .order_by(DocumentExportLog.created_at.desc())  # type: ignore[attr-defined]
     ).all()
 
     total_count = len(logs)

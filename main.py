@@ -187,9 +187,13 @@ async def _after_restore_release(factory) -> None:
 
 async def _preview_cleanup_loop() -> None:
     while True:
-        await asyncio.sleep(60 * 60)
-        await asyncio.to_thread(_cleanup_stale_previews)
-        await asyncio.to_thread(sqlite_wal_checkpoint, "PASSIVE")
+        try:
+            await asyncio.sleep(60 * 60)
+            await asyncio.to_thread(_cleanup_stale_previews)
+            await asyncio.to_thread(sqlite_wal_checkpoint, "PASSIVE")
+        except Exception:
+            logger.exception("プレビュークリーンアップループでエラーが発生しました。続行します。")
+            await asyncio.sleep(60)
 
 
 from version import __version__
@@ -203,20 +207,35 @@ async def global_exception_handler(request, exc: Exception):
     """
     from uuid import uuid4
 
+    from logging_config import request_id_var
+
     error_id = str(uuid4())
     logger.exception("Unhandled exception (error_id=%s) on %s %s", error_id, request.method, request.url.path)
+    request_id = getattr(request.state, "request_id", None) or str(uuid4())
+    security_headers = {
+        "X-Request-ID": request_id,
+        "X-Frame-Options": "DENY",
+        "X-Content-Type-Options": "nosniff",
+        "X-XSS-Protection": "1; mode=block",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+    }
     accept = request.headers.get("accept", "")
     if "text/html" in accept:
         from template_utils import create_templates
 
         return create_templates().TemplateResponse(
-            request, "500.html", {"error_id": error_id}, status_code=500
+            request,
+            "500.html",
+            {"error_id": error_id},
+            status_code=500,
+            headers=security_headers,
         )
     from fastapi.responses import JSONResponse
 
     return JSONResponse(
         status_code=500,
         content={"detail": "Internal Server Error", "error_id": error_id},
+        headers=security_headers,
     )
 
 # 本番環境では API 設計図 (/docs, /redoc) と OpenAPI スキーマ (/openapi.json) を非公開にする (SEC01)。
@@ -241,7 +260,10 @@ async def request_id_middleware(request, call_next):
 
     from logging_config import request_id_var
 
-    request_id = request.headers.get("X-Request-ID") or str(uuid4())
+    raw_id = request.headers.get("X-Request-ID") or str(uuid4())
+    # ヘッダーインジェクション対策：制御文字・改行を除去し、長さを制限する。
+    request_id = "".join(ch for ch in raw_id if ch.isprintable() and ch not in "\r\n\t")[:128] or str(uuid4())
+    request.state.request_id = request_id
     token = request_id_var.set(request_id)
     try:
         response = await call_next(request)

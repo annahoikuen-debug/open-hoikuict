@@ -194,9 +194,6 @@ def bulk_present_slot(
     )
 
     target_child_ids = [row["child"].id for row in data["rows"] if row["is_present"]]
-    if not target_child_ids:
-        # 登園中のみで0名の場合は表示されている園児を対象とする
-        target_child_ids = [row["child"].id for row in data["rows"]]
 
     bulk_set_slot_for_children(
         session=session,

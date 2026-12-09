@@ -10,6 +10,8 @@ from typing import Any, Optional
 from sqlmodel import Session, select
 
 from models import (
+    AttendanceVerification,
+    AttendanceVerificationStatus,
     Child,
     ChildStatus,
     Classroom,
@@ -257,7 +259,7 @@ def load_nap_check_sheet_data(
         )
     children = session.exec(query.order_by(Child.classroom_id, Child.id)).all()
 
-    # 登園状況の突合（打刻チェックイン済＆未降園）
+    # 登園状況の突合（打刻チェックイン済＆未降園、および出欠確認 present）
     child_ids = [c.id for c in children if c.id is not None]
     attendances = session.exec(
         select(AttendanceRecord).where(
@@ -265,10 +267,19 @@ def load_nap_check_sheet_data(
             AttendanceRecord.child_id.in_(child_ids) if child_ids else False,
         )
     ).all()
-    attendance_map = {
-        att.child_id: (att.check_in_at is not None and att.check_out_at is None)
-        for att in attendances
-    }
+    verifications = session.exec(
+        select(AttendanceVerification).where(
+            AttendanceVerification.target_date == target_date,
+            AttendanceVerification.child_id.in_(child_ids) if child_ids else False,
+        )
+    ).all()
+    verification_map = {v.child_id: v.status for v in verifications}
+    attendance_map = {}
+    for att in attendances:
+        cid = att.child_id
+        is_checked_in = att.check_in_at is not None and att.check_out_at is None
+        is_verified_present = verification_map.get(cid) == AttendanceVerificationStatus.present
+        attendance_map[cid] = is_checked_in or is_verified_present
 
     # 登園中のみ表示フィルタ
     filtered_children = []
@@ -307,8 +318,6 @@ def load_nap_check_sheet_data(
             data = slot_data.get(s)
             posture_key = data.get("posture") if data else ""
             posture_info = POSTURE_DEFINITIONS.get(posture_key, {})
-            if posture_key == "prone":
-                prone_count += 1
             if posture_key:
                 total_recorded_slots += 1
             row_slots.append({
@@ -320,6 +329,12 @@ def load_nap_check_sheet_data(
                 "checked_by": data.get("checked_by", "") if data else "",
                 "data": data,
             })
+
+        # 最新スロット（時間順最後）がうつ伏せなら prone_count に加算（誤警告防止）
+        latest_data = slot_data.get(slots[-1]) if slots else None
+        latest_posture = latest_data.get("posture") if latest_data else ""
+        if latest_posture == "prone":
+            prone_count += 1
 
         rows.append({
             "child": child,
