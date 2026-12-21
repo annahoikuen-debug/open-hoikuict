@@ -7,8 +7,8 @@
 ## 問い合わせ先
 
 - 一般的な質問・改善提案: GitHub Issues
-- セキュリティに関する連絡: `openhoikuict@gmail.com`
-- 公式サイト: <https://open.hoikuict.net>
+- セキュリティに関する連絡: 
+- 公式サイト: 
 
 ## 実運用で必ず確認すること
 
