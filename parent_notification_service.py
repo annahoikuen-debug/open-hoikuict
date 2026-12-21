@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta, timezone
 
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from models import (
     Child,
@@ -38,12 +38,12 @@ def notify_attendance_confirmation_needed(
     created_at = now or utc_now()
     parent_accounts = session.exec(
         select(ParentAccount)
-        .join(ParentChildLink, ParentChildLink.parent_account_id == ParentAccount.id)
+        .join(ParentChildLink, col(ParentChildLink.parent_account_id) == col(ParentAccount.id))
         .where(
             ParentChildLink.child_id == child.id,
             ParentAccount.status == ParentAccountStatus.active,
         )
-        .order_by(ParentChildLink.is_primary_contact.desc(), ParentAccount.id)
+        .order_by(col(ParentChildLink.is_primary_contact).desc(), col(ParentAccount.id))
     ).all()
 
     notifications: list[ParentNotification] = []

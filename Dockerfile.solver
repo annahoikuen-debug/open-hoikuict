@@ -1,5 +1,16 @@
 # Dockerfile.solver - NuShift Serverless Solver Container
 # GCP Cloud Run / AWS Lambda Container / 独立コンテナ用
+FROM rust:1.83-slim AS rust-builder
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 python3-pip python3-venv \
+    && rm -rf /var/lib/apt/lists/* \
+    && pip3 install --no-cache-dir --break-system-packages maturin
+
+WORKDIR /build
+COPY rust/nushift_core ./rust/nushift_core
+RUN maturin build --release --manifest-path rust/nushift_core/Cargo.toml -o /wheels
+
 FROM python:3.12-slim-bookworm
 
 WORKDIR /app
@@ -10,9 +21,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# 依存パッケージのインストール
+# 依存パッケージと Rust コア (nushift_core) のインストール
 COPY serverless_solver/requirements.txt /app/requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt
+COPY --from=rust-builder /wheels /tmp/wheels
+RUN pip install --no-cache-dir -r requirements.txt /tmp/wheels/*.whl \
+    && rm -rf /tmp/wheels
 
 # NuShift ソルバーコアとサーバーレスAPIコードのコピー
 COPY vendor/nushift/shiftai /app/shiftai

@@ -113,7 +113,7 @@ def get_queue_length() -> int:
         client = get_redis_client()
         if client is not None:
             try:
-                return client.llen(SOLVE_QUEUE_KEY)
+                return int(client.llen(SOLVE_QUEUE_KEY))
             except Exception:
                 return 0
     return 0

@@ -230,6 +230,8 @@ def validate_runtime_security() -> None:
         errors.append("HOIKUICT_CSRF_ENFORCE=1 が必要です")
     if len(os.getenv("HOIKUICT_SECRET_KEY", "")) < 32:
         errors.append("32文字以上の HOIKUICT_SECRET_KEY が必要です")
+    if len(os.getenv("HOIKUICT_ENCRYPTION_KEY", "")) < 32:
+        errors.append("32文字以上の HOIKUICT_ENCRYPTION_KEY が必要です")
     # 設定サンプルの仮の値（.env.example の例値を含む）のままの鍵・トークンは起動拒否
     errors.extend(_placeholder_secret_errors(mode))
     if auth_mode != "local_password":

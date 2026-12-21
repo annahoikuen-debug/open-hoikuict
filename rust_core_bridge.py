@@ -6,7 +6,7 @@ import os
 from typing import Any
 
 try:
-    import hoikuict_core as _rust_core  # type: ignore[import-not-found]
+    import hoikuict_core as _rust_core
 
     HOIKUICT_CORE_AVAILABLE = True
 except ImportError:

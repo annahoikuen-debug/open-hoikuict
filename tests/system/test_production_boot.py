@@ -21,6 +21,7 @@ def _production_env(blocklist_path: str) -> dict[str, str]:
         "HOIKUICT_ENABLE_MOCK_AUTH": "0",
         "HOIKUICT_KIOSK_ACCESS_MODE": "disabled",
         "HOIKUICT_SECRET_KEY": "production-boot-test-secret-key-0123456789abcdef",
+        "HOIKUICT_ENCRYPTION_KEY": "production-boot-test-encryption-key-0123456789ab",
         "HOIKUICT_LOGIN_THROTTLE_HMAC_KEY": "production-boot-test-throttle-hmac-key-0123456789",
         "HOIKUICT_STAFF_AUTH_MODE": "local_password",
         "HOIKUICT_PARENT_AUTH_MODE": "local_password",

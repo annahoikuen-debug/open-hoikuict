@@ -80,7 +80,7 @@ def generate(nursery_ref: str, payload: GenerateInput, definition: dict) -> dict
     if not _generation_slot.acquire(blocking=False):
         raise HTTPException(429, "AIが別の候補を生成中です。少し待ってから再試行してください")
     try:
-        return _generate(settings, nursery_ref, payload, definition)
+        return dict(_generate(settings, nursery_ref, payload, definition))
     finally:
         _generation_slot.release()
 

@@ -14,7 +14,7 @@ from typing import Literal
 
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
-from sqlmodel import select
+from sqlmodel import col, select
 
 from models import Child, Classroom
 
@@ -85,9 +85,10 @@ def new_sheet(session, classroom: Classroom, target_month: str, age: int) -> dic
     target = month_date(target_month)
     end = date(target.year, target.month, calendar.monthrange(target.year, target.month)[1])
     children = session.exec(select(Child).where(
-        Child.classroom_id == classroom.id, Child.enrollment_date <= end,
-        (Child.withdrawal_date.is_(None) | (Child.withdrawal_date >= target)),
-    ).order_by(Child.last_name_kana, Child.first_name_kana, Child.id)).all() if age < 3 else []
+        Child.classroom_id == classroom.id,
+        col(Child.enrollment_date) <= end,
+        (col(Child.withdrawal_date).is_(None) | (col(Child.withdrawal_date) >= target)),
+    ).order_by(Child.last_name_kana, Child.first_name_kana, col(Child.id))).all() if age < 3 else []
     return {
         "schema_version": 1, "template_id": TEMPLATES[min(age, 3)][0],
         "template_version": TEMPLATE_VERSION, "classroom_id": classroom.id, "age": age,

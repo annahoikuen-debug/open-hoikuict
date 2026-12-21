@@ -109,7 +109,7 @@ def claim_lock(
         f"WHERE {id_col} = :id_val AND lock_version = :expected_version"
     )
     result = session.execute(text(sql), params)
-    if result.rowcount != 1:
+    if getattr(result, "rowcount", 0) != 1:
         session.rollback()
         raise ConcurrentUpdateError(message)
     session.expire_all()
@@ -154,7 +154,7 @@ def claim_lock_orm(
     result = session.execute(
         sql_update(model_class).where(id_filter, version_filter).values(**values)
     )
-    if result.rowcount != 1:
+    if getattr(result, "rowcount", 0) != 1:
         session.rollback()
         raise ConcurrentUpdateError(message)
     session.expire_all()

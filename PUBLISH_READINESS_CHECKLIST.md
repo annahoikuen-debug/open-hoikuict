@@ -102,7 +102,7 @@ self.current_user = StaffUser(role=Role.ADMIN, name="園長", user_id=admin_id)
 | **High** | `scripts/backup_contracts/schema-20261105.json` | マルチテナント対応で追加された `organizations`, `facilities` テーブル定義をバックアップ契約定義に同期。`test_backup_v2.py` パス。 | 修正完了 |
 | **High** | `tests/test_paid_leave_shift_e2e.py` | 全体実行時の高CPU負荷環境下で月次シフト求解が時間切れにならないよう `time_limit_sec` を 5 秒から 20 秒に緩和し、ジョブ実行ステータスの検証を追加。`test_paid_leave_shift_e2e.py` パス。 | 修正完了 |
 | **Medium** | `tests/auth/test_staff_password_recovery.py` | レートリミット（冷却期間60秒）の経過テストにおいて、並列実行時の微小なタイミング遅延による偽陽性を防ぐため経過時間マージンを 61秒から 120秒へ拡張。`test_staff_password_recovery.py` パス。 | 修正完了 |
-| **Medium** | `c:\Users\user\openict\pytest.ini`, `test_pairing_and_repair.py` | ルートディレクトリ用 `pytest.ini` を新設しテスト対象ディレクトリを `open-hoikuict/tests` に指定。検証スクリプト `test_pairing_and_repair.py` に `__main__` ガードを設けて pytest 実行時の標準出力破損・クラッシュを解消。 | 修正完了 |
+| **Medium** | `../pytest.ini`, `test_pairing_and_repair.py` | ルートディレクトリ用 `pytest.ini` を新設しテスト対象ディレクトリを `open-hoikuict/tests` に指定。検証スクリプト `test_pairing_and_repair.py` に `__main__` ガードを設けて pytest 実行時の標準出力破損・クラッシュを解消。 | 修正完了 |
 | **Low** | `tests/routers/test_parent_portal.py` | コミット時に混入した残余デバッグプリント (`DEBUG: page_items count in history`) を除去。 | 修正完了 |
 
 ---

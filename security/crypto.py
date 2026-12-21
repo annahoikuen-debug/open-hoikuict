@@ -22,14 +22,13 @@ _DEFAULT_DEV_KEY_MATERIAL = "open-hoikuict-dev-encryption-key-do-not-use-in-prod
 
 def _get_encryption_key() -> bytes:
     """環境変数から 256-bit (32 bytes) 暗号化キーを導出する。"""
-    raw_key = os.getenv("HOIKUICT_ENCRYPTION_KEY") or os.getenv("HOIKUICT_SECRET_KEY")
+    raw_key = (os.getenv("HOIKUICT_ENCRYPTION_KEY") or "").strip()
     if not raw_key:
         if os.getenv("HOIKUICT_ENV") == "production":
             raise RuntimeError(
-                "本番環境（HOIKUICT_ENV=production）では HOIKUICT_ENCRYPTION_KEY または "
-                "HOIKUICT_SECRET_KEY の設定が必須です。"
+                "本番環境（HOIKUICT_ENV=production）では専用の HOIKUICT_ENCRYPTION_KEY の設定が必須です。"
             )
-        raw_key = _DEFAULT_DEV_KEY_MATERIAL
+        raw_key = os.getenv("HOIKUICT_SECRET_KEY") or _DEFAULT_DEV_KEY_MATERIAL
     # SHA-256 で確実に 32 バイトのバイナリ鍵を導出
     return hashlib.sha256(raw_key.encode("utf-8")).digest()
 
@@ -74,7 +73,7 @@ def decrypt_string(cipher_text: str | None) -> str | None:
         raw = base64.b64decode(payload_b64.encode("ascii"))
         if len(raw) < 12 + 16:  # nonce (12) + min tag (16)
             logger.error("暗号文ペイロード長が不足しています")
-            return cipher_text
+            raise ValueError("復号に失敗しました: 暗号文ペイロード長が不足しています")
         nonce = raw[:12]
         ciphertext = raw[12:]
         key = _get_encryption_key()

@@ -59,6 +59,11 @@ class CryptoUnitTests(unittest.TestCase):
         with pytest.raises(ValueError, match="復号に失敗しました"):
             decrypt_string(corrupted)
 
+    def test_short_payload_raises_error(self):
+        """ペイロード長不足の暗号文はそのまま返さず ValueError を送出すること。"""
+        with pytest.raises(ValueError, match="復号に失敗しました"):
+            decrypt_string(f"{ENCRYPTION_PREFIX}AAAA")
+
     def test_plaintext_backward_compatibility(self):
         """暗号化されていないレガシー平文データはそのまま読み出せること。"""
         legacy_plaintext = "1234567"

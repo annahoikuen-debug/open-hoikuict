@@ -59,9 +59,11 @@ def readiness_probe() -> JSONResponse:
         is_healthy = False
         checks["database"] = {"status": "error"}
 
-    # 2. ストレージ（テンポラリ）書き込み検証
+    # 2. ストレージ書き込み検証（実データ保存先を優先）
     try:
-        with tempfile.NamedTemporaryFile(delete=True) as tf:
+        storage_root = (os.getenv("HOIKUICT_STORAGE_ROOT") or "storage").strip() or "storage"
+        os.makedirs(storage_root, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=storage_root, prefix=".ready-", delete=True) as tf:
             tf.write(b"health_check")
             tf.flush()
         checks["storage"] = {"status": "ok"}

@@ -42,6 +42,7 @@ class SecurityControlTests(unittest.TestCase):
         return {
             "HOIKUICT_ENV": "production",
             "HOIKUICT_SECRET_KEY": "s" * 40,
+            "HOIKUICT_ENCRYPTION_KEY": "e" * 40,
             "HOIKUICT_STAFF_AUTH_MODE": "local_password",
             "HOIKUICT_PARENT_AUTH_MODE": "local_password",
             "HOIKUICT_LOGIN_THROTTLE_HMAC_KEY": "t" * 40,
@@ -238,6 +239,7 @@ class SecurityControlTests(unittest.TestCase):
         settings = {
             "HOIKUICT_ENV": "production",
             "HOIKUICT_SECRET_KEY": "s" * 40,
+            "HOIKUICT_ENCRYPTION_KEY": "e" * 40,
             "HOIKUICT_COOKIE_SECURE": "0",
             "HOIKUICT_CSRF_ENFORCE": "0",
         }
@@ -319,6 +321,7 @@ class SecurityControlTests(unittest.TestCase):
                 settings = {
                     "HOIKUICT_ENV": "production",
                     "HOIKUICT_SECRET_KEY": "s" * 40,
+            "HOIKUICT_ENCRYPTION_KEY": "e" * 40,
                     "HOIKUICT_PUSH_TRANSPORT": transport,
                 }
                 with patch.dict(os.environ, settings, clear=True):
