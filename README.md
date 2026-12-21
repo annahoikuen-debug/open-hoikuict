@@ -106,6 +106,7 @@
 | **APIルーター (`routers/`)** | 41 ファイル (全50+ルーター) | FastAPI 構成 (QR打刻・保護者請求・医療同意含む) |
 | **テストスイート** | 210+ ファイル / 1,600+ 件 | pytest / 全件パス・回帰防止テスト完備 |
 | **シフトソルバー統合** | `vendor/nushift/shiftai` | NuShift v0.9.0 独自MILP最適化・突発リペア・即時Re-plan・分散ワーカー連動 |
+| **Rust コアエンジン** | `rust/hoikuict_core`, `rust/nushift_core` | 請求・延長保育・全銀・出席・健康・CSV/XLSX・シフト評価等の高速・安全計算層（未導入時は Python フォールバック） |
 
 ### アーキテクチャ概要図
 
