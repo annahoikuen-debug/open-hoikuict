@@ -8,9 +8,9 @@ from sqlalchemy import inspect, text
 from sqlmodel import Session, select
 
 
-
 def _db():
     import database
+
     return database
 
 
@@ -18,7 +18,10 @@ def _sqlite_migrations() -> list[tuple[str, Callable[[], None]]]:
     return [
         ("001_family_archive", _migrate_family_archive),
         ("002_add_child_columns", _migrate_add_child_columns),
-        ("003_add_child_health_profile_columns", _migrate_add_child_health_profile_columns),
+        (
+            "003_add_child_health_profile_columns",
+            _migrate_add_child_health_profile_columns,
+        ),
         ("004_add_attendance_columns", _migrate_add_attendance_columns),
         ("005_guardian_confirmation_columns", _migrate_guardian_confirmation_columns),
         ("006_pickup_history_columns", _migrate_pickup_history_columns),
@@ -36,17 +39,29 @@ def _sqlite_migrations() -> list[tuple[str, Callable[[], None]]]:
         ("018_document_review_columns", _migrate_document_review_columns),
         ("019_add_calendar_columns", _migrate_add_calendar_columns),
         ("020_survey_tables", _migrate_survey_tables),
-        ("021_plan_document_child_record_columns", _migrate_plan_document_child_record_columns),
+        (
+            "021_plan_document_child_record_columns",
+            _migrate_plan_document_child_record_columns,
+        ),
         ("022_monthly_sheet_columns", _migrate_monthly_sheet_columns),
         ("023_plan_document_action_columns", _migrate_plan_document_action_columns),
-        ("024_plan_review_notification_columns", _migrate_plan_review_notification_columns),
+        (
+            "024_plan_review_notification_columns",
+            _migrate_plan_review_notification_columns,
+        ),
         ("025_parent_push_delivery_columns", _migrate_parent_push_delivery_columns),
         ("026_billing_fee_labels", _migrate_billing_fee_labels),
         ("027_zengin_workflow", _migrate_zengin_workflow),
-        ("028_care_certification_and_extended_care_columns", _migrate_care_certification_and_extended_care_columns),
+        (
+            "028_care_certification_and_extended_care_columns",
+            _migrate_care_certification_and_extended_care_columns,
+        ),
         ("029_extended_care_billing_transfer", _migrate_extended_care_billing_transfer),
         ("030_family_bootstrap", _migrate_family_bootstrap),
-        ("031_sync_health_records_from_legacy", _migrate_sync_health_records_from_legacy),
+        (
+            "031_sync_health_records_from_legacy",
+            _migrate_sync_health_records_from_legacy,
+        ),
         ("032_shift_schedule_tables", _migrate_shift_schedule_tables),
         ("033_facility_settings", _migrate_facility_settings),
         ("034_paid_leave_tables", _migrate_paid_leave_tables),
@@ -57,43 +72,62 @@ def _sqlite_migrations() -> list[tuple[str, Callable[[], None]]]:
         ("039_unavailability_status", _migrate_shift_schedule_tables),
         ("040_pims_attendance_tables", _migrate_pims_attendance_tables),
         ("041_shift_timefold_enhancements", _migrate_shift_timefold_enhancements),
-        ("042_parent_push_preference_extra_mute_columns", _migrate_parent_push_preference_extra_mute_columns),
+        (
+            "042_parent_push_preference_extra_mute_columns",
+            _migrate_parent_push_preference_extra_mute_columns,
+        ),
         ("043_message_templates_table", _migrate_message_templates_table),
         ("044_attendance_lock_version", _migrate_attendance_lock_version),
         ("045_parent_medical_responses", _migrate_parent_medical_table),
         ("046_daily_contact_review_columns", _migrate_daily_contact_review_columns),
         ("047_attendance_idempotency_key", _migrate_attendance_idempotency_key),
-        ("048_smart_hud_simple_mode_and_nap_checks", _migrate_smart_hud_simple_mode_and_nap_checks),
+        (
+            "048_smart_hud_simple_mode_and_nap_checks",
+            _migrate_smart_hud_simple_mode_and_nap_checks,
+        ),
         ("049_facility_settings_board_qr", _migrate_facility_settings_board_qr),
         ("050_meeting_note_lifecycle", _migrate_add_meeting_note_columns),
-        ("051_extended_care_bands", _migrate_care_certification_and_extended_care_columns),
+        (
+            "051_extended_care_bands",
+            _migrate_care_certification_and_extended_care_columns,
+        ),
         ("052_weekly_sheet_columns", _migrate_weekly_sheet_columns),
         ("053_annual_sheet_columns", _migrate_annual_sheet_columns),
         ("054_plan_document_action_revision_id", _migrate_plan_document_action_columns),
-        ("055_health_check_records_composite_index", _migrate_health_check_records_composite_index),
+        (
+            "055_health_check_records_composite_index",
+            _migrate_health_check_records_composite_index,
+        ),
     ]
 
 
 def _migrate_facility_settings() -> None:
     from models import FacilitySettings, FacilitySettingsHistory
+
     with _db().engine.begin() as conn:
         FacilitySettings.metadata.create_all(
             conn, tables=[FacilitySettings.__table__, FacilitySettingsHistory.__table__]
         )
     # 追加カラム（updated_by_* / 履歴テーブル）を冪等に追加
     with _db().engine.begin() as conn:
-        columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(facility_settings)")}
+        columns = {
+            row[1]
+            for row in conn.exec_driver_sql("PRAGMA table_info(facility_settings)")
+        }
         if columns:
             if "updated_by_user_id" not in columns:
                 conn.exec_driver_sql(
                     "ALTER TABLE facility_settings ADD COLUMN updated_by_user_id CHAR(32) REFERENCES users(id)"
                 )
             if "updated_by_name" not in columns:
-                conn.exec_driver_sql("ALTER TABLE facility_settings ADD COLUMN updated_by_name VARCHAR")
+                conn.exec_driver_sql(
+                    "ALTER TABLE facility_settings ADD COLUMN updated_by_name VARCHAR"
+                )
 
 
 def _migrate_paid_leave_tables() -> None:
     from models import StaffPaidLeave, StaffPaidLeaveRequest
+
     with _db().engine.begin() as conn:
         StaffPaidLeave.metadata.create_all(
             conn,
@@ -103,13 +137,18 @@ def _migrate_paid_leave_tables() -> None:
 
 def _migrate_medication_administrations() -> None:
     from models import MedicationAdministration
+
     with _db().engine.begin() as conn:
         MedicationAdministration.metadata.create_all(
-            conn, tables=[MedicationAdministration.__table__],
+            conn,
+            tables=[MedicationAdministration.__table__],
         )
     # 登園判定の施設別基準（改善案8）＋通知種別ミュート（改善案6 後続）
     with _db().engine.begin() as conn:
-        columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(facility_settings)")}
+        columns = {
+            row[1]
+            for row in conn.exec_driver_sql("PRAGMA table_info(facility_settings)")
+        }
         if columns:
             for name, kind in {
                 "fever_return_days": "INTEGER DEFAULT 2 NOT NULL",
@@ -117,21 +156,42 @@ def _migrate_medication_administrations() -> None:
                 "fever_review_c": "VARCHAR(4) DEFAULT '38.0'",
             }.items():
                 if name not in columns:
-                    conn.exec_driver_sql(f"ALTER TABLE facility_settings ADD COLUMN {name} {kind}")
-        pref_columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(parent_push_preferences)")}
+                    conn.exec_driver_sql(
+                        f"ALTER TABLE facility_settings ADD COLUMN {name} {kind}"
+                    )
+        pref_columns = {
+            row[1]
+            for row in conn.exec_driver_sql(
+                "PRAGMA table_info(parent_push_preferences)"
+            )
+        }
         if pref_columns:
-            for name in ("closure_notice_enabled", "emergency_notice_enabled", "punch_correction_notice_enabled"):
+            for name in (
+                "closure_notice_enabled",
+                "emergency_notice_enabled",
+                "punch_correction_notice_enabled",
+            ):
                 if name not in pref_columns:
-                    conn.exec_driver_sql(f"ALTER TABLE parent_push_preferences ADD COLUMN {name} BOOLEAN DEFAULT 1 NOT NULL")
+                    conn.exec_driver_sql(
+                        f"ALTER TABLE parent_push_preferences ADD COLUMN {name} BOOLEAN DEFAULT 1 NOT NULL"
+                    )
 
 
 def _migrate_observation_sharing_columns() -> None:
     with _db().engine.begin() as conn:
-        columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(child_observation_logs)")}
+        columns = {
+            row[1]
+            for row in conn.exec_driver_sql("PRAGMA table_info(child_observation_logs)")
+        }
         if columns:
-            for name, kind in {"visibility": "VARCHAR", "shared_staff_ids": "JSON"}.items():
+            for name, kind in {
+                "visibility": "VARCHAR",
+                "shared_staff_ids": "JSON",
+            }.items():
                 if name not in columns:
-                    conn.exec_driver_sql(f"ALTER TABLE child_observation_logs ADD COLUMN {name} {kind}")
+                    conn.exec_driver_sql(
+                        f"ALTER TABLE child_observation_logs ADD COLUMN {name} {kind}"
+                    )
 
 
 def _migrate_spec_20260924_columns() -> None:
@@ -144,7 +204,9 @@ def _migrate_spec_20260924_columns() -> None:
             "reviewed_at": "DATETIME",
         },
         "attendance_verification_histories": {
-            "reason": "VARCHAR", "previous_status": "VARCHAR", "actor_user_id": "CHAR(32)",
+            "reason": "VARCHAR",
+            "previous_status": "VARCHAR",
+            "actor_user_id": "CHAR(32)",
         },
         "facility_settings": {
             "contact_reply_review_required": "BOOLEAN DEFAULT 0",
@@ -155,21 +217,29 @@ def _migrate_spec_20260924_columns() -> None:
     }
     with _db().engine.begin() as conn:
         for table, fields in additions.items():
-            columns = {row[1] for row in conn.exec_driver_sql(f"PRAGMA table_info({table})")}
+            columns = {
+                row[1] for row in conn.exec_driver_sql(f"PRAGMA table_info({table})")
+            }
             if not columns:
                 continue
             for name, kind in fields.items():
                 if name not in columns:
-                    conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
+                    conn.exec_driver_sql(
+                        f"ALTER TABLE {table} ADD COLUMN {name} {kind}"
+                    )
 
 
 def _migrate_family_archive() -> None:
     # Additive and idempotent; never infer archived state from existing records.
     with _db().engine.begin() as conn:
-        columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(families)")}
+        columns = {
+            row[1] for row in conn.exec_driver_sql("PRAGMA table_info(families)")
+        }
         if "archived_at" not in columns:
             conn.exec_driver_sql("ALTER TABLE families ADD COLUMN archived_at DATETIME")
-        conn.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_families_archived_at ON families (archived_at)")
+        conn.exec_driver_sql(
+            "CREATE INDEX IF NOT EXISTS ix_families_archived_at ON families (archived_at)"
+        )
 
 
 def _migrate_add_child_columns() -> None:
@@ -179,21 +249,45 @@ def _migrate_add_child_columns() -> None:
             if not cols:
                 return
             if "sex" not in cols:
-                conn.execute(text("ALTER TABLE children ADD COLUMN sex VARCHAR(16) NOT NULL DEFAULT 'not_set'"))
+                conn.execute(
+                    text(
+                        "ALTER TABLE children ADD COLUMN sex VARCHAR(16) NOT NULL DEFAULT 'not_set'"
+                    )
+                )
             if "photo_id" not in cols:
-                conn.execute(text("ALTER TABLE children ADD COLUMN photo_id VARCHAR(32)"))
+                conn.execute(
+                    text("ALTER TABLE children ADD COLUMN photo_id VARCHAR(32)")
+                )
             if "home_address" not in cols:
-                conn.execute(text("ALTER TABLE children ADD COLUMN home_address VARCHAR"))
+                conn.execute(
+                    text("ALTER TABLE children ADD COLUMN home_address VARCHAR")
+                )
             if "home_phone" not in cols:
                 conn.execute(text("ALTER TABLE children ADD COLUMN home_phone VARCHAR"))
             if "older_sibling_id" not in cols:
-                conn.execute(text("ALTER TABLE children ADD COLUMN older_sibling_id INTEGER REFERENCES children(id)"))
+                conn.execute(
+                    text(
+                        "ALTER TABLE children ADD COLUMN older_sibling_id INTEGER REFERENCES children(id)"
+                    )
+                )
             if "classroom_id" not in cols:
-                conn.execute(text("ALTER TABLE children ADD COLUMN classroom_id INTEGER REFERENCES classrooms(id)"))
+                conn.execute(
+                    text(
+                        "ALTER TABLE children ADD COLUMN classroom_id INTEGER REFERENCES classrooms(id)"
+                    )
+                )
             if "registration_verification_name" not in cols:
-                conn.execute(text("ALTER TABLE children ADD COLUMN registration_verification_name VARCHAR(200)"))
+                conn.execute(
+                    text(
+                        "ALTER TABLE children ADD COLUMN registration_verification_name VARCHAR(200)"
+                    )
+                )
             if "registration_verification_name_type" not in cols:
-                conn.execute(text("ALTER TABLE children ADD COLUMN registration_verification_name_type VARCHAR(16)"))
+                conn.execute(
+                    text(
+                        "ALTER TABLE children ADD COLUMN registration_verification_name_type VARCHAR(16)"
+                    )
+                )
             conn.commit()
     except Exception as exc:
         _db()._log_migration_skip("children column", exc)
@@ -223,7 +317,9 @@ def _migrate_add_child_health_profile_columns() -> None:
                     )
             if "other_management_items" not in cols:
                 conn.execute(
-                    text("ALTER TABLE child_health_profiles ADD COLUMN other_management_items VARCHAR")
+                    text(
+                        "ALTER TABLE child_health_profiles ADD COLUMN other_management_items VARCHAR"
+                    )
                 )
 
             # Carry forward only legacy values whose meaning is equivalent.
@@ -258,11 +354,23 @@ def _migrate_add_attendance_columns() -> None:
             if not cols:
                 return
             if "planned_pickup_time" not in cols:
-                conn.execute(text("ALTER TABLE attendance_records ADD COLUMN planned_pickup_time VARCHAR"))
+                conn.execute(
+                    text(
+                        "ALTER TABLE attendance_records ADD COLUMN planned_pickup_time VARCHAR"
+                    )
+                )
             if "pickup_person" not in cols:
-                conn.execute(text("ALTER TABLE attendance_records ADD COLUMN pickup_person VARCHAR"))
+                conn.execute(
+                    text(
+                        "ALTER TABLE attendance_records ADD COLUMN pickup_person VARCHAR"
+                    )
+                )
             if "snack_required" not in cols:
-                conn.execute(text("ALTER TABLE attendance_records ADD COLUMN snack_required BOOLEAN DEFAULT 0 NOT NULL"))
+                conn.execute(
+                    text(
+                        "ALTER TABLE attendance_records ADD COLUMN snack_required BOOLEAN DEFAULT 0 NOT NULL"
+                    )
+                )
             conn.commit()
     except Exception as exc:
         _db()._log_migration_skip("attendance column", exc)
@@ -274,11 +382,21 @@ def _migrate_guardian_confirmation_columns() -> None:
         return
     with _db().engine.begin() as conn:
         if "pickup_snack_confirmed" not in columns:
-            conn.execute(text("ALTER TABLE attendance_records ADD COLUMN pickup_snack_confirmed BOOLEAN NOT NULL DEFAULT 0"))
+            conn.execute(
+                text(
+                    "ALTER TABLE attendance_records ADD COLUMN pickup_snack_confirmed BOOLEAN NOT NULL DEFAULT 0"
+                )
+            )
             # Existing false values meant 'not needed'; retain that interpretation.
-            conn.execute(text("UPDATE attendance_records SET pickup_snack_confirmed = 1"))
+            conn.execute(
+                text("UPDATE attendance_records SET pickup_snack_confirmed = 1")
+            )
         if "actual_pickup_person" not in columns:
-            conn.execute(text("ALTER TABLE attendance_records ADD COLUMN actual_pickup_person VARCHAR"))
+            conn.execute(
+                text(
+                    "ALTER TABLE attendance_records ADD COLUMN actual_pickup_person VARCHAR"
+                )
+            )
 
 
 def _migrate_pickup_history_columns() -> None:
@@ -294,7 +412,11 @@ def _migrate_pickup_history_columns() -> None:
     with _db().engine.begin() as conn:
         for name, definition in definitions.items():
             if name not in columns:
-                conn.execute(text(f"ALTER TABLE attendance_pickup_history ADD COLUMN {name} {definition}"))
+                conn.execute(
+                    text(
+                        f"ALTER TABLE attendance_pickup_history ADD COLUMN {name} {definition}"
+                    )
+                )
 
 
 def _migrate_add_daily_contact_columns() -> None:
@@ -304,15 +426,35 @@ def _migrate_add_daily_contact_columns() -> None:
             if not cols:
                 return
             if "contact_type" not in cols:
-                conn.execute(text("ALTER TABLE daily_contact_entries ADD COLUMN contact_type VARCHAR DEFAULT 'present'"))
+                conn.execute(
+                    text(
+                        "ALTER TABLE daily_contact_entries ADD COLUMN contact_type VARCHAR DEFAULT 'present'"
+                    )
+                )
             if "absence_temperature" not in cols:
-                conn.execute(text("ALTER TABLE daily_contact_entries ADD COLUMN absence_temperature VARCHAR"))
+                conn.execute(
+                    text(
+                        "ALTER TABLE daily_contact_entries ADD COLUMN absence_temperature VARCHAR"
+                    )
+                )
             if "absence_symptoms" not in cols:
-                conn.execute(text("ALTER TABLE daily_contact_entries ADD COLUMN absence_symptoms VARCHAR"))
+                conn.execute(
+                    text(
+                        "ALTER TABLE daily_contact_entries ADD COLUMN absence_symptoms VARCHAR"
+                    )
+                )
             if "absence_diagnosis" not in cols:
-                conn.execute(text("ALTER TABLE daily_contact_entries ADD COLUMN absence_diagnosis VARCHAR"))
+                conn.execute(
+                    text(
+                        "ALTER TABLE daily_contact_entries ADD COLUMN absence_diagnosis VARCHAR"
+                    )
+                )
             if "absence_note" not in cols:
-                conn.execute(text("ALTER TABLE daily_contact_entries ADD COLUMN absence_note VARCHAR"))
+                conn.execute(
+                    text(
+                        "ALTER TABLE daily_contact_entries ADD COLUMN absence_note VARCHAR"
+                    )
+                )
             conn.commit()
     except Exception as exc:
         _db()._log_migration_skip("daily contact column", exc)
@@ -325,17 +467,37 @@ def _migrate_add_parent_account_columns() -> None:
             if not cols:
                 return
             if "home_address" not in cols:
-                conn.execute(text("ALTER TABLE parent_accounts ADD COLUMN home_address VARCHAR"))
+                conn.execute(
+                    text("ALTER TABLE parent_accounts ADD COLUMN home_address VARCHAR")
+                )
             if "workplace" not in cols:
-                conn.execute(text("ALTER TABLE parent_accounts ADD COLUMN workplace VARCHAR"))
+                conn.execute(
+                    text("ALTER TABLE parent_accounts ADD COLUMN workplace VARCHAR")
+                )
             if "workplace_address" not in cols:
-                conn.execute(text("ALTER TABLE parent_accounts ADD COLUMN workplace_address VARCHAR"))
+                conn.execute(
+                    text(
+                        "ALTER TABLE parent_accounts ADD COLUMN workplace_address VARCHAR"
+                    )
+                )
             if "workplace_phone" not in cols:
-                conn.execute(text("ALTER TABLE parent_accounts ADD COLUMN workplace_phone VARCHAR"))
+                conn.execute(
+                    text(
+                        "ALTER TABLE parent_accounts ADD COLUMN workplace_phone VARCHAR"
+                    )
+                )
             if "registration_verification_name" not in cols:
-                conn.execute(text("ALTER TABLE parent_accounts ADD COLUMN registration_verification_name VARCHAR(200)"))
+                conn.execute(
+                    text(
+                        "ALTER TABLE parent_accounts ADD COLUMN registration_verification_name VARCHAR(200)"
+                    )
+                )
             if "registration_verification_name_type" not in cols:
-                conn.execute(text("ALTER TABLE parent_accounts ADD COLUMN registration_verification_name_type VARCHAR(16)"))
+                conn.execute(
+                    text(
+                        "ALTER TABLE parent_accounts ADD COLUMN registration_verification_name_type VARCHAR(16)"
+                    )
+                )
             conn.commit()
     except Exception as exc:
         _db()._log_migration_skip("parent account column", exc)
@@ -347,7 +509,9 @@ def _migrate_add_guardian_columns() -> None:
         if columns:
             with _db().engine.begin() as conn:
                 if "photo_id" not in columns:
-                    conn.execute(text("ALTER TABLE guardians ADD COLUMN photo_id VARCHAR(32)"))
+                    conn.execute(
+                        text("ALTER TABLE guardians ADD COLUMN photo_id VARCHAR(32)")
+                    )
                 if "parent_account_id" not in columns:
                     conn.execute(
                         text(
@@ -368,14 +532,34 @@ def _migrate_parent_mail_delivery_columns() -> None:
             if not cols:
                 return
             if "processing_started_at" not in cols:
-                conn.execute(text("ALTER TABLE parent_mail_deliveries ADD COLUMN processing_started_at DATETIME"))
+                conn.execute(
+                    text(
+                        "ALTER TABLE parent_mail_deliveries ADD COLUMN processing_started_at DATETIME"
+                    )
+                )
             if "lease_expires_at" not in cols:
-                conn.execute(text("ALTER TABLE parent_mail_deliveries ADD COLUMN lease_expires_at DATETIME"))
+                conn.execute(
+                    text(
+                        "ALTER TABLE parent_mail_deliveries ADD COLUMN lease_expires_at DATETIME"
+                    )
+                )
             if "next_retry_at" not in cols:
-                conn.execute(text("ALTER TABLE parent_mail_deliveries ADD COLUMN next_retry_at DATETIME"))
+                conn.execute(
+                    text(
+                        "ALTER TABLE parent_mail_deliveries ADD COLUMN next_retry_at DATETIME"
+                    )
+                )
             if "action_token_hash" not in cols:
-                conn.execute(text("ALTER TABLE parent_mail_deliveries ADD COLUMN action_token_hash VARCHAR(64) REFERENCES credential_action_tokens(token_hash)"))
-            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_parent_mail_deliveries_action_token_hash ON parent_mail_deliveries (action_token_hash)"))
+                conn.execute(
+                    text(
+                        "ALTER TABLE parent_mail_deliveries ADD COLUMN action_token_hash VARCHAR(64) REFERENCES credential_action_tokens(token_hash)"
+                    )
+                )
+            conn.execute(
+                text(
+                    "CREATE INDEX IF NOT EXISTS ix_parent_mail_deliveries_action_token_hash ON parent_mail_deliveries (action_token_hash)"
+                )
+            )
             conn.commit()
     except Exception as exc:
         _db()._log_migration_skip("parent mail delivery column", exc)
@@ -386,11 +570,19 @@ def _migrate_add_family_columns() -> None:
         with _db().engine.connect() as conn:
             child_cols = _db()._table_columns("children")
             if child_cols and "family_id" not in child_cols:
-                conn.execute(text("ALTER TABLE children ADD COLUMN family_id INTEGER REFERENCES families(id)"))
+                conn.execute(
+                    text(
+                        "ALTER TABLE children ADD COLUMN family_id INTEGER REFERENCES families(id)"
+                    )
+                )
 
             parent_cols = _db()._table_columns("parent_accounts")
             if parent_cols and "family_id" not in parent_cols:
-                conn.execute(text("ALTER TABLE parent_accounts ADD COLUMN family_id INTEGER REFERENCES families(id)"))
+                conn.execute(
+                    text(
+                        "ALTER TABLE parent_accounts ADD COLUMN family_id INTEGER REFERENCES families(id)"
+                    )
+                )
             conn.commit()
     except Exception as exc:
         _db()._log_migration_skip("family column", exc)
@@ -398,11 +590,20 @@ def _migrate_add_family_columns() -> None:
 
 def _migrate_data_transfer_audit() -> None:
     with _db().engine.begin() as connection:
-        columns = {row[1] for row in connection.exec_driver_sql("PRAGMA table_info(data_transfer_logs)")}
+        columns = {
+            row[1]
+            for row in connection.exec_driver_sql(
+                "PRAGMA table_info(data_transfer_logs)"
+            )
+        }
         if columns and "change_metadata" not in columns:
-            connection.exec_driver_sql("ALTER TABLE data_transfer_logs ADD COLUMN change_metadata JSON NOT NULL DEFAULT '[]'")
+            connection.exec_driver_sql(
+                "ALTER TABLE data_transfer_logs ADD COLUMN change_metadata JSON NOT NULL DEFAULT '[]'"
+            )
         if columns and "actor_id" not in columns:
-            connection.exec_driver_sql("ALTER TABLE data_transfer_logs ADD COLUMN actor_id TEXT")
+            connection.exec_driver_sql(
+                "ALTER TABLE data_transfer_logs ADD COLUMN actor_id TEXT"
+            )
 
 
 def _migrate_add_message_columns() -> None:
@@ -411,14 +612,30 @@ def _migrate_add_message_columns() -> None:
             message_cols = _db()._table_columns("messages")
             if message_cols:
                 if "parent_message_id" not in message_cols:
-                    conn.execute(text("ALTER TABLE messages ADD COLUMN parent_message_id INTEGER REFERENCES messages(id)"))
+                    conn.execute(
+                        text(
+                            "ALTER TABLE messages ADD COLUMN parent_message_id INTEGER REFERENCES messages(id)"
+                        )
+                    )
                 if "deleted_at" not in message_cols:
-                    conn.execute(text("ALTER TABLE messages ADD COLUMN deleted_at DATETIME"))
+                    conn.execute(
+                        text("ALTER TABLE messages ADD COLUMN deleted_at DATETIME")
+                    )
                 if "deleted_by" not in message_cols:
-                    conn.execute(text("ALTER TABLE messages ADD COLUMN deleted_by VARCHAR"))
+                    conn.execute(
+                        text("ALTER TABLE messages ADD COLUMN deleted_by VARCHAR")
+                    )
                 if "author_user_id" not in message_cols:
-                    conn.execute(text("ALTER TABLE messages ADD COLUMN author_user_id CHAR(32) REFERENCES users(id)"))
-                conn.execute(text("CREATE INDEX IF NOT EXISTS ix_messages_author_user_id ON messages(author_user_id)"))
+                    conn.execute(
+                        text(
+                            "ALTER TABLE messages ADD COLUMN author_user_id CHAR(32) REFERENCES users(id)"
+                        )
+                    )
+                conn.execute(
+                    text(
+                        "CREATE INDEX IF NOT EXISTS ix_messages_author_user_id ON messages(author_user_id)"
+                    )
+                )
             conn.commit()
     except Exception as exc:
         _db()._log_migration_skip("message column", exc)
@@ -436,7 +653,11 @@ def _migrate_add_meeting_note_columns() -> None:
                 "lifecycle_version": "INTEGER NOT NULL DEFAULT 0",
             }.items():
                 if name not in columns:
-                    conn.execute(text(f"ALTER TABLE meeting_notes ADD COLUMN {name} {definition}"))
+                    conn.execute(
+                        text(
+                            f"ALTER TABLE meeting_notes ADD COLUMN {name} {definition}"
+                        )
+                    )
     except Exception as exc:
         _db()._log_migration_skip("meeting note column", exc)
 
@@ -448,7 +669,11 @@ def _migrate_notice_columns() -> None:
             if columns and "body_html" not in columns:
                 conn.execute(text("ALTER TABLE notices ADD COLUMN body_html VARCHAR"))
             if columns and "lock_version" not in columns:
-                conn.execute(text("ALTER TABLE notices ADD COLUMN lock_version INTEGER DEFAULT 1"))
+                conn.execute(
+                    text(
+                        "ALTER TABLE notices ADD COLUMN lock_version INTEGER DEFAULT 1"
+                    )
+                )
             conn.commit()
     except Exception as exc:
         _db()._log_migration_skip("notice column", exc)
@@ -458,10 +683,12 @@ def _migrate_document_review_columns() -> None:
     with _db().engine.begin() as conn:
         columns = _db()._table_columns("document_review_requests")
         if columns and "return_acknowledged_at" not in columns:
-            conn.execute(text(
-                "ALTER TABLE document_review_requests "
-                "ADD COLUMN return_acknowledged_at DATETIME"
-            ))
+            conn.execute(
+                text(
+                    "ALTER TABLE document_review_requests "
+                    "ADD COLUMN return_acknowledged_at DATETIME"
+                )
+            )
 
 
 def _migrate_add_calendar_columns() -> None:
@@ -469,16 +696,36 @@ def _migrate_add_calendar_columns() -> None:
         with _db().engine.connect() as conn:
             calendar_cols = _db()._table_columns("calendars")
             if calendar_cols and "calendar_type" not in calendar_cols:
-                conn.execute(text("ALTER TABLE calendars ADD COLUMN calendar_type VARCHAR DEFAULT 'staff_personal'"))
+                conn.execute(
+                    text(
+                        "ALTER TABLE calendars ADD COLUMN calendar_type VARCHAR DEFAULT 'staff_personal'"
+                    )
+                )
             user_cols = _db()._table_columns("users")
             if user_cols and "is_calendar_admin" not in user_cols:
-                conn.execute(text("ALTER TABLE users ADD COLUMN is_calendar_admin BOOLEAN DEFAULT 0"))
+                conn.execute(
+                    text(
+                        "ALTER TABLE users ADD COLUMN is_calendar_admin BOOLEAN DEFAULT 0"
+                    )
+                )
             if user_cols and "staff_role" not in user_cols:
-                conn.execute(text("ALTER TABLE users ADD COLUMN staff_role VARCHAR DEFAULT 'can_edit'"))
+                conn.execute(
+                    text(
+                        "ALTER TABLE users ADD COLUMN staff_role VARCHAR DEFAULT 'can_edit'"
+                    )
+                )
             if user_cols and "staff_sort_order" not in user_cols:
-                conn.execute(text("ALTER TABLE users ADD COLUMN staff_sort_order INTEGER DEFAULT 100"))
+                conn.execute(
+                    text(
+                        "ALTER TABLE users ADD COLUMN staff_sort_order INTEGER DEFAULT 100"
+                    )
+                )
             if user_cols and "can_manage_child_records" not in user_cols:
-                conn.execute(text("ALTER TABLE users ADD COLUMN can_manage_child_records BOOLEAN DEFAULT 0"))
+                conn.execute(
+                    text(
+                        "ALTER TABLE users ADD COLUMN can_manage_child_records BOOLEAN DEFAULT 0"
+                    )
+                )
             if user_cols and "can_manage_billing_accounts" not in user_cols:
                 conn.execute(
                     text(
@@ -493,7 +740,11 @@ def _migrate_add_calendar_columns() -> None:
                     )
                 )
             if user_cols and "provisioning_source" not in user_cols:
-                conn.execute(text("ALTER TABLE users ADD COLUMN provisioning_source VARCHAR DEFAULT 'manual'"))
+                conn.execute(
+                    text(
+                        "ALTER TABLE users ADD COLUMN provisioning_source VARCHAR DEFAULT 'manual'"
+                    )
+                )
                 user_cols.append("provisioning_source")
             if user_cols and "provisioning_source" in user_cols:
                 conn.execute(
@@ -564,7 +815,9 @@ def _migrate_weekly_sheet_columns() -> None:
         columns = {c["name"] for c in insp.get_columns("plan_documents")}
         for name, kind in (("weekly_sheet", "JSON"), ("weekly_sheet_key", "VARCHAR")):
             if name not in columns:
-                conn.execute(text(f"ALTER TABLE plan_documents ADD COLUMN {name} {kind}"))
+                conn.execute(
+                    text(f"ALTER TABLE plan_documents ADD COLUMN {name} {kind}")
+                )
         conn.execute(
             text(
                 "CREATE UNIQUE INDEX IF NOT EXISTS uq_weekly_sheet_key "
@@ -582,7 +835,9 @@ def _migrate_monthly_sheet_columns() -> None:
         columns = {c["name"] for c in insp.get_columns("plan_documents")}
         for name, kind in (("monthly_sheet", "JSON"), ("monthly_sheet_key", "VARCHAR")):
             if name not in columns:
-                conn.execute(text(f"ALTER TABLE plan_documents ADD COLUMN {name} {kind}"))
+                conn.execute(
+                    text(f"ALTER TABLE plan_documents ADD COLUMN {name} {kind}")
+                )
         conn.execute(
             text(
                 "CREATE UNIQUE INDEX IF NOT EXISTS uq_monthly_sheet_key "
@@ -600,7 +855,9 @@ def _migrate_annual_sheet_columns() -> None:
         columns = {c["name"] for c in insp.get_columns("plan_documents")}
         for name, kind in (("annual_sheet", "JSON"), ("annual_sheet_key", "VARCHAR")):
             if name not in columns:
-                conn.execute(text(f"ALTER TABLE plan_documents ADD COLUMN {name} {kind}"))
+                conn.execute(
+                    text(f"ALTER TABLE plan_documents ADD COLUMN {name} {kind}")
+                )
         conn.execute(
             text(
                 "CREATE UNIQUE INDEX IF NOT EXISTS uq_annual_sheet_key "
@@ -773,10 +1030,17 @@ def _migrate_parent_push_preference_extra_mute_columns() -> None:
 def _migrate_attendance_idempotency_key() -> None:
     try:
         with _db().engine.begin() as conn:
-            columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(attendance_records)")}
+            columns = {
+                row[1]
+                for row in conn.exec_driver_sql("PRAGMA table_info(attendance_records)")
+            }
             if columns and "idempotency_key" not in columns:
-                conn.exec_driver_sql("ALTER TABLE attendance_records ADD COLUMN idempotency_key VARCHAR(128)")
-                conn.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_attendance_records_idempotency_key ON attendance_records (idempotency_key)")
+                conn.exec_driver_sql(
+                    "ALTER TABLE attendance_records ADD COLUMN idempotency_key VARCHAR(128)"
+                )
+                conn.exec_driver_sql(
+                    "CREATE INDEX IF NOT EXISTS ix_attendance_records_idempotency_key ON attendance_records (idempotency_key)"
+                )
     except Exception as exc:
         _db()._log_migration_skip("attendance_records idempotency_key column", exc)
 
@@ -784,9 +1048,14 @@ def _migrate_attendance_idempotency_key() -> None:
 def _migrate_attendance_lock_version() -> None:
     try:
         with _db().engine.begin() as conn:
-            columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(attendance_records)")}
+            columns = {
+                row[1]
+                for row in conn.exec_driver_sql("PRAGMA table_info(attendance_records)")
+            }
             if columns and "lock_version" not in columns:
-                conn.exec_driver_sql("ALTER TABLE attendance_records ADD COLUMN lock_version INTEGER DEFAULT 1")
+                conn.exec_driver_sql(
+                    "ALTER TABLE attendance_records ADD COLUMN lock_version INTEGER DEFAULT 1"
+                )
     except Exception as exc:
         _db()._log_migration_skip("attendance_records lock_version column", exc)
 
@@ -794,8 +1063,11 @@ def _migrate_attendance_lock_version() -> None:
 def _migrate_message_templates_table() -> None:
     try:
         from models import MessageTemplate
+
         with _db().engine.begin() as conn:
-            MessageTemplate.metadata.create_all(conn, tables=[MessageTemplate.__table__])
+            MessageTemplate.metadata.create_all(
+                conn, tables=[MessageTemplate.__table__]
+            )
     except Exception as exc:
         _db()._log_migration_skip("message templates table", exc)
 
@@ -841,9 +1113,14 @@ def _migrate_zengin_workflow() -> None:
         profile_cols = _db()._table_columns("family_billing_profiles")
         export_cols = _db()._table_columns("zengin_exports")
         if export_cols:
-            for name, sql_type in (("canceled_by", "VARCHAR"), ("canceled_at", "DATETIME")):
+            for name, sql_type in (
+                ("canceled_by", "VARCHAR"),
+                ("canceled_at", "DATETIME"),
+            ):
                 if name not in export_cols:
-                    conn.execute(text(f"ALTER TABLE zengin_exports ADD COLUMN {name} {sql_type}"))
+                    conn.execute(
+                        text(f"ALTER TABLE zengin_exports ADD COLUMN {name} {sql_type}")
+                    )
         if profile_cols and "new_code_consumed_by_export_id" not in profile_cols:
             conn.execute(
                 text(
@@ -861,7 +1138,9 @@ def _migrate_zengin_workflow() -> None:
                 )
             )
         if export_cols and "submitted_at" not in export_cols:
-            conn.execute(text("ALTER TABLE zengin_exports ADD COLUMN submitted_at DATETIME"))
+            conn.execute(
+                text("ALTER TABLE zengin_exports ADD COLUMN submitted_at DATETIME")
+            )
             if "downloaded_at" in export_cols:
                 conn.execute(
                     text(
@@ -887,8 +1166,8 @@ def _migrate_zengin_workflow() -> None:
 def _migrate_family_bootstrap() -> None:
     """One-time bootstrap: create family records from legacy data."""
     try:
-        from models import Family
         from family_support import bootstrap_family_data
+        from models import Family
 
         with Session(_db().engine) as session:
             if session.exec(select(Family.id).limit(1)).first() is not None:
@@ -972,8 +1251,16 @@ def _migrate_extended_care_billing_transfer() -> None:
 def _migrate_care_certification_and_extended_care_columns() -> None:
     with _db().engine.begin() as conn:
         insp = inspect(conn)
-        rule_cols = {c["name"] for c in insp.get_columns("extended_care_fee_rules")} if insp.has_table("extended_care_fee_rules") else set()
-        charge_cols = {c["name"] for c in insp.get_columns("extended_care_charges")} if insp.has_table("extended_care_charges") else set()
+        rule_cols = (
+            {c["name"] for c in insp.get_columns("extended_care_fee_rules")}
+            if insp.has_table("extended_care_fee_rules")
+            else set()
+        )
+        charge_cols = (
+            {c["name"] for c in insp.get_columns("extended_care_charges")}
+            if insp.has_table("extended_care_charges")
+            else set()
+        )
 
         rule_additions = {
             "fee_bands_json": "TEXT",
@@ -991,7 +1278,11 @@ def _migrate_care_certification_and_extended_care_columns() -> None:
         }
         for column_name, column_sql in rule_additions.items():
             if rule_cols and column_name not in rule_cols:
-                conn.execute(text(f"ALTER TABLE extended_care_fee_rules ADD COLUMN {column_name} {column_sql}"))
+                conn.execute(
+                    text(
+                        f"ALTER TABLE extended_care_fee_rules ADD COLUMN {column_name} {column_sql}"
+                    )
+                )
 
         charge_additions = {
             "fee_breakdown_json": "TEXT",
@@ -1010,7 +1301,11 @@ def _migrate_care_certification_and_extended_care_columns() -> None:
         }
         for column_name, column_sql in charge_additions.items():
             if charge_cols and column_name not in charge_cols:
-                conn.execute(text(f"ALTER TABLE extended_care_charges ADD COLUMN {column_name} {column_sql}"))
+                conn.execute(
+                    text(
+                        f"ALTER TABLE extended_care_charges ADD COLUMN {column_name} {column_sql}"
+                    )
+                )
 
         if rule_cols:
             conn.execute(
@@ -1098,7 +1393,11 @@ def _migrate_care_certification_and_extended_care_columns() -> None:
         }
         for column_name, column_sql in rule_additions.items():
             if rule_cols and column_name not in rule_cols:
-                conn.execute(text(f"ALTER TABLE extended_care_fee_rules ADD COLUMN {column_name} {column_sql}"))
+                conn.execute(
+                    text(
+                        f"ALTER TABLE extended_care_fee_rules ADD COLUMN {column_name} {column_sql}"
+                    )
+                )
 
         charge_additions = {
             "fee_breakdown_json": "TEXT",
@@ -1117,7 +1416,11 @@ def _migrate_care_certification_and_extended_care_columns() -> None:
         }
         for column_name, column_sql in charge_additions.items():
             if charge_cols and column_name not in charge_cols:
-                conn.execute(text(f"ALTER TABLE extended_care_charges ADD COLUMN {column_name} {column_sql}"))
+                conn.execute(
+                    text(
+                        f"ALTER TABLE extended_care_charges ADD COLUMN {column_name} {column_sql}"
+                    )
+                )
 
         if rule_cols:
             conn.execute(
@@ -1222,6 +1525,7 @@ def _migrate_shift_timefold_enhancements() -> None:
             ShiftPlanProposals,
             ShiftSuggestionActions,
         )
+
         with _db().engine.begin() as conn:
             job_cols = _db()._table_columns("shift_solve_jobs")
             if job_cols and "priority" not in job_cols:
@@ -1232,11 +1536,12 @@ def _migrate_shift_timefold_enhancements() -> None:
                     )
                 )
             ShiftFacilityConstraintWeights.metadata.create_all(
-                conn, tables=[
+                conn,
+                tables=[
                     ShiftFacilityConstraintWeights.__table__,
                     ShiftPlanProposals.__table__,
                     ShiftSuggestionActions.__table__,
-                ]
+                ],
             )
     except Exception as exc:
         _db()._log_migration_skip("shift timefold enhancements", exc)
@@ -1314,6 +1619,7 @@ def _migrate_pims_attendance_tables() -> None:
     """Create punch_children and punch_logs tables for PIMS attendance system."""
     try:
         from models.pims import PunchChild, PunchLog
+
         with _db().engine.begin() as conn:
             PunchChild.metadata.create_all(
                 conn, tables=[PunchChild.__table__, PunchLog.__table__]
@@ -1326,6 +1632,7 @@ def _migrate_parent_medical_table() -> None:
     """Create parent_medical_responses table."""
     try:
         from models import ParentMedicalResponse
+
         with _db().engine.begin() as conn:
             ParentMedicalResponse.metadata.create_all(
                 conn, tables=[ParentMedicalResponse.__table__]
@@ -1345,11 +1652,18 @@ def _migrate_daily_contact_review_columns() -> None:
             "reviewed_at": "DATETIME",
         }
         with _db().engine.begin() as conn:
-            columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(daily_contact_replies)")}
+            columns = {
+                row[1]
+                for row in conn.exec_driver_sql(
+                    "PRAGMA table_info(daily_contact_replies)"
+                )
+            }
             if columns:
                 for name, kind in additions.items():
                     if name not in columns:
-                        conn.exec_driver_sql(f"ALTER TABLE daily_contact_replies ADD COLUMN {name} {kind}")
+                        conn.exec_driver_sql(
+                            f"ALTER TABLE daily_contact_replies ADD COLUMN {name} {kind}"
+                        )
     except Exception as exc:
         _db()._log_migration_skip("daily contact review columns", exc)
 
@@ -1369,11 +1683,16 @@ def _migrate_smart_hud_simple_mode_and_nap_checks() -> None:
             "board_qr_version": "INTEGER NOT NULL DEFAULT 1",
         }
         with _db().engine.begin() as conn:
-            columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(facility_settings)")}
+            columns = {
+                row[1]
+                for row in conn.exec_driver_sql("PRAGMA table_info(facility_settings)")
+            }
             if columns:
                 for name, ddl in additions.items():
                     if name not in columns:
-                        conn.exec_driver_sql(f"ALTER TABLE facility_settings ADD COLUMN {name} {ddl}")
+                        conn.exec_driver_sql(
+                            f"ALTER TABLE facility_settings ADD COLUMN {name} {ddl}"
+                        )
             NapCheckRecord.metadata.create_all(
                 conn,
                 tables=[NapCheckRecord.__table__, NapClassroomEnvironment.__table__],
@@ -1390,11 +1709,16 @@ def _migrate_facility_settings_board_qr() -> None:
             "board_qr_version": "INTEGER NOT NULL DEFAULT 1",
         }
         with _db().engine.begin() as conn:
-            columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(facility_settings)")}
+            columns = {
+                row[1]
+                for row in conn.exec_driver_sql("PRAGMA table_info(facility_settings)")
+            }
             if columns:
                 for name, ddl in additions.items():
                     if name not in columns:
-                        conn.exec_driver_sql(f"ALTER TABLE facility_settings ADD COLUMN {name} {ddl}")
+                        conn.exec_driver_sql(
+                            f"ALTER TABLE facility_settings ADD COLUMN {name} {ddl}"
+                        )
     except Exception as exc:
         _db()._log_migration_skip("facility_settings board_qr", exc)
 

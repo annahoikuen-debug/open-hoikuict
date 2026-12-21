@@ -211,7 +211,9 @@ class FacilitySettingsHistory(SQLModel, table=True):
 
 ```python
 def get_facility_settings(session: Session) -> FacilitySettings:
-    settings = session.exec(select(FacilitySettings).order_by(FacilitySettings.id)).first()
+    settings = session.exec(
+        select(FacilitySettings).order_by(FacilitySettings.id)
+    ).first()
     if settings is None:
         settings = FacilitySettings()
         session.add(settings)

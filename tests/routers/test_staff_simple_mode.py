@@ -6,12 +6,12 @@ from uuid import uuid4
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine
+from sqlmodel import Session, SQLModel, create_engine
 
-from auth import Role, StaffUser
-from database import get_session
 import routers.facility_settings as facility_settings_module
 import routers.staff_portal as staff_portal_module
+from auth import Role, StaffUser
+from database import get_session
 from facility_settings_service import get_simple_mode_tiles
 from models import FacilitySettings, User
 
@@ -45,8 +45,12 @@ class StaffSimpleModeTests(unittest.TestCase):
         def get_test_user():
             return self.current_user
 
-        self.app.dependency_overrides[staff_portal_module.get_optional_current_staff_user] = get_test_user
-        self.app.dependency_overrides[facility_settings_module.get_current_staff_user] = get_test_user
+        self.app.dependency_overrides[
+            staff_portal_module.get_optional_current_staff_user
+        ] = get_test_user
+        self.app.dependency_overrides[
+            facility_settings_module.get_current_staff_user
+        ] = get_test_user
         self.client = TestClient(self.app)
 
         with Session(self.engine) as session:
@@ -131,7 +135,9 @@ class StaffSimpleModeTests(unittest.TestCase):
         with Session(self.engine) as session:
             settings = session.get(FacilitySettings, 1)
             # 3つのタイルを選択
-            settings.simple_mode_custom_tiles = json.dumps(["notices", "plans", "calendar"])
+            settings.simple_mode_custom_tiles = json.dumps(
+                ["notices", "plans", "calendar"]
+            )
             session.add(settings)
             session.commit()
 

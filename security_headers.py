@@ -1,4 +1,5 @@
 import os
+
 """HTTPセキュリティヘッダーMiddleware。
 
 ブラウザ側でのクリックジャッキング、XSS、MIMEタイプスニッフィング、
@@ -17,6 +18,7 @@ Starlette BaseHTTPMiddleware を継承し、すべてのレスポンスに対し
 """
 
 import secrets
+
 from starlette.datastructures import MutableHeaders
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
@@ -80,7 +82,9 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         # 最新ブラウザは 'unsafe-inline' を無視する。全テンプレートで nonce 属性の
         # 付与が完了するまでは、デフォルトでは nonce を CSP ヘッダーに注入せず、
         # 環境変数 HOIKUICT_CSP_NONCE_ENFORCE=1 が指定された場合のみ nonce を付与する。
-        enforce_nonce = os.getenv("HOIKUICT_CSP_NONCE_ENFORCE", "1").strip().lower() in ("1", "true")
+        enforce_nonce = os.getenv(
+            "HOIKUICT_CSP_NONCE_ENFORCE", "1"
+        ).strip().lower() in ("1", "true")
         header_nonce = nonce if enforce_nonce else None
         mutable_headers["Content-Security-Policy"] = build_csp_header(header_nonce)
 

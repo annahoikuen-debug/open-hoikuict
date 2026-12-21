@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from datetime import date
+
+from shiftai.domain import CellState
 from sqlmodel import Session
 
 from database import engine
@@ -15,7 +17,6 @@ from shift_schedule.services.solve_inputs import (
 )
 from shift_schedule.services.solve_jobs import recover_stale_jobs
 from shift_schedule.store import SqlModelShiftRepository
-from shiftai.domain import CellState
 
 
 def test_normalize_staff_id():

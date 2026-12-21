@@ -34,16 +34,19 @@ from .models import (
 from .serializers import document_to_dict
 from .services.daily_plan_revisions import reopened_daily_ids
 from .services.review_notifications import (
-    create_review_outcome_notification,
     create_review_notifications,
+    create_review_outcome_notification,
     resolve_review_notifications,
     withdraw_reapproval_notifications,
 )
 
-
 # Re-export for backward compatibility with plan_docs.routers that import
 # ConcurrentUpdateError from here.
-__all__ = ["ConcurrentUpdateError", "InvalidStatusTransitionError", "ExecutionChangeError"]
+__all__ = [
+    "ConcurrentUpdateError",
+    "InvalidStatusTransitionError",
+    "ExecutionChangeError",
+]
 
 
 class InvalidStatusTransitionError(RuntimeError):
@@ -66,16 +69,27 @@ def _insert_daily_rows(
     document: PlanDocument, row_keys: list[str], form: Mapping[str, str]
 ) -> None:
     schedule = document.schedule
-    if document.document_type != DocumentType.DAILY_PLAN or not schedule or schedule.layout != "daily_timeline":
+    if (
+        document.document_type != DocumentType.DAILY_PLAN
+        or not schedule
+        or schedule.layout != "daily_timeline"
+    ):
         raise InvalidScheduleEditError("この帳票では日案の行を追加できません")
     existing = {row.row_key: row for row in schedule.rows}
-    original_order = [row.row_key for row in sorted(schedule.rows, key=lambda row: row.order)]
+    original_order = [
+        row.row_key for row in sorted(schedule.rows, key=lambda row: row.order)
+    ]
     if (
         len(row_keys) != len(set(row_keys))
         or [key for key in row_keys if key in existing] != original_order
-        or any(key not in existing and not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", key) for key in row_keys)
+        or any(
+            key not in existing and not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", key)
+            for key in row_keys
+        )
     ):
-        raise InvalidScheduleEditError("1日の流れの行情報が不正です。画面を再読み込みしてください")
+        raise InvalidScheduleEditError(
+            "1日の流れの行情報が不正です。画面を再読み込みしてください"
+        )
     rows = []
     for key in row_keys:
         if key in existing:
@@ -83,14 +97,22 @@ def _insert_daily_rows(
             continue
         label = form.get(f"rowlabel__{key}", "").strip()
         time = form.get(f"rowtime__{key}", "").strip()
-        values = {column.key: form.get(f"cell__{key}__{column.key}", "").strip() for column in schedule.columns}
+        values = {
+            column.key: form.get(f"cell__{key}__{column.key}", "").strip()
+            for column in schedule.columns
+        }
         # Match new daily plans: ignore unused new rows, never remove saved rows.
         if not any((label, time, *values.values())):
             continue
-        rows.append(ScheduleRow(
-            row_key=key, label=label, start_time=time or None, order=0,
-            cells={column.key: ScheduleCell() for column in schedule.columns},
-        ))
+        rows.append(
+            ScheduleRow(
+                row_key=key,
+                label=label,
+                start_time=time or None,
+                order=0,
+                cells={column.key: ScheduleCell() for column in schedule.columns},
+            )
+        )
     if len(rows) != len(schedule.rows):
         for index, row in enumerate(rows, 1):
             row.order = index * 10
@@ -128,7 +150,9 @@ def _schedule_from_dict(payload: dict | None) -> PlanSchedule | None:
     if not payload:
         return None
     columns = [
-        ScheduleColumn(key=str(item.get("key") or ""), title=str(item.get("title") or ""))
+        ScheduleColumn(
+            key=str(item.get("key") or ""), title=str(item.get("title") or "")
+        )
         for item in payload.get("columns") or []
     ]
     rows: list[ScheduleRow] = []
@@ -151,7 +175,9 @@ def _schedule_from_dict(payload: dict | None) -> PlanSchedule | None:
                 cells=cells,
             )
         )
-    return PlanSchedule(layout=str(payload.get("layout") or ""), columns=columns, rows=rows)
+    return PlanSchedule(
+        layout=str(payload.get("layout") or ""), columns=columns, rows=rows
+    )
 
 
 def _document_from_row(row: PlanDocumentRow) -> PlanDocument:
@@ -218,18 +244,47 @@ def _row_from_document(document: PlanDocument) -> PlanDocumentRow:
         sections=list(payload["sections"]),
         schedule=payload.get("schedule"),
         weekly_sheet=document.weekly_sheet,
-        weekly_sheet_key=(json.dumps([document.nursery_ref, document.weekly_sheet["classroom_id"],
-            document.week_start_date, document.weekly_sheet["age"]], ensure_ascii=False) if document.weekly_sheet else None),
+        weekly_sheet_key=(
+            json.dumps(
+                [
+                    document.nursery_ref,
+                    document.weekly_sheet["classroom_id"],
+                    document.week_start_date,
+                    document.weekly_sheet["age"],
+                ],
+                ensure_ascii=False,
+            )
+            if document.weekly_sheet
+            else None
+        ),
         monthly_sheet=document.monthly_sheet,
         annual_sheet=document.annual_sheet,
-        annual_sheet_key=(json.dumps([
-            document.nursery_ref, document.annual_sheet["classroom_id"],
-            document.school_year, document.annual_sheet["age"],
-        ], ensure_ascii=False) if document.annual_sheet else None),
-        monthly_sheet_key=(json.dumps([
-            document.nursery_ref, document.monthly_sheet["classroom_id"],
-            document.target_month, document.monthly_sheet["age"],
-        ], ensure_ascii=False) if document.monthly_sheet else None),
+        annual_sheet_key=(
+            json.dumps(
+                [
+                    document.nursery_ref,
+                    document.annual_sheet["classroom_id"],
+                    document.school_year,
+                    document.annual_sheet["age"],
+                ],
+                ensure_ascii=False,
+            )
+            if document.annual_sheet
+            else None
+        ),
+        monthly_sheet_key=(
+            json.dumps(
+                [
+                    document.nursery_ref,
+                    document.monthly_sheet["classroom_id"],
+                    document.target_month,
+                    document.monthly_sheet["age"],
+                ],
+                ensure_ascii=False,
+            )
+            if document.monthly_sheet
+            else None
+        ),
         confirmation_items=list(document.confirmation_items),
         created_at=document.created_at,
         updated_at=document.updated_at,
@@ -254,7 +309,9 @@ def _apply_document_to_row(document: PlanDocument, row: PlanDocumentRow) -> None
 
 
 def _snapshot_hash(snapshot: dict) -> str:
-    canonical = json.dumps(snapshot, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    canonical = json.dumps(
+        snapshot, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    )
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
@@ -274,7 +331,9 @@ class SqlModelDocumentRepository:
             document_id=document.id,
             nursery_ref=document.nursery_ref,
             classroom_ref=document.classroom_ref,
-            target_date=document.target_date if document.document_type == DocumentType.DAILY_PLAN else None,
+            target_date=document.target_date
+            if document.document_type == DocumentType.DAILY_PLAN
+            else None,
         )
         self.session.add(head)
         self.session.flush()
@@ -299,12 +358,16 @@ class SqlModelDocumentRepository:
             return None
         document = _document_from_row(row)
         if document.document_type == DocumentType.DAILY_PLAN:
-            document.daily_plan_reopened = bool(reopened_daily_ids(self.session, [document_id]))
+            document.daily_plan_reopened = bool(
+                reopened_daily_ids(self.session, [document_id])
+            )
         return document
 
     def get_by_public_id(self, public_id: str) -> PlanDocument | None:
         head = self.session.exec(
-            select(PlanDocumentHeadRow).where(PlanDocumentHeadRow.public_id == public_id)
+            select(PlanDocumentHeadRow).where(
+                PlanDocumentHeadRow.public_id == public_id
+            )
         ).first()
         if head is None:
             return None
@@ -322,22 +385,37 @@ class SqlModelDocumentRepository:
         if nursery_ref:
             statement = statement.where(PlanDocumentRow.nursery_ref == nursery_ref)
         if classroom_refs:
-            statement = statement.where(PlanDocumentRow.classroom_ref.in_(classroom_refs))
+            statement = statement.where(
+                PlanDocumentRow.classroom_ref.in_(classroom_refs)
+            )
         if document_type:
-            statement = statement.where(PlanDocumentRow.document_type == document_type.value)
+            statement = statement.where(
+                PlanDocumentRow.document_type == document_type.value
+            )
         if status:
             statement = statement.where(PlanDocumentRow.status == status.value)
-        statement = statement.order_by(PlanDocumentRow.updated_at.desc(), PlanDocumentRow.id.desc())
+        statement = statement.order_by(
+            PlanDocumentRow.updated_at.desc(), PlanDocumentRow.id.desc()
+        )
         rows = self.session.exec(statement).all()
         deleted_ids = set(
             self.session.exec(
-                select(PlanDocumentHeadRow.document_id).where(PlanDocumentHeadRow.deleted_at.is_not(None))
+                select(PlanDocumentHeadRow.document_id).where(
+                    PlanDocumentHeadRow.deleted_at.is_not(None)
+                )
             ).all()
         )
-        documents = [_document_from_row(row) for row in rows if row.id not in deleted_ids]
-        reopened = reopened_daily_ids(self.session, (
-            doc.id for doc in documents if doc.document_type == DocumentType.DAILY_PLAN
-        ))
+        documents = [
+            _document_from_row(row) for row in rows if row.id not in deleted_ids
+        ]
+        reopened = reopened_daily_ids(
+            self.session,
+            (
+                doc.id
+                for doc in documents
+                if doc.document_type == DocumentType.DAILY_PLAN
+            ),
+        )
         for document in documents:
             document.daily_plan_reopened = document.id in reopened
         return documents
@@ -399,8 +477,14 @@ class SqlModelDocumentRepository:
         self._claim_lock(document_id, expected_lock_version)
         document = _document_from_row(row)
         head = self._required_head(document_id)
-        repairing = document.document_type == DocumentType.DAILY_PLAN and head.approved_revision_id is not None
-        if document.document_type == DocumentType.DAILY_PLAN and not document.can_edit_body:
+        repairing = (
+            document.document_type == DocumentType.DAILY_PLAN
+            and head.approved_revision_id is not None
+        )
+        if (
+            document.document_type == DocumentType.DAILY_PLAN
+            and not document.can_edit_body
+        ):
             self.session.rollback()
             raise InvalidStatusTransitionError("この状態の日案は修正できません")
         if repairing and actor_ref != document.actor_ref:
@@ -446,7 +530,9 @@ class SqlModelDocumentRepository:
                 if start_time is not None:
                     schedule_row.start_time = start_time.strip() or None
                 for column in document.schedule.columns:
-                    value = schedule_form.get(f"cell__{schedule_row.row_key}__{column.key}")
+                    value = schedule_form.get(
+                        f"cell__{schedule_row.row_key}__{column.key}"
+                    )
                     if value is None:
                         continue
                     cell = schedule_row.cells.setdefault(column.key, ScheduleCell())
@@ -459,10 +545,16 @@ class SqlModelDocumentRepository:
         self.session.add(row)
         revision = self._create_revision(document, reason="edited", actor_ref=actor_ref)
         if repairing:
-            self.session.add(PlanDocumentAction(
-                document_id=document_id, document_type=row.document_type, action="repair_saved",
-                actor_ref=actor_ref, actor_name=actor_name, revision_id=revision.id,
-            ))
+            self.session.add(
+                PlanDocumentAction(
+                    document_id=document_id,
+                    document_type=row.document_type,
+                    action="repair_saved",
+                    actor_ref=actor_ref,
+                    actor_name=actor_name,
+                    revision_id=revision.id,
+                )
+            )
         head.current_revision_id = revision.id
         head.updated_at = document.updated_at
         self.session.add(head)
@@ -476,8 +568,13 @@ class SqlModelDocumentRepository:
         return updated
 
     def reopen_daily_plan(
-        self, document_id: int, *, reason: str, expected_lock_version: int,
-        actor_ref: str, actor_name: str,
+        self,
+        document_id: int,
+        *,
+        reason: str,
+        expected_lock_version: int,
+        actor_ref: str,
+        actor_name: str,
     ) -> PlanDocument | None:
         reason = reason.strip()
         if not reason or len(reason) > 500:
@@ -487,17 +584,26 @@ class SqlModelDocumentRepository:
             return None
         self._claim_lock(document_id, expected_lock_version)
         document = _document_from_row(row)
-        if document.document_type != DocumentType.DAILY_PLAN or document.status != DocumentStatus.APPROVED:
+        if (
+            document.document_type != DocumentType.DAILY_PLAN
+            or document.status != DocumentStatus.APPROVED
+        ):
             self.session.rollback()
-            raise InvalidStatusTransitionError("承認済みの日案の計画だけを修正に戻せます")
+            raise InvalidStatusTransitionError(
+                "承認済みの日案の計画だけを修正に戻せます"
+            )
         head = self._required_head(document_id)
         # A legacy approved plan can have no distinct review revision or decision record.
-        original = self.session.exec(select(PlanRevisionRow).where(
-            PlanRevisionRow.document_id == document_id,
-            PlanRevisionRow.id == head.approved_revision_id,
-        )).first()
+        original = self.session.exec(
+            select(PlanRevisionRow).where(
+                PlanRevisionRow.document_id == document_id,
+                PlanRevisionRow.id == head.approved_revision_id,
+            )
+        ).first()
         if original is None:
-            original = self._create_revision(document, reason="approved_baseline", actor_ref="system:migration")
+            original = self._create_revision(
+                document, reason="approved_baseline", actor_ref="system:migration"
+            )
             head.approved_revision_id = original.id
         approved_id = head.approved_revision_id
         previous = self.latest_action(document_id, DocumentStatus.APPROVED.value)
@@ -510,23 +616,38 @@ class SqlModelDocumentRepository:
         row.status = document.status.value
         row.updated_at = document.updated_at
         self.session.add(row)
-        revision = self._create_revision(document, reason="reopened", actor_ref=actor_ref)
+        revision = self._create_revision(
+            document, reason="reopened", actor_ref=actor_ref
+        )
         head.review_revision_id = None
         head.current_revision_id = revision.id
         head.updated_at = document.updated_at
         self.session.add(head)
-        self.session.add(PlanDocumentAction(
-            document_id=document_id, document_type=row.document_type, action="reopened",
-            actor_ref=actor_ref, actor_name=actor_name, comment=reason, revision_id=approved_id,
-        ))
+        self.session.add(
+            PlanDocumentAction(
+                document_id=document_id,
+                document_type=row.document_type,
+                action="reopened",
+                actor_ref=actor_ref,
+                actor_name=actor_name,
+                comment=reason,
+                revision_id=approved_id,
+            )
+        )
         notification = create_review_outcome_notification(
-            self.session, document=document, review_revision_id=revision.id,
-            decision_status="reopened", decided_by_ref=actor_ref, decided_by_name=actor_name,
+            self.session,
+            document=document,
+            review_revision_id=revision.id,
+            decision_status="reopened",
+            decided_by_ref=actor_ref,
+            decided_by_name=actor_name,
             decision_comment=reason,
         )
         if notification is None:
             self.session.rollback()
-            raise InvalidStatusTransitionError("日案の作成者に修正依頼を通知できません。作成者の職員アカウントを確認してください")
+            raise InvalidStatusTransitionError(
+                "日案の作成者に修正依頼を通知できません。作成者の職員アカウントを確認してください"
+            )
         self.session.commit()
         return document
 
@@ -551,36 +672,66 @@ class SqlModelDocumentRepository:
         self._claim_lock(document_id, expected_lock_version)
         document = _document_from_row(row)
         head = self._required_head(document_id)
-        repairing = is_daily and head.approved_revision_id is not None and document.status != DocumentStatus.APPROVED
+        repairing = (
+            is_daily
+            and head.approved_revision_id is not None
+            and document.status != DocumentStatus.APPROVED
+        )
         try:
             if is_daily:
                 self._validate_transition(document.status, status)
                 if document.status == status:
-                    raise InvalidStatusTransitionError("日案は既にこの状態です。画面を再読み込みしてください")
+                    raise InvalidStatusTransitionError(
+                        "日案は既にこの状態です。画面を再読み込みしてください"
+                    )
             if repairing:
                 if status == DocumentStatus.ARCHIVED:
-                    raise InvalidStatusTransitionError("修正中の日案はアーカイブできません")
-                if status in {DocumentStatus.DRAFT, DocumentStatus.IN_REVIEW} and actor_ref != document.actor_ref:
-                    raise InvalidStatusTransitionError("再承認の依頼・取下げは日案の作成者が行います")
-                if status == DocumentStatus.DRAFT and document.status != DocumentStatus.IN_REVIEW:
-                    raise InvalidStatusTransitionError("再承認待ちの日案だけ依頼を取り下げられます")
+                    raise InvalidStatusTransitionError(
+                        "修正中の日案はアーカイブできません"
+                    )
+                if (
+                    status in {DocumentStatus.DRAFT, DocumentStatus.IN_REVIEW}
+                    and actor_ref != document.actor_ref
+                ):
+                    raise InvalidStatusTransitionError(
+                        "再承認の依頼・取下げは日案の作成者が行います"
+                    )
+                if (
+                    status == DocumentStatus.DRAFT
+                    and document.status != DocumentStatus.IN_REVIEW
+                ):
+                    raise InvalidStatusTransitionError(
+                        "再承認待ちの日案だけ依頼を取り下げられます"
+                    )
         except InvalidStatusTransitionError:
             self.session.rollback()
             raise
         document.daily_plan_reopened = repairing
-        if (status == DocumentStatus.IN_REVIEW
-                and document.document_type == DocumentType.MONTHLY_PLAN
-                and document.monthly_sheet is not None):
-            from .services.monthly_review import MonthlyReviewIncompleteError, validate_review
+        if (
+            status == DocumentStatus.IN_REVIEW
+            and document.document_type == DocumentType.MONTHLY_PLAN
+            and document.monthly_sheet is not None
+        ):
+            from .services.monthly_review import (
+                MonthlyReviewIncompleteError,
+                validate_review,
+            )
+
             try:
                 validate_review(self.session, document)
             except MonthlyReviewIncompleteError:
                 self.session.rollback()
                 raise
-        if (status == DocumentStatus.IN_REVIEW
-                and document.document_type == DocumentType.WEEKLY_PLAN
-                and document.weekly_sheet is not None):
-            from .services.weekly_review import WeeklyReviewIncompleteError, validate_review
+        if (
+            status == DocumentStatus.IN_REVIEW
+            and document.document_type == DocumentType.WEEKLY_PLAN
+            and document.weekly_sheet is not None
+        ):
+            from .services.weekly_review import (
+                WeeklyReviewIncompleteError,
+                validate_review,
+            )
+
             try:
                 validate_review(document)
             except WeeklyReviewIncompleteError:
@@ -594,7 +745,11 @@ class SqlModelDocumentRepository:
         previous_review_revision_id = head.review_revision_id
         action_revision_id = previous_review_revision_id
         if status == DocumentStatus.IN_REVIEW:
-            revision = self._create_revision(document, reason="resubmitted" if repairing else "submitted", actor_ref=actor_ref)
+            revision = self._create_revision(
+                document,
+                reason="resubmitted" if repairing else "submitted",
+                actor_ref=actor_ref,
+            )
             head.current_revision_id = revision.id
             head.review_revision_id = revision.id
             action_revision_id = revision.id
@@ -606,7 +761,10 @@ class SqlModelDocumentRepository:
                 requested_by_name=actor_name,
                 reapproval=repairing,
             )
-            if (document.document_type == DocumentType.CHILD_PROGRESS_RECORD or repairing) and not notifications:
+            if (
+                document.document_type == DocumentType.CHILD_PROGRESS_RECORD
+                or repairing
+            ) and not notifications:
                 self.session.rollback()
                 raise NoReviewRecipientsError
         elif status == DocumentStatus.APPROVED:
@@ -617,8 +775,12 @@ class SqlModelDocumentRepository:
         elif status == DocumentStatus.DRAFT:
             head.review_revision_id = None
         if repairing and status == DocumentStatus.DRAFT:
-            withdraw_reapproval_notifications(self.session, document_id, previous_review_revision_id, actor_name)
-        elif status != DocumentStatus.IN_REVIEW and (previous_review_revision_id is not None or not is_daily):
+            withdraw_reapproval_notifications(
+                self.session, document_id, previous_review_revision_id, actor_name
+            )
+        elif status != DocumentStatus.IN_REVIEW and (
+            previous_review_revision_id is not None or not is_daily
+        ):
             resolve_review_notifications(
                 self.session,
                 document_id=document_id,
@@ -632,7 +794,9 @@ class SqlModelDocumentRepository:
                 self.session,
                 document=document,
                 review_revision_id=previous_review_revision_id,
-                decision_status="reapproved" if repairing and status == DocumentStatus.APPROVED else status.value,
+                decision_status="reapproved"
+                if repairing and status == DocumentStatus.APPROVED
+                else status.value,
                 decided_by_ref=actor_ref,
                 decided_by_name=actor_name,
                 decision_comment=comment,
@@ -682,8 +846,17 @@ class SqlModelDocumentRepository:
         if document is None or document.document_type != DocumentType.DAILY_PLAN:
             raise ExecutionChangeError("日案が見つかりません")
         if document.status not in {DocumentStatus.IN_REVIEW, DocumentStatus.APPROVED}:
-            raise ExecutionChangeError("レビュー中または承認済みの日案だけ実施変更を登録できます")
-        if reason_code not in {"weather", "child_state", "safety", "staffing", "facility", "other"}:
+            raise ExecutionChangeError(
+                "レビュー中または承認済みの日案だけ実施変更を登録できます"
+            )
+        if reason_code not in {
+            "weather",
+            "child_state",
+            "safety",
+            "staffing",
+            "facility",
+            "other",
+        }:
             raise ExecutionChangeError("変更理由が不正です")
         if reason_code == "other" and not (reason_note or "").strip():
             raise ExecutionChangeError("その他の理由を入力してください")
@@ -718,7 +891,9 @@ class SqlModelDocumentRepository:
             after_snapshot=after_snapshot,
             changed_at=changed_at,
             recorded_by=actor_ref,
-            confirmation_status="not_required" if impact_level == "minor" else "pending",
+            confirmation_status="not_required"
+            if impact_level == "minor"
+            else "pending",
             corrects_change_id=corrects_change_id,
         )
         self.session.add(change)
@@ -752,7 +927,9 @@ class SqlModelDocumentRepository:
 
     def _head(self, document_id: int) -> PlanDocumentHeadRow | None:
         return self.session.exec(
-            select(PlanDocumentHeadRow).where(PlanDocumentHeadRow.document_id == document_id)
+            select(PlanDocumentHeadRow).where(
+                PlanDocumentHeadRow.document_id == document_id
+            )
         ).first()
 
     def _required_head(self, document_id: int) -> PlanDocumentHeadRow:
@@ -775,7 +952,9 @@ class SqlModelDocumentRepository:
         )
         self.session.add(head)
         self.session.flush()
-        revision = self._create_revision(document, reason="migrated", actor_ref="system:migration")
+        revision = self._create_revision(
+            document, reason="migrated", actor_ref="system:migration"
+        )
         head.current_revision_id = revision.id
         if document.status == DocumentStatus.IN_REVIEW:
             head.review_revision_id = revision.id
@@ -835,7 +1014,10 @@ class SqlModelDocumentRepository:
                 PlanExecutionChangeRow.document_id == document_id,
                 PlanExecutionChangeRow.affected_block_key == affected_block_key,
             )
-            .order_by(PlanExecutionChangeRow.changed_at.desc(), PlanExecutionChangeRow.id.desc())
+            .order_by(
+                PlanExecutionChangeRow.changed_at.desc(),
+                PlanExecutionChangeRow.id.desc(),
+            )
         ).first()
         if previous is not None:
             return dict(previous.after_snapshot)
@@ -881,7 +1063,9 @@ def get_document_repository(
     return SqlModelDocumentRepository(session)
 
 
-DocumentRepositoryDep = Annotated[SqlModelDocumentRepository, Depends(get_document_repository)]
+DocumentRepositoryDep = Annotated[
+    SqlModelDocumentRepository, Depends(get_document_repository)
+]
 
 
 class DocumentStore:
@@ -917,9 +1101,13 @@ class DocumentStore:
         if nursery_ref:
             documents = [item for item in documents if item.nursery_ref == nursery_ref]
         if classroom_refs:
-            documents = [item for item in documents if item.classroom_ref in classroom_refs]
+            documents = [
+                item for item in documents if item.classroom_ref in classroom_refs
+            ]
         if document_type:
-            documents = [item for item in documents if item.document_type == document_type]
+            documents = [
+                item for item in documents if item.document_type == document_type
+            ]
         if status:
             documents = [item for item in documents if item.status == status]
         return sorted(documents, key=lambda item: item.updated_at, reverse=True)

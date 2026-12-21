@@ -1,6 +1,7 @@
 """差分レビュー・提案適用ワークフロー (Diff Review) のテスト。"""
 
 import datetime as dt
+
 from sqlmodel import Session, select
 
 from database import engine
@@ -18,21 +19,69 @@ def test_compute_plan_diff_accuracy():
     d1 = dt.date(2026, 11, 1)
 
     existing = [
-        ShiftPlanCells(plan_id=1, staff_user_id="s1", target_date=d1, slot_label="09:00", cell_state="WORK"),
-        ShiftPlanCells(plan_id=1, staff_user_id="s2", target_date=d1, slot_label="09:00", cell_state="WORK"),
-        ShiftPlanCells(plan_id=1, staff_user_id="s3", target_date=d1, slot_label="09:00", cell_state="OFF"),
-        ShiftPlanCells(plan_id=1, staff_user_id="s4", target_date=d1, slot_label="09:00", cell_state="WORK"),
+        ShiftPlanCells(
+            plan_id=1,
+            staff_user_id="s1",
+            target_date=d1,
+            slot_label="09:00",
+            cell_state="WORK",
+        ),
+        ShiftPlanCells(
+            plan_id=1,
+            staff_user_id="s2",
+            target_date=d1,
+            slot_label="09:00",
+            cell_state="WORK",
+        ),
+        ShiftPlanCells(
+            plan_id=1,
+            staff_user_id="s3",
+            target_date=d1,
+            slot_label="09:00",
+            cell_state="OFF",
+        ),
+        ShiftPlanCells(
+            plan_id=1,
+            staff_user_id="s4",
+            target_date=d1,
+            slot_label="09:00",
+            cell_state="WORK",
+        ),
     ]
 
     proposals = [
         # s1: WORK -> WORK (UNCHANGED)
-        ShiftPlanCells(plan_id=1, staff_user_id="s1", target_date=d1, slot_label="09:00", cell_state="WORK"),
+        ShiftPlanCells(
+            plan_id=1,
+            staff_user_id="s1",
+            target_date=d1,
+            slot_label="09:00",
+            cell_state="WORK",
+        ),
         # s2: WORK -> BREAK (MODIFIED)
-        ShiftPlanCells(plan_id=1, staff_user_id="s2", target_date=d1, slot_label="09:00", cell_state="BREAK"),
+        ShiftPlanCells(
+            plan_id=1,
+            staff_user_id="s2",
+            target_date=d1,
+            slot_label="09:00",
+            cell_state="BREAK",
+        ),
         # s3: OFF -> WORK (ADDED)
-        ShiftPlanCells(plan_id=1, staff_user_id="s3", target_date=d1, slot_label="09:00", cell_state="WORK"),
+        ShiftPlanCells(
+            plan_id=1,
+            staff_user_id="s3",
+            target_date=d1,
+            slot_label="09:00",
+            cell_state="WORK",
+        ),
         # s4: WORK -> OFF (REMOVED)
-        ShiftPlanCells(plan_id=1, staff_user_id="s4", target_date=d1, slot_label="09:00", cell_state="OFF"),
+        ShiftPlanCells(
+            plan_id=1,
+            staff_user_id="s4",
+            target_date=d1,
+            slot_label="09:00",
+            cell_state="OFF",
+        ),
     ]
 
     diff = compute_plan_diff(existing, proposals)
@@ -49,19 +98,30 @@ def test_compute_plan_diff_accuracy():
 def test_proposal_lifecycle_and_pin_protection():
     """提案の作成 -> 承認コミット（固定セル保護確認） -> 破棄ライフサイクルの検証。"""
     from models import User
+
     with Session(engine) as session:
         users = session.exec(select(User)).all()
         if len(users) < 2:
             import uuid
+
             for i in range(2 - len(users)):
-                session.add(User(email=f"diff_{uuid.uuid4().hex[:8]}@example.com", display_name=f"差分職員{i}", staff_role="can_edit", is_active=True))
+                session.add(
+                    User(
+                        email=f"diff_{uuid.uuid4().hex[:8]}@example.com",
+                        display_name=f"差分職員{i}",
+                        staff_role="can_edit",
+                        is_active=True,
+                    )
+                )
             session.commit()
             users = session.exec(select(User)).all()
         assert len(users) >= 2
         u1_id = users[0].id.hex
         u2_id = users[1].id.hex
 
-        plan = ShiftPlans(target_month="2026-11", status="draft", staffing_standard_key="福岡市")
+        plan = ShiftPlans(
+            target_month="2026-11", status="draft", staffing_standard_key="福岡市"
+        )
         session.add(plan)
         session.commit()
         session.refresh(plan)

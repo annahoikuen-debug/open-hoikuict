@@ -82,7 +82,9 @@ class DailyContactsNavigationTests(unittest.TestCase):
             session.add(reply1)
             session.commit()
 
-        authenticate_mock_staff(self.client, role=Role.CAN_EDIT, user_id=self.staff_user_id)
+        authenticate_mock_staff(
+            self.client, role=Role.CAN_EDIT, user_id=self.staff_user_id
+        )
 
     def test_navigation_bar_links_between_children(self):
         """詳細画面に前後の園児リンクおよび未返信園児へのジャンプが表示されること。"""
@@ -135,8 +137,12 @@ class DailyContactsNavigationTests(unittest.TestCase):
         self.assertIn("previous-reply-json", resp.text)
 
         # template タグ内の JSON がパース可能で、前日のメッセージと値が含まれていること
-        import json, re
-        match = re.search(r'<template id="previous-reply-json">(.*?)</template>', resp.text)
+        import json
+        import re
+
+        match = re.search(
+            r'<template id="previous-reply-json">(.*?)</template>', resp.text
+        )
         self.assertIsNotNone(match)
         data = json.loads(match.group(1))
         self.assertEqual(data["message"], "昨日は砂場遊びを楽しんでいました。")

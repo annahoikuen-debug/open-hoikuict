@@ -1,14 +1,14 @@
-from contextlib import closing
 import os
 import sqlite3
+from contextlib import closing
 from unittest.mock import patch
 
 from sqlmodel import SQLModel
+from test_restore_runtime import CURRENT_SHA, RestoreFixture
 
 import database
 from restore_data import file_hash, inspect_backup, prepare_copy, schema_compatible
 from scripts.backup_runtime import BackupConfig, create_backup
-from test_restore_runtime import CURRENT_SHA, RestoreFixture
 
 
 class FamilyArchiveRestoreTests(RestoreFixture):
@@ -31,7 +31,9 @@ class FamilyArchiveRestoreTests(RestoreFixture):
                 git_sha=CURRENT_SHA,
                 app_image="sha256:" + "e" * 64,
                 cloudflared_image="sha256:" + "f" * 64,
-                recovery_kit_ref="test-kit", actor_ref="test-operator", baseline_ref="test-baseline",
+                recovery_kit_ref="test-kit",
+                actor_ref="test-operator",
+                baseline_ref="test-baseline",
                 schema_contract="staff-sessions-20260920",
                 compose_sha256="c" * 64,
                 facility_ref="synthetic",

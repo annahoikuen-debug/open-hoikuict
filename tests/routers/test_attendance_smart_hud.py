@@ -4,12 +4,12 @@ from datetime import date, datetime, timezone
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
-from auth import Role, StaffUser
-from database import get_session
 import routers.attendance_checks as attendance_checks_module
 import routers.facility_settings as facility_settings_module
+from auth import Role, StaffUser
+from database import get_session
 from models import (
     AttendanceRecord,
     AttendanceVerification,
@@ -52,8 +52,12 @@ class AttendanceSmartHudTests(unittest.TestCase):
         def get_test_user():
             return self.current_user
 
-        self.app.dependency_overrides[attendance_checks_module.get_current_staff_user] = get_test_user
-        self.app.dependency_overrides[facility_settings_module.get_current_staff_user] = get_test_user
+        self.app.dependency_overrides[
+            attendance_checks_module.get_current_staff_user
+        ] = get_test_user
+        self.app.dependency_overrides[
+            facility_settings_module.get_current_staff_user
+        ] = get_test_user
         self.client = TestClient(self.app)
 
         with Session(self.engine) as session:

@@ -1,4 +1,4 @@
-from scripts.sync_nushift_vendor import compute_file_hash, verify, DEFAULT_SOURCE
+from scripts.sync_nushift_vendor import DEFAULT_SOURCE, compute_file_hash, verify
 
 
 class TestVendorSync:

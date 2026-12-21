@@ -1,4 +1,5 @@
-﻿import unittest
+import unittest
+import uuid as uuid_module
 from datetime import date, datetime
 from io import BytesIO
 from zipfile import ZipFile
@@ -6,14 +7,12 @@ from zipfile import ZipFile
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
-import uuid as uuid_module
-
+import routers.attendance as attendance_module
 from auth import Role, StaffUser
 from models import AttendanceRecord, Child, ChildStatus, Classroom, User
 from testing_helpers import authenticate_mock_staff
-import routers.attendance as attendance_module
 
 
 class AttendanceReportTests(unittest.TestCase):
@@ -43,7 +42,14 @@ class AttendanceReportTests(unittest.TestCase):
                     is_active=True,
                 )
             )
-            session.add(User(email="staff@example.test", display_name="一般職員", staff_role="can_edit", is_active=True))
+            session.add(
+                User(
+                    email="staff@example.test",
+                    display_name="一般職員",
+                    staff_role="can_edit",
+                    is_active=True,
+                )
+            )
             session.commit()
         self.current_user = StaffUser(
             role=Role.ADMIN,
@@ -54,8 +60,12 @@ class AttendanceReportTests(unittest.TestCase):
         def override_get_current_staff_user():
             return self.current_user
 
-        self.app.dependency_overrides[attendance_module.get_session] = override_get_session
-        self.app.dependency_overrides[attendance_module.get_current_staff_user] = override_get_current_staff_user
+        self.app.dependency_overrides[attendance_module.get_session] = (
+            override_get_session
+        )
+        self.app.dependency_overrides[attendance_module.get_current_staff_user] = (
+            override_get_current_staff_user
+        )
         self.client = TestClient(self.app)
 
         with Session(self.engine) as session:
@@ -150,7 +160,11 @@ class AttendanceReportTests(unittest.TestCase):
     @staticmethod
     def _age_on_today(birth_date: date) -> str:
         today = date.today()
-        age = today.year - birth_date.year - ((today.month, today.day) < (birth_date.month, birth_date.day))
+        age = (
+            today.year
+            - birth_date.year
+            - ((today.month, today.day) < (birth_date.month, birth_date.day))
+        )
         return f"{age}歳"
 
     @staticmethod
@@ -171,7 +185,9 @@ class AttendanceReportTests(unittest.TestCase):
         self.assertNotIn(self._child_table_cell("山田 次郎"), html)
 
     def test_can_filter_and_sort_by_classroom(self):
-        sorted_response = self.client.get("/attendance?date=2026-02-15&sort_by=classroom&sort_order=asc")
+        sorted_response = self.client.get(
+            "/attendance?date=2026-02-15&sort_by=classroom&sort_order=asc"
+        )
         self.assertEqual(sorted_response.status_code, 200)
         sorted_html = sorted_response.text
         self.assertLess(
@@ -188,7 +204,9 @@ class AttendanceReportTests(unittest.TestCase):
         self.assertNotIn(self._child_table_cell("佐藤 花子"), filtered_html)
         self.assertNotIn(self._child_table_cell("山田 次郎"), filtered_html)
 
-    def test_child_dropdown_is_linked_to_classroom_and_search_panel_stays_collapsed(self):
+    def test_child_dropdown_is_linked_to_classroom_and_search_panel_stays_collapsed(
+        self,
+    ):
         response = self.client.get(
             f"/attendance?date=2026-02-15&classroom_id={self.usagi_id}"
         )
@@ -206,7 +224,9 @@ class AttendanceReportTests(unittest.TestCase):
             f'value="{self.hanako_id}" data-classroom-id="{self.hiyoko_id}"',
             html,
         )
-        self.assertIn('classroomSelect?.addEventListener("change", syncChildOptions)', html)
+        self.assertIn(
+            'classroomSelect?.addEventListener("change", syncChildOptions)', html
+        )
 
     def test_can_filter_attendance_by_selected_child_id(self):
         response = self.client.get(
@@ -246,8 +266,14 @@ class AttendanceReportTests(unittest.TestCase):
         self.assertEqual(len(lines), 3)
         expected_age = self._age_on_today(date(2020, 1, 1))
         self.assertIn("日付,園児名,園児名（カナ）,クラス,年齢", lines[0])
-        self.assertIn(f"2026-03-02,田中 太郎,タナカ タロウ,うさぎ組,{expected_age},11:30,17:05,降園済み,17:00,父,", lines[1])
-        self.assertIn(f"2026-02-15,田中 太郎,タナカ タロウ,うさぎ組,{expected_age},10:30,16:00,降園済み,16:00,母,", lines[2])
+        self.assertIn(
+            f"2026-03-02,田中 太郎,タナカ タロウ,うさぎ組,{expected_age},11:30,17:05,降園済み,17:00,父,",
+            lines[1],
+        )
+        self.assertIn(
+            f"2026-02-15,田中 太郎,タナカ タロウ,うさぎ組,{expected_age},10:30,16:00,降園済み,16:00,母,",
+            lines[2],
+        )
 
     def test_excel_export_returns_valid_xlsx(self):
         response = self.client.get(
@@ -278,7 +304,9 @@ class AttendanceReportTests(unittest.TestCase):
         self.assertIn("/attendance/export.xlsx", response.text)
 
     def test_admin_query_mode_can_use_export_links(self):
-        self.app.dependency_overrides.pop(attendance_module.get_current_staff_user, None)
+        self.app.dependency_overrides.pop(
+            attendance_module.get_current_staff_user, None
+        )
         try:
             authenticate_mock_staff(self.client, role=Role.ADMIN)
             response = self.client.get("/attendance?date=2026-02-15&as=admin")
@@ -287,17 +315,27 @@ class AttendanceReportTests(unittest.TestCase):
             self.assertIn("/attendance/export.csv", response.text)
             self.assertIn("as=admin", response.text)
 
-            export_response = self.client.get("/attendance/export.csv?date=2026-02-15&as=admin")
+            export_response = self.client.get(
+                "/attendance/export.csv?date=2026-02-15&as=admin"
+            )
             self.assertEqual(export_response.status_code, 200)
         finally:
-            self.app.dependency_overrides[attendance_module.get_current_staff_user] = lambda: self.current_user
+            self.app.dependency_overrides[attendance_module.get_current_staff_user] = (
+                lambda: self.current_user
+            )
 
     def test_non_admin_cannot_export_attendance(self):
         with Session(self.engine) as session:
-            staff = session.exec(select(User).where(User.email == "staff@example.test")).one()
-            self.current_user = StaffUser(role=Role.CAN_EDIT, name="一般職員", user_id=staff.id)
+            staff = session.exec(
+                select(User).where(User.email == "staff@example.test")
+            ).one()
+            self.current_user = StaffUser(
+                role=Role.CAN_EDIT, name="一般職員", user_id=staff.id
+            )
 
-        response = self.client.get("/attendance/export.csv?date=2026-02-15", follow_redirects=False)
+        response = self.client.get(
+            "/attendance/export.csv?date=2026-02-15", follow_redirects=False
+        )
 
         self.assertEqual(response.status_code, 303)
         self.assertIn("/attendance?", response.headers["location"])

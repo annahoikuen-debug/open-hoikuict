@@ -1,6 +1,8 @@
 import inspect
-import models
+
 from sqlmodel import SQLModel
+
+import models
 
 
 def test_models_all_exported_symbols():
@@ -53,4 +55,6 @@ def test_models_metadata_tables():
         "zengin_export_lines",
     ]
     for tbl in expected_tables:
-        assert tbl in tables, f"Expected table '{tbl}' not found in SQLModel.metadata.tables"
+        assert tbl in tables, (
+            f"Expected table '{tbl}' not found in SQLModel.metadata.tables"
+        )

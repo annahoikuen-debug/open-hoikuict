@@ -3,6 +3,7 @@
 アプリケーション全体のlifespan（startup / shutdown）と初期化処理が
 例外なく起動し、主要ルートへリクエストできることを検証する。
 """
+
 from __future__ import annotations
 
 import os
@@ -10,6 +11,7 @@ import os
 os.environ.setdefault("HOIKUICT_ENV", "development")
 
 from starlette.testclient import TestClient
+
 from main import app
 
 

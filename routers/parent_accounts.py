@@ -2,18 +2,17 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy.orm import selectinload
 from sqlalchemy import update
+from sqlalchemy.orm import selectinload
 from sqlmodel import Session, select
 
 from auth import (
     get_current_staff_user,
-    parent_auth_is_mock,
     parent_auth_is_local_password,
+    parent_auth_is_mock,
     require_child_record_manager,
 )
 from database import commit_with_retry, get_session
-from parent_address_removal import remove_parent_address
 from family_support import (
     bind_parent_account_guardian,
     guardian_account_values,
@@ -30,8 +29,13 @@ from models import (
     ParentChildLinkAudit,
     ProfileChangeNotification,
 )
-from parent_auth import cancel_open_parent_registrations, list_pending_parent_registrations, suspend_parent_authentication
 from parent_account_lifecycle import parent_lifecycle_state, parent_lifecycle_states
+from parent_address_removal import remove_parent_address
+from parent_auth import (
+    cancel_open_parent_registrations,
+    list_pending_parent_registrations,
+    suspend_parent_authentication,
+)
 from time_utils import utc_now
 
 router = APIRouter(prefix="/parent-accounts", tags=["parent_accounts"])
@@ -54,12 +58,18 @@ def _all_children(session: Session) -> list[Child]:
     ).all()
 
 
-def _guardian_choices(families: list[Family], account_id: int | None = None) -> list[dict]:
+def _guardian_choices(
+    families: list[Family], account_id: int | None = None
+) -> list[dict]:
     return [
-        {"value": f"{family.id}:{profile['order']}", "family_id": family.id,
-         "label": f"{family.family_name} / {profile['last_name']} {profile['first_name']}（{profile.get('relationship') or '保護者'}）",
-         "fields": guardian_account_values(family, profile)}
-        for family in families for profile in family.guardian_profiles()
+        {
+            "value": f"{family.id}:{profile['order']}",
+            "family_id": family.id,
+            "label": f"{family.family_name} / {profile['last_name']} {profile['first_name']}（{profile.get('relationship') or '保護者'}）",
+            "fields": guardian_account_values(family, profile),
+        }
+        for family in families
+        for profile in family.guardian_profiles()
         if profile.get("parent_account_id") in (None, account_id)
     ]
 
@@ -192,12 +202,26 @@ def new_parent_account_form(
     selected_children = set()
     if guardian_order is not None:
         family = session.get(Family, family_id) if family_id else None
-        profiles = [item for item in family.guardian_profiles() if item.get("order") == guardian_order] if family else []
+        profiles = (
+            [
+                item
+                for item in family.guardian_profiles()
+                if item.get("order") == guardian_order
+            ]
+            if family
+            else []
+        )
         if len(profiles) != 1:
             raise HTTPException(404, "家族の保護者情報が見つかりません")
         if profiles[0].get("parent_account_id"):
-            return RedirectResponse(f"/parent-accounts/{profiles[0]['parent_account_id']}/edit", status_code=303)
-        account = ParentAccount(**guardian_account_values(family, profiles[0]), status=ParentAccountStatus.active)
+            return RedirectResponse(
+                f"/parent-accounts/{profiles[0]['parent_account_id']}/edit",
+                status_code=303,
+            )
+        account = ParentAccount(
+            **guardian_account_values(family, profiles[0]),
+            status=ParentAccountStatus.active,
+        )
         selected_link = f"{family_id}:{guardian_order}"
         if child_id is not None:
             child = session.get(Child, child_id)
@@ -217,7 +241,9 @@ def new_parent_account_form(
             "selected_child_ids": selected_children,
             "selected_family_id": family_id or "",
             "action_url": "/parent-accounts/",
-            "submit_label": "登録して招待へ" if selected_link and current_user.is_admin else "登録する",
+            "submit_label": "登録して招待へ"
+            if selected_link and current_user.is_admin
+            else "登録する",
             "current_user": current_user,
             "status_options": list(ParentAccountStatus),
         },
@@ -276,7 +302,11 @@ def create_parent_account(
         _sync_related_families(session, {selected_family_id})
 
     commit_with_retry(session)
-    destination = f"/parent-accounts/{account.id}/authentication" if guardian_link and ":" in guardian_link and current_user.is_admin else "/parent-accounts/"
+    destination = (
+        f"/parent-accounts/{account.id}/authentication"
+        if guardian_link and ":" in guardian_link and current_user.is_admin
+        else "/parent-accounts/"
+    )
     return RedirectResponse(url=destination, status_code=303)
 
 
@@ -290,9 +320,16 @@ def edit_parent_account_form(
     require_child_record_manager(current_user)
     account = _load_account(session, account_id)
     families = _all_families(session)
-    selected_link = next((f"{family.id}:{profile['order']}" for family in families
-                          for profile in family.guardian_profiles()
-                          if family.id == account.family_id and profile.get("parent_account_id") == account.id), "")
+    selected_link = next(
+        (
+            f"{family.id}:{profile['order']}"
+            for family in families
+            for profile in family.guardian_profiles()
+            if family.id == account.family_id
+            and profile.get("parent_account_id") == account.id
+        ),
+        "",
+    )
     return templates.TemplateResponse(
         request,
         "parent_accounts/form.html",
@@ -335,8 +372,15 @@ def update_parent_account(
 ):
     require_child_record_manager(current_user)
     account = _load_account(session, account_id)
-    if parent_auth_is_local_password() and status is not None and status != account.status.value:
-        raise HTTPException(400, "利用停止・再開は認証管理から操作してください。保護者情報は変更されていません。")
+    if (
+        parent_auth_is_local_password()
+        and status is not None
+        and status != account.status.value
+    ):
+        raise HTTPException(
+            400,
+            "利用停止・再開は認証管理から操作してください。保護者情報は変更されていません。",
+        )
     email = validate_parent_contact_email(session, email, account.id)
     previous_address = account.home_address
     old_family_id = account.family_id
@@ -347,7 +391,9 @@ def update_parent_account(
     )
 
     try:
-        normalized_status = ParentAccountStatus(status) if status is not None else account.status
+        normalized_status = (
+            ParentAccountStatus(status) if status is not None else account.status
+        )
     except ValueError:
         raise HTTPException(400, "状態が正しくありません")
 
@@ -372,7 +418,9 @@ def update_parent_account(
     session.add(account)
     session.flush()
     links_changed = _replace_child_links(session, account, child_ids, current_user)
-    bind_parent_account_guardian(session, account, guardian_link, old_family_id=old_family_id)
+    bind_parent_account_guardian(
+        session, account, guardian_link, old_family_id=old_family_id
+    )
     sync_parent_account_to_family(session, account, previous_address=previous_address)
     if (
         links_changed
@@ -384,7 +432,10 @@ def update_parent_account(
         )
     ):
         cancel_open_parent_registrations(session, account.id)
-    if not parent_auth_is_local_password() and account.status == ParentAccountStatus.inactive:
+    if (
+        not parent_auth_is_local_password()
+        and account.status == ParentAccountStatus.inactive
+    ):
         suspend_parent_authentication(
             session,
             account,
@@ -421,32 +472,58 @@ def mark_profile_notification_read(
 
 
 @router.get("/{account_id}/remove-email", response_class=HTMLResponse)
-def remove_email_form(request: Request, account_id: int, session: Session = Depends(get_session),
-                       current_user=Depends(get_current_staff_user)):
+def remove_email_form(
+    request: Request,
+    account_id: int,
+    session: Session = Depends(get_session),
+    current_user=Depends(get_current_staff_user),
+):
     if not current_user.is_admin:
         raise HTTPException(403, "メールアドレスの削除は管理者のみ可能です")
     account = _load_account(session, account_id)
-    return templates.TemplateResponse(request, "parent_accounts/remove_email.html", {
-        "account": account, "current_user": current_user,
-    }, headers={"Cache-Control": "private, no-store"})
+    return templates.TemplateResponse(
+        request,
+        "parent_accounts/remove_email.html",
+        {
+            "account": account,
+            "current_user": current_user,
+        },
+        headers={"Cache-Control": "private, no-store"},
+    )
 
 
 @router.post("/{account_id}/remove-email")
-def remove_email(account_id: int, reason: str = Form(""), confirmed: str = Form(""), revision: str = Form(""),
-                 session: Session = Depends(get_session), current_user=Depends(get_current_staff_user)):
+def remove_email(
+    account_id: int,
+    reason: str = Form(""),
+    confirmed: str = Form(""),
+    revision: str = Form(""),
+    session: Session = Depends(get_session),
+    current_user=Depends(get_current_staff_user),
+):
     if not current_user.is_admin:
         raise HTTPException(403, "メールアドレスの削除は管理者のみ可能です")
     account = _load_account(session, account_id)
     if confirmed != "yes":
         raise HTTPException(400, "削除対象の確認が必要です")
     if revision != account.updated_at.isoformat():
-        raise HTTPException(409, "アカウントが更新されています。画面を開き直してください")
-    claimed = session.execute(update(ParentAccount).where(
-        ParentAccount.id == account.id, ParentAccount.updated_at == account.updated_at
-    ).values(updated_at=utc_now()).execution_options(synchronize_session=False))
+        raise HTTPException(
+            409, "アカウントが更新されています。画面を開き直してください"
+        )
+    claimed = session.execute(
+        update(ParentAccount)
+        .where(
+            ParentAccount.id == account.id,
+            ParentAccount.updated_at == account.updated_at,
+        )
+        .values(updated_at=utc_now())
+        .execution_options(synchronize_session=False)
+    )
     if claimed.rowcount != 1:
         session.rollback()
-        raise HTTPException(409, "アカウントが更新されています。画面を開き直してください")
+        raise HTTPException(
+            409, "アカウントが更新されています。画面を開き直してください"
+        )
     try:
         remove_parent_address(session, account, actor=current_user, reason=reason)
     except ValueError as exc:
@@ -456,11 +533,18 @@ def remove_email(account_id: int, reason: str = Form(""), confirmed: str = Form(
 
 
 @router.get("/registration-qr", response_class=HTMLResponse)
-def common_registration_qr_page(request: Request, session: Session = Depends(get_session),
-                                current_user=Depends(get_current_staff_user)):
+def common_registration_qr_page(
+    request: Request,
+    session: Session = Depends(get_session),
+    current_user=Depends(get_current_staff_user),
+):
     if not current_user.is_admin:
         raise HTTPException(status_code=403, detail="管理者権限が必要です")
-    from parent_public_registration import public_registration_enabled, public_registration_url
+    from parent_public_registration import (
+        public_registration_enabled,
+        public_registration_url,
+    )
+
     response = templates.TemplateResponse(
         request,
         "parent_auth/registration_qr.html",
@@ -476,39 +560,58 @@ def common_registration_qr_page(request: Request, session: Session = Depends(get
 
 
 @router.post("/registration-qr")
-def common_registration_settings(enabled: str = Form(...), session: Session = Depends(get_session),
-                                 current_user=Depends(get_current_staff_user)):
+def common_registration_settings(
+    enabled: str = Form(...),
+    session: Session = Depends(get_session),
+    current_user=Depends(get_current_staff_user),
+):
     if not current_user.is_admin:
         raise HTTPException(status_code=403, detail="管理者権限が必要です")
     if enabled not in {"yes", "no"}:
         raise HTTPException(400, "受付状態を選択してください")
     from models import AuthenticationEvent, ParentPublicRegistrationSettings
-    settings = session.get(ParentPublicRegistrationSettings, 1) or ParentPublicRegistrationSettings()
+
+    settings = (
+        session.get(ParentPublicRegistrationSettings, 1)
+        or ParentPublicRegistrationSettings()
+    )
     settings.enabled = enabled == "yes"
     settings.updated_by_user_id = current_user.user_id
     settings.updated_at = utc_now()
     session.add(settings)
-    session.add(AuthenticationEvent(
-        event_type="parent_public_registration_setting", principal_type="staff", staff_user_id=current_user.user_id,
-        result="success", reason_code="enabled" if settings.enabled else "disabled",
-    ))
+    session.add(
+        AuthenticationEvent(
+            event_type="parent_public_registration_setting",
+            principal_type="staff",
+            staff_user_id=current_user.user_id,
+            result="success",
+            reason_code="enabled" if settings.enabled else "disabled",
+        )
+    )
     commit_with_retry(session)
     return RedirectResponse("/parent-accounts/registration-qr", status_code=303)
 
 
 @router.get("/registration-qr.svg")
-def common_registration_qr_image(session: Session = Depends(get_session),
-                                 current_user=Depends(get_current_staff_user)):
+def common_registration_qr_image(
+    session: Session = Depends(get_session),
+    current_user=Depends(get_current_staff_user),
+):
     if not current_user.is_admin:
         raise HTTPException(status_code=403, detail="管理者権限が必要です")
     import qrcode
-    from qrcode.image.svg import SvgPathFillImage
     from fastapi.responses import Response
+    from qrcode.image.svg import SvgPathFillImage
+
     from parent_public_registration import public_registration_url
-    qr = qrcode.make(public_registration_url(), image_factory=SvgPathFillImage, border=4)
+
+    qr = qrcode.make(
+        public_registration_url(), image_factory=SvgPathFillImage, border=4
+    )
     response = Response(qr.to_string(), media_type="image/svg+xml")
-    response.headers["Content-Disposition"] = 'inline; filename="parent-registration-qr.svg"'
+    response.headers["Content-Disposition"] = (
+        'inline; filename="parent-registration-qr.svg"'
+    )
     response.headers["Cache-Control"] = "private, no-store"
     response.headers["Referrer-Policy"] = "no-referrer"
     return response
-

@@ -9,13 +9,9 @@ from sqlalchemy.orm import selectinload
 from sqlmodel import Session, col, select
 
 from auth import get_current_staff_user, require_can_edit, require_child_record_manager
-from child_records.access import (
-    can_view_observation_records,
-    can_view_progress_records,
-)
-from child_records.settings import effective_config
-from child_health_service import sync_health_records_from_legacy_extra_data
+from cache_service import invalidate_children_cache
 from child_care_certification_service import current_certification, list_certifications
+from child_health_service import sync_health_records_from_legacy_extra_data
 from child_profile_changes import RELATIONSHIP_OPTIONS
 from child_profile_history import (
     allergy_change_labels,
@@ -27,9 +23,13 @@ from child_profile_history import (
     profile_groups_for_history,
     record_child_profile_history,
 )
-from profile_photos import PhotoUploads, photo_uploads, save_photo, apply_family_photo_edits, photo_response
-from cache_service import invalidate_children_cache
+from child_records.access import (
+    can_view_observation_records,
+    can_view_progress_records,
+)
+from child_records.settings import effective_config
 from database import commit_with_retry, get_session
+from family_emergency import base_editor_context, child_orders, load_orders, save_order
 from family_support import (
     apply_family_shared_data,
     build_family_form_data,
@@ -46,18 +46,24 @@ from models import (
     CareNeedReason,
     CareTimeCategory,
     Child,
-    ChildEmergencyOrder,
-    ChildSex,
     ChildCareCertification,
+    ChildEmergencyOrder,
     ChildProfileHistory,
+    ChildSex,
     ChildStatus,
     Classroom,
     Family,
     ParentChildLink,
     ParentRegistrationRequest,
 )
+from profile_photos import (
+    PhotoUploads,
+    apply_family_photo_edits,
+    photo_response,
+    photo_uploads,
+    save_photo,
+)
 from time_utils import format_jst_datetime, local_today, utc_now
-from family_emergency import base_editor_context, child_orders, load_orders, save_order
 
 router = APIRouter(prefix="/children", tags=["children"])
 from template_utils import create_templates
@@ -90,12 +96,18 @@ def _current_certifications_for_children(
             ChildCareCertification.is_active == True,  # noqa: E712
             ChildCareCertification.effective_from <= target_date,
         )
-        .order_by(col(ChildCareCertification.effective_from).desc(), col(ChildCareCertification.id).desc())
+        .order_by(
+            col(ChildCareCertification.effective_from).desc(),
+            col(ChildCareCertification.id).desc(),
+        )
     ).all()
 
     candidates: dict[int, list[ChildCareCertification]] = {}
     for certification in rows:
-        if certification.effective_to is None or certification.effective_to >= target_date:
+        if (
+            certification.effective_to is None
+            or certification.effective_to >= target_date
+        ):
             candidates.setdefault(certification.child_id, []).append(certification)
 
     # 重複認定は不正状態のため、料金計算と同様に有効認定なしとして表示する。
@@ -125,39 +137,62 @@ def _parse_optional_int(raw: Optional[str]) -> Optional[int]:
 
 
 def _all_children(session: Session) -> list[Child]:
-    return list(session.exec(
-        select(Child)
-        .options(selectinload(cast(Any, Child.family)))
-        .order_by(Child.last_name_kana, Child.first_name_kana)
-    ).all())
+    return list(
+        session.exec(
+            select(Child)
+            .options(selectinload(cast(Any, Child.family)))
+            .order_by(Child.last_name_kana, Child.first_name_kana)
+        ).all()
+    )
 
 
 def _all_classrooms(session: Session) -> list[Classroom]:
-    return list(session.exec(select(Classroom).order_by(col(Classroom.display_order), col(Classroom.id))).all())
+    return list(
+        session.exec(
+            select(Classroom).order_by(col(Classroom.display_order), col(Classroom.id))
+        ).all()
+    )
 
 
 def _apply_child_sort(statement, sort_by: str, sort_order: str):
     sort_direction = sort_order if sort_order in SORT_ORDER_OPTIONS else "asc"
     if sort_by == "birth_date":
         return statement.order_by(
-            col(Child.birth_date).asc() if sort_direction == "asc" else col(Child.birth_date).desc(),
-            col(Child.last_name_kana).asc() if sort_direction == "asc" else col(Child.last_name_kana).desc(),
-            col(Child.first_name_kana).asc() if sort_direction == "asc" else col(Child.first_name_kana).desc(),
+            col(Child.birth_date).asc()
+            if sort_direction == "asc"
+            else col(Child.birth_date).desc(),
+            col(Child.last_name_kana).asc()
+            if sort_direction == "asc"
+            else col(Child.last_name_kana).desc(),
+            col(Child.first_name_kana).asc()
+            if sort_direction == "asc"
+            else col(Child.first_name_kana).desc(),
         )
 
     return statement.order_by(
-        col(Child.last_name_kana).asc() if sort_direction == "asc" else col(Child.last_name_kana).desc(),
-        col(Child.first_name_kana).asc() if sort_direction == "asc" else col(Child.first_name_kana).desc(),
-        col(Child.birth_date).asc() if sort_direction == "asc" else col(Child.birth_date).desc(),
+        col(Child.last_name_kana).asc()
+        if sort_direction == "asc"
+        else col(Child.last_name_kana).desc(),
+        col(Child.first_name_kana).asc()
+        if sort_direction == "asc"
+        else col(Child.first_name_kana).desc(),
+        col(Child.birth_date).asc()
+        if sort_direction == "asc"
+        else col(Child.birth_date).desc(),
     )
 
 
 def _all_families(session: Session) -> list[Family]:
-    return list(session.exec(
-        select(Family)
-        .options(selectinload(cast(Any, Family.children)), selectinload(cast(Any, Family.parent_accounts)))
-        .order_by(Family.family_name, col(Family.id))
-    ).all())
+    return list(
+        session.exec(
+            select(Family)
+            .options(
+                selectinload(cast(Any, Family.children)),
+                selectinload(cast(Any, Family.parent_accounts)),
+            )
+            .order_by(Family.family_name, col(Family.id))
+        ).all()
+    )
 
 
 def _load_child(session: Session, child_id: int) -> Child:
@@ -166,10 +201,18 @@ def _load_child(session: Session, child_id: int) -> Child:
         .options(
             selectinload(cast(Any, Child.classroom)),
             selectinload(cast(Any, Child.guardians)),
-            selectinload(cast(Any, Child.older_sibling)).selectinload(cast(Any, Child.classroom)),
-            selectinload(cast(Any, Child.younger_siblings)).selectinload(cast(Any, Child.classroom)),
-            selectinload(cast(Any, Child.family)).selectinload(cast(Any, Family.children)).selectinload(cast(Any, Child.classroom)),
-            selectinload(cast(Any, Child.family)).selectinload(cast(Any, Family.parent_accounts)),
+            selectinload(cast(Any, Child.older_sibling)).selectinload(
+                cast(Any, Child.classroom)
+            ),
+            selectinload(cast(Any, Child.younger_siblings)).selectinload(
+                cast(Any, Child.classroom)
+            ),
+            selectinload(cast(Any, Child.family))
+            .selectinload(cast(Any, Family.children))
+            .selectinload(cast(Any, Child.classroom)),
+            selectinload(cast(Any, Child.family)).selectinload(
+                cast(Any, Family.parent_accounts)
+            ),
         )
         .where(Child.id == child_id)
     ).first()
@@ -266,7 +309,11 @@ def _base_form_context(
             family_child
             for family_child in sorted(
                 base_family.children,
-                key=lambda item: (item.birth_date, item.last_name_kana, item.first_name_kana),
+                key=lambda item: (
+                    item.birth_date,
+                    item.last_name_kana,
+                    item.first_name_kana,
+                ),
             )
             if family_child.id != excluded_id
         ]
@@ -311,9 +358,13 @@ def list_children(
     stmt = select(Child).options(
         selectinload(cast(Any, Child.classroom)),
         selectinload(cast(Any, Child.guardians)),
-        selectinload(cast(Any, Child.family)).selectinload(cast(Any, Family.parent_accounts)),
+        selectinload(cast(Any, Child.family)).selectinload(
+            cast(Any, Family.parent_accounts)
+        ),
         selectinload(cast(Any, Child.older_sibling)),
-        selectinload(cast(Any, Child.parent_links)).selectinload(cast(Any, ParentChildLink.parent_account)),
+        selectinload(cast(Any, Child.parent_links)).selectinload(
+            cast(Any, ParentChildLink.parent_account)
+        ),
     )
     if status and status != "all":
         stmt = stmt.where(Child.status == status)
@@ -335,7 +386,9 @@ def list_children(
             "selected_fields": fields,
             "current_status": status,
             "current_sort_by": sort_by if sort_by in SORT_OPTIONS else "name",
-            "current_sort_order": sort_order if sort_order in SORT_ORDER_OPTIONS else "asc",
+            "current_sort_order": sort_order
+            if sort_order in SORT_ORDER_OPTIONS
+            else "asc",
             "sort_options": SORT_OPTIONS,
             "sort_order_options": SORT_ORDER_OPTIONS,
             "total": len(children),
@@ -357,9 +410,13 @@ def children_table(
     stmt = select(Child).options(
         selectinload(cast(Any, Child.classroom)),
         selectinload(cast(Any, Child.guardians)),
-        selectinload(cast(Any, Child.family)).selectinload(cast(Any, Family.parent_accounts)),
+        selectinload(cast(Any, Child.family)).selectinload(
+            cast(Any, Family.parent_accounts)
+        ),
         selectinload(cast(Any, Child.older_sibling)),
-        selectinload(cast(Any, Child.parent_links)).selectinload(cast(Any, ParentChildLink.parent_account)),
+        selectinload(cast(Any, Child.parent_links)).selectinload(
+            cast(Any, ParentChildLink.parent_account)
+        ),
     )
     if status and status != "all":
         stmt = stmt.where(Child.status == status)
@@ -396,7 +453,11 @@ def new_child_form(
 ):
     require_child_record_manager(current_user)
     inherit_from = _load_child(session, sibling_id) if sibling_id else None
-    selected_family = session.get(Family, family_id) if family_id else (inherit_from.family if inherit_from else None)
+    selected_family = (
+        session.get(Family, family_id)
+        if family_id
+        else (inherit_from.family if inherit_from else None)
+    )
     family_form_data = (
         family_form_data_from_family(selected_family)
         if selected_family
@@ -628,7 +689,9 @@ def _selected_classroom_id_value(classroom_id: Optional[int]) -> str:
     return str(classroom_id) if classroom_id is not None else ""
 
 
-def _resolve_classroom(session: Session, raw_classroom_id: Optional[str]) -> tuple[Optional[Classroom], Optional[str]]:
+def _resolve_classroom(
+    session: Session, raw_classroom_id: Optional[str]
+) -> tuple[Optional[Classroom], Optional[str]]:
     classroom_id = _parse_optional_int(raw_classroom_id)
     if classroom_id is None:
         return None, None
@@ -700,7 +763,12 @@ def create_child(
     selected_family = _load_family(session, family_selection)
     selected_classroom, classroom_error = _resolve_classroom(session, classroom_id)
 
-    if photo_error or not parsed_birth_date or not parsed_enrollment_date or classroom_error:
+    if (
+        photo_error
+        or not parsed_birth_date
+        or not parsed_enrollment_date
+        or classroom_error
+    ):
         return _base_form_context(
             request,
             child=None,
@@ -754,7 +822,9 @@ def create_child(
                 allergy=allergy,
                 medical_notes=medical_notes,
             ),
-            older_sibling_id=int(older_sibling_id) if older_sibling_id and older_sibling_id.isdigit() else None,
+            older_sibling_id=int(older_sibling_id)
+            if older_sibling_id and older_sibling_id.isdigit()
+            else None,
         )
 
     try:
@@ -762,21 +832,27 @@ def create_child(
     except ValueError:
         normalized_status = ChildStatus.enrolled
 
-    allergies = [item.strip() for item in allergy.replace("、", ",").split(",") if item.strip()]
+    allergies = [
+        item.strip() for item in allergy.replace("、", ",").split(",") if item.strip()
+    ]
     child = Child(
         last_name=last_name.strip(),
         first_name=first_name.strip(),
         last_name_kana=last_name_kana.strip(),
         first_name_kana=first_name_kana.strip(),
         registration_verification_name=registration_verification_name.strip() or None,
-        registration_verification_name_type=registration_verification_name_type if registration_verification_name_type in {"kana", "latin"} else None,
+        registration_verification_name_type=registration_verification_name_type
+        if registration_verification_name_type in {"kana", "latin"}
+        else None,
         sex=sex or ChildSex.not_set,
         birth_date=parsed_birth_date,
         enrollment_date=parsed_enrollment_date,
         withdrawal_date=parsed_withdrawal_date,
         status=normalized_status,
         classroom_id=selected_classroom.id if selected_classroom else None,
-        older_sibling_id=int(older_sibling_id) if older_sibling_id and older_sibling_id.isdigit() else None,
+        older_sibling_id=int(older_sibling_id)
+        if older_sibling_id and older_sibling_id.isdigit()
+        else None,
         extra_data={"allergy": allergies, "medical_notes": medical_notes or ""},
     )
     session.add(child)
@@ -786,7 +862,11 @@ def create_child(
         move_child_to_family(session, child, selected_family)
         family = selected_family
     else:
-        family = create_family_for_child(session, child, family_name=(family_name or "").strip() or f"{child.last_name}家")
+        family = create_family_for_child(
+            session,
+            child,
+            family_name=(family_name or "").strip() or f"{child.last_name}家",
+        )
 
     apply_family_shared_data(
         session,
@@ -824,7 +904,9 @@ def create_child(
         child.photo_id = save_photo(session, photo_edits["child"], child_id=child.id)
         session.add(child)
     apply_family_photo_edits(session, family, photo_edits)
-    sync_health_records_from_legacy_extra_data(session, child, actor_name=current_user.name)
+    sync_health_records_from_legacy_extra_data(
+        session, child, actor_name=current_user.name
+    )
     record_child_profile_history(
         session,
         child,
@@ -833,6 +915,7 @@ def create_child(
         recorded_at=child.created_at,
     )
     from pims_service import sync_core_child_to_pims
+
     sync_core_child_to_pims(session, child)
     commit_with_retry(session)
     invalidate_children_cache()
@@ -903,7 +986,10 @@ def child_profile_history_list(
     histories = session.exec(
         select(ChildProfileHistory)
         .where(ChildProfileHistory.child_id == child_id)
-        .order_by(col(ChildProfileHistory.recorded_at).desc(), col(ChildProfileHistory.id).desc())
+        .order_by(
+            col(ChildProfileHistory.recorded_at).desc(),
+            col(ChildProfileHistory.id).desc(),
+        )
     ).all()
     history_items = [_history_presentation(history) for history in histories]
     return templates.TemplateResponse(
@@ -942,10 +1028,7 @@ def child_profile_history_detail(
     presentation = _history_presentation(history)
     allergy_items = allergy_items_for_history(history)
     allergy_field_change_count = sum(
-        1
-        for item in allergy_items
-        for field in item["fields"]
-        if field["changed"]
+        1 for item in allergy_items for field in item["fields"] if field["changed"]
     )
 
     return templates.TemplateResponse(
@@ -983,6 +1066,7 @@ def child_detail(
     family_children = _sorted_family_children(child)
     emergency_day = local_today()
     from parent_account_lifecycle import parent_lifecycle_states
+
     family_parent_accounts = (
         sorted(
             child.family.parent_accounts,
@@ -1014,10 +1098,18 @@ def child_detail(
             "family_children": family_children,
             "emergency_day": emergency_day,
             "emergency": load_orders(session, child, emergency_day),
-            "emergency_history": session.exec(child_orders(child).order_by(None).order_by(
-                col(ChildEmergencyOrder.updated_at).desc(), col(ChildEmergencyOrder.revision).desc())).all(),
+            "emergency_history": session.exec(
+                child_orders(child)
+                .order_by(None)
+                .order_by(
+                    col(ChildEmergencyOrder.updated_at).desc(),
+                    col(ChildEmergencyOrder.revision).desc(),
+                )
+            ).all(),
             "family_parent_accounts": family_parent_accounts,
-            "parent_lifecycle_states": parent_lifecycle_states(session, family_parent_accounts),
+            "parent_lifecycle_states": parent_lifecycle_states(
+                session, family_parent_accounts
+            ),
             "family_parent_accounts_by_id": {
                 account.id: account for account in family_parent_accounts
             },
@@ -1131,7 +1223,12 @@ def update_child(
     selected_family = _load_family(session, family_selection)
     selected_classroom, classroom_error = _resolve_classroom(session, classroom_id)
 
-    if photo_error or not parsed_birth_date or not parsed_enrollment_date or classroom_error:
+    if (
+        photo_error
+        or not parsed_birth_date
+        or not parsed_enrollment_date
+        or classroom_error
+    ):
         return _base_form_context(
             request,
             child=child,
@@ -1192,13 +1289,21 @@ def update_child(
     except ValueError:
         normalized_status = ChildStatus.enrolled
 
-    allergies = [item.strip() for item in allergy.replace("、", ",").split(",") if item.strip()]
+    allergies = [
+        item.strip() for item in allergy.replace("、", ",").split(",") if item.strip()
+    ]
     child.last_name = last_name.strip()
     child.first_name = first_name.strip()
     child.last_name_kana = last_name_kana.strip()
     child.first_name_kana = first_name_kana.strip()
-    child.registration_verification_name = registration_verification_name.strip() or None
-    child.registration_verification_name_type = registration_verification_name_type if registration_verification_name_type in {"kana", "latin"} else None
+    child.registration_verification_name = (
+        registration_verification_name.strip() or None
+    )
+    child.registration_verification_name_type = (
+        registration_verification_name_type
+        if registration_verification_name_type in {"kana", "latin"}
+        else None
+    )
     if sex is not None:
         child.sex = sex
     child.birth_date = parsed_birth_date
@@ -1216,13 +1321,19 @@ def update_child(
         child.birth_date,
     ):
         linked_parent_ids = session.exec(
-            select(ParentChildLink.parent_account_id).where(ParentChildLink.child_id == child.id)
+            select(ParentChildLink.parent_account_id).where(
+                ParentChildLink.child_id == child.id
+            )
         ).all()
         if linked_parent_ids:
             for registration in session.exec(
                 select(ParentRegistrationRequest).where(
-                    col(ParentRegistrationRequest.parent_account_id).in_(linked_parent_ids),
-                    col(ParentRegistrationRequest.status).in_(["invited", "pending_review", "approved"]),
+                    col(ParentRegistrationRequest.parent_account_id).in_(
+                        linked_parent_ids
+                    ),
+                    col(ParentRegistrationRequest.status).in_(
+                        ["invited", "pending_review", "approved"]
+                    ),
                 )
             ).all():
                 registration.status = "cancelled"
@@ -1239,7 +1350,11 @@ def update_child(
             child.family_id = None
             session.add(child)
             session.flush()
-        family = create_family_for_child(session, child, family_name=(family_name or "").strip() or f"{child.last_name}家")
+        family = create_family_for_child(
+            session,
+            child,
+            family_name=(family_name or "").strip() or f"{child.last_name}家",
+        )
 
     apply_family_shared_data(
         session,
@@ -1276,7 +1391,10 @@ def update_child(
     if old_family_id and old_family_id != family.id:
         previous_family = session.exec(
             select(Family)
-            .options(selectinload(cast(Any, Family.children)), selectinload(cast(Any, Family.parent_accounts)))
+            .options(
+                selectinload(cast(Any, Family.children)),
+                selectinload(cast(Any, Family.parent_accounts)),
+            )
             .where(Family.id == old_family_id)
         ).first()
         if previous_family:
@@ -1286,7 +1404,9 @@ def update_child(
         child.photo_id = save_photo(session, photo_edits["child"], child_id=child.id)
         session.add(child)
     apply_family_photo_edits(session, family, photo_edits)
-    sync_health_records_from_legacy_extra_data(session, child, actor_name=current_user.name)
+    sync_health_records_from_legacy_extra_data(
+        session, child, actor_name=current_user.name
+    )
     record_child_profile_history(
         session,
         child,
@@ -1294,6 +1414,7 @@ def update_child(
         previous_snapshot=previous_snapshot,
     )
     from pims_service import sync_core_child_to_pims
+
     sync_core_child_to_pims(session, child)
     commit_with_retry(session)
     invalidate_children_cache()
@@ -1301,43 +1422,101 @@ def update_child(
 
 
 @router.get("/photos/{photo_id}")
-def get_profile_photo(photo_id: str, current_user=Depends(get_current_staff_user), session: Session = Depends(get_session)):
+def get_profile_photo(
+    photo_id: str,
+    current_user=Depends(get_current_staff_user),
+    session: Session = Depends(get_session),
+):
     return photo_response(session, photo_id)
 
 
-def _oral_order_page(request, session, staff, child, target_day, *, use_usual=False, attempted=None,
-                     informant="", error="", status=200):
+def _oral_order_page(
+    request,
+    session,
+    staff,
+    child,
+    target_day,
+    *,
+    use_usual=False,
+    attempted=None,
+    informant="",
+    error="",
+    status=200,
+):
     state = load_orders(session, child, target_day)
     editor = base_editor_context(child, state, True)
     if target_day:
         usual, answer = state["usual"], state["answer"]
         candidates = usual.contacts if usual else []
-        initial = answer.contacts if answer and answer.mode != "withdraw" and not use_usual else candidates
-        editor = dict(candidates=candidates, initial=initial or [{"label": "", "phone": ""}])
-    today_answer = load_orders(session, child, local_today())["answer"] if not target_day else None
-    return templates.TemplateResponse(request, "children/emergency_oral.html", dict(
-        request=request, current_user=staff, child=child, emergency=state, target_day=target_day,
-        has_today_answer=today_answer and today_answer.mode != "withdraw", informant=informant,
-        form_data=attempted or {}, error=error, **editor),
-        status_code=status, headers={"Cache-Control": "private, no-store"})
+        initial = (
+            answer.contacts
+            if answer and answer.mode != "withdraw" and not use_usual
+            else candidates
+        )
+        editor = dict(
+            candidates=candidates, initial=initial or [{"label": "", "phone": ""}]
+        )
+    today_answer = (
+        load_orders(session, child, local_today())["answer"] if not target_day else None
+    )
+    return templates.TemplateResponse(
+        request,
+        "children/emergency_oral.html",
+        dict(
+            request=request,
+            current_user=staff,
+            child=child,
+            emergency=state,
+            target_day=target_day,
+            has_today_answer=today_answer and today_answer.mode != "withdraw",
+            informant=informant,
+            form_data=attempted or {},
+            error=error,
+            **editor,
+        ),
+        status_code=status,
+        headers={"Cache-Control": "private, no-store"},
+    )
 
 
 @router.get("/{child_id}/emergency-contacts/oral", response_class=HTMLResponse)
-def oral_order(request: Request, child_id: int, scope: str = "day", day: Optional[date] = None,
-               usual: bool = False, session: Session = Depends(get_session), staff=Depends(get_current_staff_user)):
+def oral_order(
+    request: Request,
+    child_id: int,
+    scope: str = "day",
+    day: Optional[date] = None,
+    usual: bool = False,
+    session: Session = Depends(get_session),
+    staff=Depends(get_current_staff_user),
+):
     require_can_edit(staff)
     if scope not in ("base", "day"):
         raise HTTPException(400, "記録する連絡順を選んでください。")
     child = _load_child(session, child_id)
-    return _oral_order_page(request, session, staff, child, None if scope == "base" else day or local_today(),
-                            use_usual=usual)
+    return _oral_order_page(
+        request,
+        session,
+        staff,
+        child,
+        None if scope == "base" else day or local_today(),
+        use_usual=usual,
+    )
 
 
 @router.post("/{child_id}/emergency-contacts/oral")
-def save_oral_order(request: Request, child_id: int, scope: str = Form(...), day: Optional[date] = Form(None),
-                    informant: str = Form(""), base_revision: int = Form(...), day_revision: int = Form(0),
-                    emergency_label: list[str] = Form(default=[]), emergency_phone: list[str] = Form(default=[]),
-                    session: Session = Depends(get_session), staff=Depends(get_current_staff_user)):
+def save_oral_order(
+    request: Request,
+    child_id: int,
+    scope: str = Form(...),
+    day: Optional[date] = Form(None),
+    informant: str = Form(""),
+    base_revision: int = Form(...),
+    day_revision: int = Form(0),
+    emergency_label: list[str] = Form(default=[]),
+    emergency_phone: list[str] = Form(default=[]),
+    session: Session = Depends(get_session),
+    staff=Depends(get_current_staff_user),
+):
     require_can_edit(staff)
     child = _load_child(session, child_id)
     if scope not in ("base", "day") or (scope == "day") != (day is not None):
@@ -1346,14 +1525,36 @@ def save_oral_order(request: Request, child_id: int, scope: str = Form(...), day
     try:
         if not informant or len(informant) > 80:
             raise HTTPException(400, "伝えてくれた方を80文字以内で入力してください。")
-        save_order(session, child, day, "change" if day else "base", emergency_label, emergency_phone,
-                   base_revision, day_revision, author=staff.name, actor_id=str(staff.user_id) if staff.user_id else None,
-                   source="oral", informant=informant)
+        save_order(
+            session,
+            child,
+            day,
+            "change" if day else "base",
+            emergency_label,
+            emergency_phone,
+            base_revision,
+            day_revision,
+            author=staff.name,
+            actor_id=str(staff.user_id) if staff.user_id else None,
+            source="oral",
+            informant=informant,
+        )
         commit_with_retry(session)
     except HTTPException as exc:
         session.rollback()
-        return _oral_order_page(request, session, staff, child, day, informant=informant,
-                                attempted=dict(emergency_rows=list(zip(emergency_label, emergency_phone)),
-                                               base_revision=base_revision, day_revision=day_revision),
-                                error=str(exc.detail), status=exc.status_code)
+        return _oral_order_page(
+            request,
+            session,
+            staff,
+            child,
+            day,
+            informant=informant,
+            attempted=dict(
+                emergency_rows=list(zip(emergency_label, emergency_phone)),
+                base_revision=base_revision,
+                day_revision=day_revision,
+            ),
+            error=str(exc.detail),
+            status=exc.status_code,
+        )
     return RedirectResponse(f"/children/{child_id}#family-emergency", status_code=303)

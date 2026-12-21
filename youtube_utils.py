@@ -50,29 +50,33 @@ def extract_youtube_video_id(url_or_id: str) -> Optional[str]:
         # /embed/VIDEO_ID, /v/VIDEO_ID, /shorts/VIDEO_ID
         for prefix in ("/embed/", "/v/", "/shorts/"):
             if parsed.path.startswith(prefix):
-                rest = parsed.path[len(prefix):]
+                rest = parsed.path[len(prefix) :]
                 video_id = rest.split("/")[0].split("?")[0]
                 if re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id):
                     return video_id
 
     # Fallback regex search within the string
-    match = re.search(r"(?:v=|\/embed\/|\/shorts\/|youtu\.be\/|\/v\/)([A-Za-z0-9_-]{11})", cleaned)
+    match = re.search(
+        r"(?:v=|\/embed\/|\/shorts\/|youtu\.be\/|\/v\/)([A-Za-z0-9_-]{11})", cleaned
+    )
     if match:
         return match.group(1)
 
     return None
 
 
-def fetch_youtube_oembed(video_url_or_id: str, timeout_sec: float = 3.0) -> dict[str, str] | None:
+def fetch_youtube_oembed(
+    video_url_or_id: str, timeout_sec: float = 3.0
+) -> dict[str, str] | None:
     """YouTube oEmbed エンドポイント（APIキー不要）から動画のタイトル・作成者情報を取得する。"""
     video_id = extract_youtube_video_id(video_url_or_id)
     if not video_id:
         return None
 
+    import json
     import urllib.error
     import urllib.parse
     import urllib.request
-    import json
 
     canonical_url = f"https://www.youtube.com/watch?v={video_id}"
     oembed_url = f"https://www.youtube.com/oembed?url={urllib.parse.quote(canonical_url)}&format=json"

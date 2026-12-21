@@ -1,4 +1,5 @@
 """rust_core_bridge の厳格モード・ヘルパー関数テスト。"""
+
 from __future__ import annotations
 
 import os
@@ -23,7 +24,9 @@ def test_verify_rust_core_requirement_strict_mode_no_core():
             # 関数内で直接 HOIKUICT_REQUIRE_RUST_CORE を参照するようパッチ
             with patch.object(rust_core_bridge, "HOIKUICT_REQUIRE_RUST_CORE", True):
                 with patch.object(rust_core_bridge, "_rust_core", None):
-                    with pytest.raises(RuntimeError, match="hoikuict_core がロードできません"):
+                    with pytest.raises(
+                        RuntimeError, match="hoikuict_core がロードできません"
+                    ):
                         rust_core_bridge.verify_rust_core_requirement()
 
 

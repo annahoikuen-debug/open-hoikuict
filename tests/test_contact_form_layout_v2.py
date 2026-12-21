@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import unittest
 from datetime import date, timedelta
-from urllib.parse import unquote, urlparse, parse_qs
-from sqlalchemy.pool import StaticPool
-from sqlmodel import Session, SQLModel, create_engine, select
+from urllib.parse import parse_qs, unquote, urlparse
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy.pool import StaticPool
+from sqlmodel import Session, SQLModel, create_engine, select
 
+import routers.parent_portal as parent_portal_module
 from models import (
     Child,
     ChildStatus,
@@ -24,7 +25,6 @@ from models import (
     ParentChildLink,
     ParentContactType,
 )
-import routers.parent_portal as parent_portal_module
 from routers.parent_portal import mock_login_router
 from testing_helpers import configure_test_environment
 from time_utils import local_today

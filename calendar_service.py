@@ -59,7 +59,10 @@ class CalendarContext:
 
     @property
     def can_create_events(self) -> bool:
-        return self.user_can_edit and self.membership.role in {CalendarMemberRole.owner, CalendarMemberRole.editor}
+        return self.user_can_edit and self.membership.role in {
+            CalendarMemberRole.owner,
+            CalendarMemberRole.editor,
+        }
 
     @property
     def can_manage_sharing(self) -> bool:
@@ -243,14 +246,22 @@ def get_calendar_context(
     *,
     include_archived: bool = True,
 ) -> CalendarContext | None:
-    for context in list_calendar_contexts(session, user_id, include_archived=include_archived):
+    for context in list_calendar_contexts(
+        session, user_id, include_archived=include_archived
+    ):
         if context.calendar.id == calendar_id:
             return context
     return None
 
 
-def default_create_context(contexts: list[CalendarContext], user: User) -> CalendarContext | None:
-    eligible = [item for item in contexts if item.can_create_events and not item.calendar.is_archived]
+def default_create_context(
+    contexts: list[CalendarContext], user: User
+) -> CalendarContext | None:
+    eligible = [
+        item
+        for item in contexts
+        if item.can_create_events and not item.calendar.is_archived
+    ]
     if not eligible:
         return None
     if user.default_calendar_id:
@@ -286,7 +297,9 @@ def shift_anchor_date(mode: str, anchor: date, direction: int) -> date:
 
         try:
             got = _json.loads(
-                core.calendar_shift_anchor_date_json(mode, anchor.isoformat(), direction)
+                core.calendar_shift_anchor_date_json(
+                    mode, anchor.isoformat(), direction
+                )
             )
             return date(got["year"], got["month"], got["day"])
         except Exception:
@@ -315,7 +328,9 @@ def view_window_dates(mode: str, anchor: date) -> tuple[date, date]:
         import json as _json
 
         try:
-            got = _json.loads(core.calendar_view_window_dates_json(mode, anchor.isoformat()))
+            got = _json.loads(
+                core.calendar_view_window_dates_json(mode, anchor.isoformat())
+            )
             return (
                 date.fromisoformat(got["start"]),
                 date.fromisoformat(got["end"]),
@@ -333,9 +348,13 @@ def view_window_dates(mode: str, anchor: date) -> tuple[date, date]:
     return grid_start, grid_start + timedelta(days=42)
 
 
-def view_window_utc(mode: str, anchor: date, timezone_name: str) -> tuple[datetime, datetime]:
+def view_window_utc(
+    mode: str, anchor: date, timezone_name: str
+) -> tuple[datetime, datetime]:
     start_date, end_date = view_window_dates(mode, anchor)
-    return combine_local_date(start_date, timezone_name), combine_local_date(end_date, timezone_name)
+    return combine_local_date(start_date, timezone_name), combine_local_date(
+        end_date, timezone_name
+    )
 
 
 def split_csv_numbers(value: str | None) -> list[int]:
@@ -432,7 +451,9 @@ def monthly_weekday_date(year: int, month: int, expression: str) -> date | None:
     return clamp_month_day(year, month, day)
 
 
-def overlaps_range(start_at: datetime, end_at: datetime, range_start: datetime, range_end: datetime) -> bool:
+def overlaps_range(
+    start_at: datetime, end_at: datetime, range_start: datetime, range_end: datetime
+) -> bool:
     return start_at < range_end and end_at > range_start
 
 
@@ -470,16 +491,24 @@ def generate_series_instances(
     if core is not None and hasattr(core, "calendar_generate_series_instances_json"):
         offset_start = event_start_utc.astimezone(local_tz).utcoffset()
         offset_end = range_end_utc.astimezone(local_tz).utcoffset()
-        if offset_start is not None and offset_start == offset_end and timezone_name in {"Asia/Tokyo", "UTC", "Etc/UTC"}:
+        if (
+            offset_start is not None
+            and offset_start == offset_end
+            and timezone_name in {"Asia/Tokyo", "UTC", "Etc/UTC"}
+        ):
             import json as _json
 
             try:
                 spec = {
-                    "freq": rule.freq.value if hasattr(rule.freq, "value") else str(rule.freq),
+                    "freq": rule.freq.value
+                    if hasattr(rule.freq, "value")
+                    else str(rule.freq),
                     "interval": rule.interval,
                     "by_weekday": rule.by_weekday,
                     "by_month_day": rule.by_month_day,
-                    "until_at": normalize_utc(rule.until_at).isoformat() if rule.until_at else None,
+                    "until_at": normalize_utc(rule.until_at).isoformat()
+                    if rule.until_at
+                    else None,
                     "count": rule.count,
                     "event_start_utc": event_start_utc.isoformat(),
                     "event_end_utc": event_end_utc.isoformat(),
@@ -487,7 +516,9 @@ def generate_series_instances(
                     "range_end_utc": range_end_utc.isoformat(),
                     "tz_offset_seconds": int(offset_start.total_seconds()),
                 }
-                got = _json.loads(core.calendar_generate_series_instances_json(_json.dumps(spec)))
+                got = _json.loads(
+                    core.calendar_generate_series_instances_json(_json.dumps(spec))
+                )
                 return [
                     (
                         datetime.fromisoformat(slot["original_start_iso"]),
@@ -507,7 +538,12 @@ def generate_series_instances(
     def maybe_add(candidate_local: datetime) -> bool:
         nonlocal count_seen
         candidate_utc = normalize_utc(candidate_local.astimezone(timezone.utc))
-        if not _candidate_allowed(candidate_utc, anchor_start=normalize_utc(event.start_at), rule=rule, count_so_far=count_seen):
+        if not _candidate_allowed(
+            candidate_utc,
+            anchor_start=normalize_utc(event.start_at),
+            rule=rule,
+            count_so_far=count_seen,
+        ):
             return False
         count_seen += 1
         candidate_end = candidate_utc + duration
@@ -519,7 +555,9 @@ def generate_series_instances(
         current_local = local_start
         while True:
             candidate_utc = normalize_utc(current_local.astimezone(timezone.utc))
-            if candidate_utc >= range_end and (not rule.until_at or candidate_utc > normalize_utc(rule.until_at)):
+            if candidate_utc >= range_end and (
+                not rule.until_at or candidate_utc > normalize_utc(rule.until_at)
+            ):
                 break
             if not maybe_add(current_local):
                 break
@@ -533,22 +571,29 @@ def generate_series_instances(
         week_start = local_start.date() - timedelta(days=local_start.weekday())
         week_index = 0
         while True:
-            current_week = week_start + timedelta(weeks=week_index * max(rule.interval, 1))
+            current_week = week_start + timedelta(
+                weeks=week_index * max(rule.interval, 1)
+            )
             done = False
             for weekday in weekdays:
                 current_day = current_week + timedelta(days=weekday)
-                candidate_local = datetime.combine(current_day, local_start.timetz().replace(tzinfo=None)).replace(
-                    tzinfo=local_tz
-                )
+                candidate_local = datetime.combine(
+                    current_day, local_start.timetz().replace(tzinfo=None)
+                ).replace(tzinfo=local_tz)
                 candidate_utc = normalize_utc(candidate_local.astimezone(timezone.utc))
                 if candidate_utc < normalize_utc(event.start_at):
                     continue
-                if candidate_utc >= range_end and (not rule.until_at or candidate_utc > normalize_utc(rule.until_at)):
+                if candidate_utc >= range_end and (
+                    not rule.until_at or candidate_utc > normalize_utc(rule.until_at)
+                ):
                     done = True
                     continue
                 if not maybe_add(candidate_local):
                     return results
-            if done and current_week > localize_datetime(range_end, timezone_name).date():
+            if (
+                done
+                and current_week > localize_datetime(range_end, timezone_name).date()
+            ):
                 break
             week_index += 1
             if week_index > 1040:
@@ -559,27 +604,49 @@ def generate_series_instances(
         month_days = split_csv_numbers(rule.by_month_day) or [local_start.day]
         step = 0
         while True:
-            year_value, month_value = add_months(local_start.year, local_start.month, step * max(rule.interval, 1))
+            year_value, month_value = add_months(
+                local_start.year, local_start.month, step * max(rule.interval, 1)
+            )
             generated = False
-            if rule.by_weekday and rule.by_weekday[:-2] in {"1", "2", "3", "4", "5", "-1"}:
-                candidates = [monthly_weekday_date(year_value, month_value, rule.by_weekday)]
+            if rule.by_weekday and rule.by_weekday[:-2] in {
+                "1",
+                "2",
+                "3",
+                "4",
+                "5",
+                "-1",
+            }:
+                candidates = [
+                    monthly_weekday_date(year_value, month_value, rule.by_weekday)
+                ]
             else:
-                candidates = [clamp_month_day(year_value, month_value, value) for value in sorted(set(month_days))]
+                candidates = [
+                    clamp_month_day(year_value, month_value, value)
+                    for value in sorted(set(month_days))
+                ]
             for current_day in candidates:
                 if current_day is None:
                     continue
-                candidate_local = datetime.combine(current_day, local_start.timetz().replace(tzinfo=None)).replace(
-                    tzinfo=local_tz
-                )
+                candidate_local = datetime.combine(
+                    current_day, local_start.timetz().replace(tzinfo=None)
+                ).replace(tzinfo=local_tz)
                 candidate_utc = normalize_utc(candidate_local.astimezone(timezone.utc))
-                if candidate_utc >= range_end and (not rule.until_at or candidate_utc > normalize_utc(rule.until_at)):
+                if candidate_utc >= range_end and (
+                    not rule.until_at or candidate_utc > normalize_utc(rule.until_at)
+                ):
                     continue
                 if candidate_utc < normalize_utc(event.start_at):
                     continue
                 generated = True
                 if not maybe_add(candidate_local):
                     return results
-            if not generated and step > 0 and rule.until_at and datetime(year_value, month_value, 1, tzinfo=local_tz) > localize_datetime(rule.until_at, timezone_name):
+            if (
+                not generated
+                and step > 0
+                and rule.until_at
+                and datetime(year_value, month_value, 1, tzinfo=local_tz)
+                > localize_datetime(rule.until_at, timezone_name)
+            ):
                 break
             step += 1
             if step > 240:
@@ -595,16 +662,23 @@ def generate_series_instances(
             current_day = clamp_month_day(year_value, local_start.month, day_value)
             if current_day is None:
                 continue
-            candidate_local = datetime.combine(current_day, local_start.timetz().replace(tzinfo=None)).replace(
-                tzinfo=local_tz
-            )
+            candidate_local = datetime.combine(
+                current_day, local_start.timetz().replace(tzinfo=None)
+            ).replace(tzinfo=local_tz)
             candidate_utc = normalize_utc(candidate_local.astimezone(timezone.utc))
-            if candidate_utc >= range_end and (not rule.until_at or candidate_utc > normalize_utc(rule.until_at)):
+            if candidate_utc >= range_end and (
+                not rule.until_at or candidate_utc > normalize_utc(rule.until_at)
+            ):
                 continue
             generated = True
             if not maybe_add(candidate_local):
                 return results
-        if not generated and step > 0 and rule.until_at and year_value > localize_datetime(rule.until_at, timezone_name).year:
+        if (
+            not generated
+            and step > 0
+            and rule.until_at
+            and year_value > localize_datetime(rule.until_at, timezone_name).year
+        ):
             break
         step += 1
         if step > 120:
@@ -624,7 +698,11 @@ def occurrence_records_for_event(
 
     if event.kind == EventKind.series_master and recurrence_rule is not None:
         records: list[OccurrenceRecord] = []
-        for original_start_at, generated_start_at, generated_end_at in generate_series_instances(
+        for (
+            original_start_at,
+            generated_start_at,
+            generated_end_at,
+        ) in generate_series_instances(
             event,
             recurrence_rule,
             range_start,
@@ -633,20 +711,40 @@ def occurrence_records_for_event(
             override = override_map.get(original_start_at)
             if override and override.is_cancelled:
                 continue
-            start_at = generated_start_at if override is None or override.start_at is None else normalize_utc(override.start_at)
-            end_at = generated_end_at if override is None or override.end_at is None else normalize_utc(override.end_at)
+            start_at = (
+                generated_start_at
+                if override is None or override.start_at is None
+                else normalize_utc(override.start_at)
+            )
+            end_at = (
+                generated_end_at
+                if override is None or override.end_at is None
+                else normalize_utc(override.end_at)
+            )
             records.append(
                 OccurrenceRecord(
                     source_event=event,
                     original_start_at=original_start_at,
                     start_at=start_at,
                     end_at=end_at,
-                    title=event.title if override is None or override.title is None else override.title,
-                    description=event.description if override is None or override.description is None else override.description,
-                    location=event.location if override is None or override.location is None else override.location,
-                    timezone=event.timezone if override is None or override.timezone is None else override.timezone,
-                    is_all_day=event.is_all_day if override is None or override.is_all_day is None else override.is_all_day,
-                    visibility=event.visibility if override is None or override.visibility is None else override.visibility,
+                    title=event.title
+                    if override is None or override.title is None
+                    else override.title,
+                    description=event.description
+                    if override is None or override.description is None
+                    else override.description,
+                    location=event.location
+                    if override is None or override.location is None
+                    else override.location,
+                    timezone=event.timezone
+                    if override is None or override.timezone is None
+                    else override.timezone,
+                    is_all_day=event.is_all_day
+                    if override is None or override.is_all_day is None
+                    else override.is_all_day,
+                    visibility=event.visibility
+                    if override is None or override.visibility is None
+                    else override.visibility,
                     status=event.status,
                 )
             )
@@ -710,7 +808,8 @@ def list_occurrences(
     allowed_contexts = [
         item
         for item in contexts
-        if not item.calendar.is_archived and (calendar_ids is None or item.calendar.id in calendar_ids)
+        if not item.calendar.is_archived
+        and (calendar_ids is None or item.calendar.id in calendar_ids)
     ]
     if not allowed_contexts:
         return []
@@ -725,14 +824,18 @@ def list_occurrences(
     if not events:
         return []
 
-    recurrence_ids = [item.recurrence_rule_id for item in events if item.recurrence_rule_id]
+    recurrence_ids = [
+        item.recurrence_rule_id for item in events if item.recurrence_rule_id
+    ]
     series_ids = [item.id for item in events if item.kind == EventKind.series_master]
 
     recurrence_map = {}
     if recurrence_ids:
         recurrence_map = {
             item.id: item
-            for item in session.exec(select(RecurrenceRule).where(RecurrenceRule.id.in_(recurrence_ids))).all()
+            for item in session.exec(
+                select(RecurrenceRule).where(RecurrenceRule.id.in_(recurrence_ids))
+            ).all()
         }
 
     override_group: dict[UUID, dict[datetime, EventOverride]] = {}
@@ -750,7 +853,9 @@ def list_occurrences(
             continue
         records = occurrence_records_for_event(
             event,
-            recurrence_map.get(event.recurrence_rule_id) if event.recurrence_rule_id else None,
+            recurrence_map.get(event.recurrence_rule_id)
+            if event.recurrence_rule_id
+            else None,
             override_group.get(event.id, {}),
             range_start,
             range_end,
@@ -782,7 +887,13 @@ def list_occurrences(
                 )
             )
 
-    occurrences.sort(key=lambda item: (item.start_at, item.display_title.lower(), str(item.source_event_id)))
+    occurrences.sort(
+        key=lambda item: (
+            item.start_at,
+            item.display_title.lower(),
+            str(item.source_event_id),
+        )
+    )
     return occurrences
 
 
@@ -794,7 +905,13 @@ def find_occurrence(
     original_start_at: datetime | None,
 ) -> EventOccurrence | None:
     if event.kind != EventKind.series_master:
-        record = occurrence_records_for_event(event, None, {}, normalize_utc(event.start_at) - timedelta(seconds=1), normalize_utc(event.end_at) + timedelta(seconds=1))
+        record = occurrence_records_for_event(
+            event,
+            None,
+            {},
+            normalize_utc(event.start_at) - timedelta(seconds=1),
+            normalize_utc(event.end_at) + timedelta(seconds=1),
+        )
         if not record:
             return None
         record_item = record[0]
@@ -821,7 +938,11 @@ def find_occurrence(
     if original_start_at is None:
         return None
 
-    recurrence_rule = session.get(RecurrenceRule, event.recurrence_rule_id) if event.recurrence_rule_id else None
+    recurrence_rule = (
+        session.get(RecurrenceRule, event.recurrence_rule_id)
+        if event.recurrence_rule_id
+        else None
+    )
     if recurrence_rule is None:
         return None
     override_map = {
@@ -862,11 +983,15 @@ def find_occurrence(
     return None
 
 
-def format_datetime_local(value: datetime, timezone_name: str, fmt: str = "%Y-%m-%d %H:%M") -> str:
+def format_datetime_local(
+    value: datetime, timezone_name: str, fmt: str = "%Y-%m-%d %H:%M"
+) -> str:
     return localize_datetime(value, timezone_name).strftime(fmt)
 
 
-def format_date_local(value: datetime, timezone_name: str, fmt: str = "%Y-%m-%d") -> str:
+def format_date_local(
+    value: datetime, timezone_name: str, fmt: str = "%Y-%m-%d"
+) -> str:
     return localize_datetime(value, timezone_name).strftime(fmt)
 
 
@@ -900,7 +1025,9 @@ def ensure_calendar_user_preferences(
     return preference
 
 
-def update_default_calendar_if_needed(session: Session, user: User, contexts: list[CalendarContext]) -> None:
+def update_default_calendar_if_needed(
+    session: Session, user: User, contexts: list[CalendarContext]
+) -> None:
     target = default_create_context(contexts, user)
     if target and user.default_calendar_id != target.calendar.id:
         user.default_calendar_id = target.calendar.id
@@ -923,7 +1050,9 @@ def search_occurrences(
     if not needle:
         return []
     results: list[EventOccurrence] = []
-    for occurrence in list_occurrences(session, contexts, user, range_start, range_end, calendar_ids=calendar_ids):
+    for occurrence in list_occurrences(
+        session, contexts, user, range_start, range_end, calendar_ids=calendar_ids
+    ):
         if not occurrence.can_view_details:
             continue
         haystack = " ".join(
@@ -990,7 +1119,9 @@ def sync_event_reminders(
         reminder.is_deleted = True
         reminder.updated_at = utc_now()
         session.add(reminder)
-        for job in session.exec(select(NotificationJob).where(NotificationJob.reminder_id == reminder.id)).all():
+        for job in session.exec(
+            select(NotificationJob).where(NotificationJob.reminder_id == reminder.id)
+        ).all():
             if job.status != NotificationJobStatus.sent:
                 job.status = NotificationJobStatus.cancelled
                 job.updated_at = utc_now()
@@ -1004,22 +1135,40 @@ def _raw_occurrences_for_notifications(
     range_start: datetime,
     range_end: datetime,
 ) -> list[OccurrenceRecord]:
-    recurrence_rule = session.get(RecurrenceRule, event.recurrence_rule_id) if event.recurrence_rule_id else None
+    recurrence_rule = (
+        session.get(RecurrenceRule, event.recurrence_rule_id)
+        if event.recurrence_rule_id
+        else None
+    )
     override_map = {
         normalize_utc(item.original_start_at): item
-        for item in session.exec(select(EventOverride).where(EventOverride.series_event_id == event.id)).all()
+        for item in session.exec(
+            select(EventOverride).where(EventOverride.series_event_id == event.id)
+        ).all()
     }
-    return occurrence_records_for_event(event, recurrence_rule, override_map, range_start, range_end)
+    return occurrence_records_for_event(
+        event, recurrence_rule, override_map, range_start, range_end
+    )
 
 
-def rebuild_notification_jobs_for_event(session: Session, event: Event, *, calendar: Calendar | None = None) -> None:
+def rebuild_notification_jobs_for_event(
+    session: Session, event: Event, *, calendar: Calendar | None = None
+) -> None:
     reminders = active_reminders_for_event(session, event.id)
     now = utc_now()
-    jobs = session.exec(select(NotificationJob).where(NotificationJob.source_event_id == event.id)).all()
-    job_map = {(item.reminder_id, normalize_utc(item.original_start_at)): item for item in jobs}
+    jobs = session.exec(
+        select(NotificationJob).where(NotificationJob.source_event_id == event.id)
+    ).all()
+    job_map = {
+        (item.reminder_id, normalize_utc(item.original_start_at)): item for item in jobs
+    }
     valid_keys: set[tuple[UUID, datetime]] = set()
 
-    if event.is_deleted or event.status == EventLifecycleStatus.cancelled or (calendar and calendar.is_archived):
+    if (
+        event.is_deleted
+        or event.status == EventLifecycleStatus.cancelled
+        or (calendar and calendar.is_archived)
+    ):
         for job in jobs:
             if job.status != NotificationJobStatus.sent:
                 job.status = NotificationJobStatus.cancelled
@@ -1028,10 +1177,14 @@ def rebuild_notification_jobs_for_event(session: Session, event: Event, *, calen
         return
 
     window_end = now + timedelta(days=NOTIFICATION_WINDOW_DAYS)
-    occurrences = _raw_occurrences_for_notifications(session, event, now - timedelta(minutes=1), window_end)
+    occurrences = _raw_occurrences_for_notifications(
+        session, event, now - timedelta(minutes=1), window_end
+    )
     for reminder in reminders:
         for occurrence in occurrences:
-            scheduled_at = occurrence.start_at - timedelta(minutes=reminder.minutes_before)
+            scheduled_at = occurrence.start_at - timedelta(
+                minutes=reminder.minutes_before
+            )
             if scheduled_at <= now:
                 continue
             key = (reminder.id, occurrence.original_start_at)

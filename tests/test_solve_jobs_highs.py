@@ -1,4 +1,5 @@
 from unittest.mock import patch
+
 from shift_schedule.services.solve_jobs import (
     cbc_available,
     get_configured_solver_name,
@@ -24,18 +25,28 @@ class TestSolveJobsSolverSelection:
     def test_get_configured_solver_name_explicit_highs(self, monkeypatch):
         """HOIKUICT_SHIFT_SOLVER=highs 指定時の動作。"""
         monkeypatch.setenv("HOIKUICT_SHIFT_SOLVER", "highs")
-        with patch("shift_schedule.services.solve_jobs.is_highs_available", return_value=True):
+        with patch(
+            "shift_schedule.services.solve_jobs.is_highs_available", return_value=True
+        ):
             assert get_configured_solver_name() == "HiGHS"
 
-    def test_get_configured_solver_name_fallback_to_cbc_when_highs_missing(self, monkeypatch):
+    def test_get_configured_solver_name_fallback_to_cbc_when_highs_missing(
+        self, monkeypatch
+    ):
         """HiGHS が利用不可の場合、CBC にフォールバックする。"""
         monkeypatch.setenv("HOIKUICT_SHIFT_SOLVER", "auto")
-        with patch("shift_schedule.services.solve_jobs.is_highs_available", return_value=False):
-            with patch("shift_schedule.services.solve_jobs.cbc_available", return_value=True):
+        with patch(
+            "shift_schedule.services.solve_jobs.is_highs_available", return_value=False
+        ):
+            with patch(
+                "shift_schedule.services.solve_jobs.cbc_available", return_value=True
+            ):
                 assert get_configured_solver_name() == "PULP_CBC_CMD"
 
     def test_get_configured_solver_name_explicit_cbc(self, monkeypatch):
         """HOIKUICT_SHIFT_SOLVER=cbc 指定時は CBC を選択する。"""
         monkeypatch.setenv("HOIKUICT_SHIFT_SOLVER", "cbc")
-        with patch("shift_schedule.services.solve_jobs.cbc_available", return_value=True):
+        with patch(
+            "shift_schedule.services.solve_jobs.cbc_available", return_value=True
+        ):
             assert get_configured_solver_name() == "PULP_CBC_CMD"

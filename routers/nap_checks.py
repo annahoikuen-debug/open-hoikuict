@@ -43,7 +43,10 @@ def _parse_optional_float(raw_value: Optional[str], label: str) -> Optional[floa
     try:
         return float(raw_value)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=f"{label}は数値で入力してください") from exc
+        raise HTTPException(
+            status_code=400, detail=f"{label}は数値で入力してください"
+        ) from exc
+
 
 router = APIRouter(prefix="/nap-checks", tags=["nap-checks"])
 templates = create_templates()
@@ -156,7 +159,10 @@ def cycle_child_slot(
         "posture": next_posture,
         "label": posture_info.get("label", ""),
         "symbol": posture_info.get("symbol", ""),
-        "badge_class": posture_info.get("badge_class", "bg-slate-50 text-slate-400 border-slate-200 hover:bg-slate-100"),
+        "badge_class": posture_info.get(
+            "badge_class",
+            "bg-slate-50 text-slate-400 border-slate-200 hover:bg-slate-100",
+        ),
     }
 
     # HTMX リクエストの場合はセル単体のフラグメントを返却
@@ -167,9 +173,13 @@ def cycle_child_slot(
             "target_date": target_date,
             "slot": slot_info,
         }
-        return templates.TemplateResponse(request, "nap_checks/_slot_cell.html", context)
+        return templates.TemplateResponse(
+            request, "nap_checks/_slot_cell.html", context
+        )
 
-    return JSONResponse({"status": "ok", "posture": next_posture, "symbol": slot_info["symbol"]})
+    return JSONResponse(
+        {"status": "ok", "posture": next_posture, "symbol": slot_info["symbol"]}
+    )
 
 
 @router.post("/bulk-present")
@@ -237,7 +247,9 @@ def save_nap_memo(
         staff_name=current_user.name,
     )
     if request.headers.get("HX-Request"):
-        return HTMLResponse('<span class="text-xs text-emerald-600 font-medium">✓ 保存済</span>')
+        return HTMLResponse(
+            '<span class="text-xs text-emerald-600 font-medium">✓ 保存済</span>'
+        )
     return JSONResponse({"status": "ok", "memo": rec.daily_memo})
 
 

@@ -35,7 +35,9 @@ def _powershell_literal(value: str | Path) -> str:
     return "'" + str(value).replace("'", "''") + "'"
 
 
-def create_development_files(output_dir: Path, host: str, port: int, repo: Path) -> None:
+def create_development_files(
+    output_dir: Path, host: str, port: int, repo: Path
+) -> None:
     host_ip = ipaddress.ip_address(host)
     output_dir.mkdir(parents=True, exist_ok=False)
     now = datetime.now(timezone.utc)
@@ -130,7 +132,9 @@ def create_development_files(output_dir: Path, host: str, port: int, repo: Path)
         encoding=serialization.Encoding.X962,
         format=serialization.PublicFormat.UncompressedPoint,
     )
-    vapid_application_server_key = base64.urlsafe_b64encode(vapid_public_bytes).rstrip(b"=").decode("ascii")
+    vapid_application_server_key = (
+        base64.urlsafe_b64encode(vapid_public_bytes).rstrip(b"=").decode("ascii")
+    )
 
     ca_key_path = output_dir / "development-ca-key.pem"
     ca_pem_path = output_dir / "install-on-phone-development-ca.crt"
@@ -145,7 +149,9 @@ def create_development_files(output_dir: Path, host: str, port: int, repo: Path)
     _write_new(ca_pem_path, ca_certificate.public_bytes(serialization.Encoding.PEM))
     _write_new(ca_der_path, ca_certificate.public_bytes(serialization.Encoding.DER))
     _write_new(server_key_path, _private_bytes(server_key), private=True)
-    _write_new(server_cert_path, server_certificate.public_bytes(serialization.Encoding.PEM))
+    _write_new(
+        server_cert_path, server_certificate.public_bytes(serialization.Encoding.PEM)
+    )
     _write_new(vapid_key_path, _private_bytes(vapid_key), private=True)
     _write_new(
         vapid_public_path,
@@ -284,7 +290,9 @@ def repair_server_certificate(output_dir: Path, host: str) -> None:
         .sign(ca_key, hashes.SHA256())
     )
     certificate_path = output_dir / "server-certificate.pem"
-    certificate_path.write_bytes(server_certificate.public_bytes(serialization.Encoding.PEM))
+    certificate_path.write_bytes(
+        server_certificate.public_bytes(serialization.Encoding.PEM)
+    )
     print(f"サーバー証明書を再発行しました: {certificate_path}")
 
 
@@ -292,7 +300,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="保護者Web Push実機確認用の開発証明書とVAPID鍵を生成します。"
     )
-    parser.add_argument("--host", required=True, help="スマホから接続するPCのIPv4アドレス")
+    parser.add_argument(
+        "--host", required=True, help="スマホから接続するPCのIPv4アドレス"
+    )
     parser.add_argument("--port", type=int, default=8443)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument(

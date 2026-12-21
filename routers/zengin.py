@@ -79,7 +79,9 @@ def download_export(
             session,
             export_type="zengin",
             export_format="txt",
-            exported_by_user_id=str(current_user.user_id) if current_user.user_id else None,
+            exported_by_user_id=str(current_user.user_id)
+            if current_user.user_id
+            else None,
             exported_by_name=current_user.name,
             file_size_bytes=len(file_bytes),
             status="success",
@@ -89,7 +91,9 @@ def download_export(
             session,
             export_type="zengin",
             export_format="txt",
-            exported_by_user_id=str(current_user.user_id) if current_user.user_id else None,
+            exported_by_user_id=str(current_user.user_id)
+            if current_user.user_id
+            else None,
             exported_by_name=current_user.name,
             status="error",
             error_message=str(exc),
@@ -98,7 +102,9 @@ def download_export(
     return Response(
         content=file_bytes,
         media_type="application/octet-stream",
-        headers={"Content-Disposition": f'attachment; filename="zengin_{export_id}.txt"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="zengin_{export_id}.txt"'
+        },
     )
 
 
@@ -135,7 +141,11 @@ def cancel_export(
         )
     except ZenginError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    return {"id": export.id, "status": export.status.value, "billing_cycle_id": export.billing_cycle_id}
+    return {
+        "id": export.id,
+        "status": export.status.value,
+        "billing_cycle_id": export.billing_cycle_id,
+    }
 
 
 @router.post("/exports/{export_id}/supersede")
@@ -176,7 +186,9 @@ async def import_results(
             session,
             export_type="zengin",
             export_format="txt",
-            exported_by_user_id=str(current_user.user_id) if current_user.user_id else None,
+            exported_by_user_id=str(current_user.user_id)
+            if current_user.user_id
+            else None,
             exported_by_name=current_user.name,
             status="error",
             error_message="結果ファイルが上限を超えています",
@@ -227,5 +239,7 @@ def validation_report(
     return Response(
         content=content,
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="zengin_validation_report_{export_id}.csv"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="zengin_validation_report_{export_id}.csv"'
+        },
     )

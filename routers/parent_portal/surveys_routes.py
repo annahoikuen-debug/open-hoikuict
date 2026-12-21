@@ -45,7 +45,9 @@ def parent_survey_list(
     for survey in _load_visible_parent_surveys(session, current_parent_user):
         if survey.answer_unit == SurveyAnswerUnit.family:
             scope = resolve_parent_answer_scope(survey, current_parent_user)
-            answer = load_existing_survey_answer(session, survey, scope) if scope else None
+            answer = (
+                load_existing_survey_answer(session, survey, scope) if scope else None
+            )
             survey_cards.append(
                 {
                     "survey": survey,
@@ -58,8 +60,14 @@ def parent_survey_list(
         else:
             children = []
             for child in _linked_children(current_parent_user):
-                scope = resolve_parent_answer_scope(survey, current_parent_user, child.id)
-                answer = load_existing_survey_answer(session, survey, scope) if scope else None
+                scope = resolve_parent_answer_scope(
+                    survey, current_parent_user, child.id
+                )
+                answer = (
+                    load_existing_survey_answer(session, survey, scope)
+                    if scope
+                    else None
+                )
                 children.append(
                     {
                         "child": child,
@@ -72,7 +80,8 @@ def parent_survey_list(
                     "answer": None,
                     "blocked": False,
                     "children": children,
-                    "closes_soon": closes_soon(survey) and any(item["answer"] is None for item in children),
+                    "closes_soon": closes_soon(survey)
+                    and any(item["answer"] is None for item in children),
                 }
             )
 
@@ -107,9 +116,21 @@ def parent_survey_detail(
         return RedirectResponse(url="/parent-portal/login", status_code=303)
 
     survey = _load_parent_survey(session, survey_id)
-    if survey and survey_matches_parent_targets(survey, current_parent_user) and not survey_is_open(survey, utc_now()) and "text/html" in request.headers.get("accept", ""):
-        raise HTTPException(status_code=410, detail="このアンケートは受付期間外です。締切後は回答を変更できません。アンケート一覧へ戻ってください。")
-    if not survey or not survey_is_open(survey, utc_now()) or not survey_matches_parent_targets(survey, current_parent_user):
+    if (
+        survey
+        and survey_matches_parent_targets(survey, current_parent_user)
+        and not survey_is_open(survey, utc_now())
+        and "text/html" in request.headers.get("accept", "")
+    ):
+        raise HTTPException(
+            status_code=410,
+            detail="このアンケートは受付期間外です。締切後は回答を変更できません。アンケート一覧へ戻ってください。",
+        )
+    if (
+        not survey
+        or not survey_is_open(survey, utc_now())
+        or not survey_matches_parent_targets(survey, current_parent_user)
+    ):
         raise HTTPException(status_code=404, detail="アンケートが見つかりません")
 
     if survey.answer_unit == SurveyAnswerUnit.child and child_id is None:
@@ -139,11 +160,15 @@ def parent_survey_detail(
                 "current_parent_user": current_parent_user,
                 "parent_portal_mode": True,
                 "survey": survey,
-                "questions": sorted(survey.questions, key=lambda item: (item.order, item.id or 0)),
+                "questions": sorted(
+                    survey.questions, key=lambda item: (item.order, item.id or 0)
+                ),
                 "answer": None,
                 "responses": {},
                 "child_id": child_id,
-                "errors": ["家族情報を特定できないため、このアンケートには回答できません。園へお問い合わせください。"],
+                "errors": [
+                    "家族情報を特定できないため、このアンケートには回答できません。園へお問い合わせください。"
+                ],
                 "blocked": True,
                 "answer_value_for_display": answer_value_for_display,
             },
@@ -159,7 +184,9 @@ def parent_survey_detail(
             "current_parent_user": current_parent_user,
             "parent_portal_mode": True,
             "survey": survey,
-            "questions": sorted(survey.questions, key=lambda item: (item.order, item.id or 0)),
+            "questions": sorted(
+                survey.questions, key=lambda item: (item.order, item.id or 0)
+            ),
             "answer": answer,
             "responses": response_by_question(answer),
             "child_id": child_id,
@@ -188,9 +215,21 @@ async def save_parent_survey_answer(
         return RedirectResponse(url="/parent-portal/login", status_code=303)
 
     survey = _load_parent_survey(session, survey_id)
-    if survey and survey_matches_parent_targets(survey, current_parent_user) and not survey_is_open(survey, utc_now()) and "text/html" in request.headers.get("accept", ""):
-        raise HTTPException(status_code=410, detail="このアンケートは受付期間外です。締切後は回答を変更できません。アンケート一覧へ戻ってください。")
-    if not survey or not survey_is_open(survey, utc_now()) or not survey_matches_parent_targets(survey, current_parent_user):
+    if (
+        survey
+        and survey_matches_parent_targets(survey, current_parent_user)
+        and not survey_is_open(survey, utc_now())
+        and "text/html" in request.headers.get("accept", "")
+    ):
+        raise HTTPException(
+            status_code=410,
+            detail="このアンケートは受付期間外です。締切後は回答を変更できません。アンケート一覧へ戻ってください。",
+        )
+    if (
+        not survey
+        or not survey_is_open(survey, utc_now())
+        or not survey_matches_parent_targets(survey, current_parent_user)
+    ):
         raise HTTPException(status_code=404, detail="アンケートが見つかりません")
 
     scope = resolve_parent_answer_scope(survey, current_parent_user, child_id)
@@ -203,11 +242,15 @@ async def save_parent_survey_answer(
                 "current_parent_user": current_parent_user,
                 "parent_portal_mode": True,
                 "survey": survey,
-                "questions": sorted(survey.questions, key=lambda item: (item.order, item.id or 0)),
+                "questions": sorted(
+                    survey.questions, key=lambda item: (item.order, item.id or 0)
+                ),
                 "answer": None,
                 "responses": {},
                 "child_id": child_id,
-                "errors": ["家族情報を特定できないため、このアンケートには回答できません。園へお問い合わせください。"],
+                "errors": [
+                    "家族情報を特定できないため、このアンケートには回答できません。園へお問い合わせください。"
+                ],
                 "blocked": True,
                 "answer_value_for_display": answer_value_for_display,
             },
@@ -232,7 +275,9 @@ async def save_parent_survey_answer(
                 "current_parent_user": current_parent_user,
                 "parent_portal_mode": True,
                 "survey": survey,
-                "questions": sorted(survey.questions, key=lambda item: (item.order, item.id or 0)),
+                "questions": sorted(
+                    survey.questions, key=lambda item: (item.order, item.id or 0)
+                ),
                 "answer": answer,
                 "responses": response_by_question(answer),
                 "child_id": child_id,

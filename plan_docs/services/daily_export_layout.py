@@ -1,8 +1,9 @@
 """指導案（日案）の A4 縦 PDF 帳票レイアウトエンジン (P2-1)。"""
+
 from __future__ import annotations
 
-from io import BytesIO
 import os
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
@@ -31,9 +32,7 @@ def _wrap_text_to_lines(text: str, max_width_pt: float, font_size: float) -> lis
 
             try:
                 max_chars = max(1, int(max_width_pt // max(font_size, 1.0)))
-                got = _json.loads(
-                    core.plandocs_wrap_text_lines_json(text, max_chars)
-                )
+                got = _json.loads(core.plandocs_wrap_text_lines_json(text, max_chars))
                 return [str(line) for line in got]
             except Exception:
                 pass
@@ -86,7 +85,9 @@ def render_daily_plan_pdf(plan_data: dict[str, Any]) -> bytes:
     age_class = plan_data.get("age_class") or ""
     owner_name = plan_data.get("owner_name") or ""
     daily_aims = plan_data.get("daily_aims") or ""
-    daily_health_safety = plan_data.get("daily_health_safety") or plan_data.get("daily_content") or ""
+    daily_health_safety = (
+        plan_data.get("daily_health_safety") or plan_data.get("daily_content") or ""
+    )
     timeline_rows = plan_data.get("timeline_rows") or []
     reflection = plan_data.get("reflection") or ""
 
@@ -104,7 +105,11 @@ def render_daily_plan_pdf(plan_data: dict[str, Any]) -> bytes:
     canvas.setFillColorRGB(0.2, 0.2, 0.2)
     canvas.drawString(margin, sub_top, f"施設名: {facility_name}")
     canvas.drawCentredString(page_w / 2, sub_top, f"実施日: {target_date} ({weather})")
-    cls_label = f"対象: {classroom_name} ({age_class})" if age_class else f"対象: {classroom_name}"
+    cls_label = (
+        f"対象: {classroom_name} ({age_class})"
+        if age_class
+        else f"対象: {classroom_name}"
+    )
     canvas.drawRightString(page_w - margin, sub_top, cls_label)
 
     # 区切り線
@@ -156,14 +161,34 @@ def render_daily_plan_pdf(plan_data: dict[str, Any]) -> bytes:
     canvas.setFillColorRGB(0.1, 0.1, 0.1)
     canvas.setFont(FONT, 8.0)
     canvas.drawCentredString(margin + col_w_time / 2, cur_y - 11, "時間")
-    canvas.drawCentredString(margin + col_w_time + col_w_child / 2, cur_y - 11, "子どもの活動・様子")
-    canvas.drawCentredString(margin + col_w_time + col_w_child + col_w_support / 2, cur_y - 11, "保育士の援助・配慮")
-    canvas.drawCentredString(margin + col_w_time + col_w_child + col_w_support + col_w_care / 2, cur_y - 11, "配慮事項・環境構成")
+    canvas.drawCentredString(
+        margin + col_w_time + col_w_child / 2, cur_y - 11, "子どもの活動・様子"
+    )
+    canvas.drawCentredString(
+        margin + col_w_time + col_w_child + col_w_support / 2,
+        cur_y - 11,
+        "保育士の援助・配慮",
+    )
+    canvas.drawCentredString(
+        margin + col_w_time + col_w_child + col_w_support + col_w_care / 2,
+        cur_y - 11,
+        "配慮事項・環境構成",
+    )
 
     # 縦罫線（見出し部）
     canvas.line(margin + col_w_time, cur_y, margin + col_w_time, cur_y - header_h)
-    canvas.line(margin + col_w_time + col_w_child, cur_y, margin + col_w_time + col_w_child, cur_y - header_h)
-    canvas.line(margin + col_w_time + col_w_child + col_w_support, cur_y, margin + col_w_time + col_w_child + col_w_support, cur_y - header_h)
+    canvas.line(
+        margin + col_w_time + col_w_child,
+        cur_y,
+        margin + col_w_time + col_w_child,
+        cur_y - header_h,
+    )
+    canvas.line(
+        margin + col_w_time + col_w_child + col_w_support,
+        cur_y,
+        margin + col_w_time + col_w_child + col_w_support,
+        cur_y - header_h,
+    )
 
     cur_y -= header_h
 
@@ -187,8 +212,18 @@ def render_daily_plan_pdf(plan_data: dict[str, Any]) -> bytes:
         canvas.rect(margin, cur_y - row_h, content_w, row_h, fill=1, stroke=1)
         # 縦罫線
         canvas.line(margin + col_w_time, cur_y, margin + col_w_time, cur_y - row_h)
-        canvas.line(margin + col_w_time + col_w_child, cur_y, margin + col_w_time + col_w_child, cur_y - row_h)
-        canvas.line(margin + col_w_time + col_w_child + col_w_support, cur_y, margin + col_w_time + col_w_child + col_w_support, cur_y - row_h)
+        canvas.line(
+            margin + col_w_time + col_w_child,
+            cur_y,
+            margin + col_w_time + col_w_child,
+            cur_y - row_h,
+        )
+        canvas.line(
+            margin + col_w_time + col_w_child + col_w_support,
+            cur_y,
+            margin + col_w_time + col_w_child + col_w_support,
+            cur_y - row_h,
+        )
 
         # 時間
         canvas.setFillColorRGB(0.1, 0.1, 0.1)
@@ -200,9 +235,15 @@ def render_daily_plan_pdf(plan_data: dict[str, Any]) -> bytes:
         for i, l in enumerate(c_lines[:6]):
             canvas.drawString(margin + col_w_time + 4, cur_y - 11 - (i * 9), l)
         for i, l in enumerate(s_lines[:6]):
-            canvas.drawString(margin + col_w_time + col_w_child + 4, cur_y - 11 - (i * 9), l)
+            canvas.drawString(
+                margin + col_w_time + col_w_child + 4, cur_y - 11 - (i * 9), l
+            )
         for i, l in enumerate(r_lines[:6]):
-            canvas.drawString(margin + col_w_time + col_w_child + col_w_support + 4, cur_y - 11 - (i * 9), l)
+            canvas.drawString(
+                margin + col_w_time + col_w_child + col_w_support + 4,
+                cur_y - 11 - (i * 9),
+                l,
+            )
 
         cur_y -= row_h
 
@@ -220,7 +261,7 @@ def render_daily_plan_pdf(plan_data: dict[str, Any]) -> bytes:
         canvas.drawString(margin + 6, cur_y - 23 - (idx * 9.5), l)
 
     # 6. 捺印欄（右下）
-    cur_y -= (ref_h + 8)
+    cur_y -= ref_h + 8
     stamp_w = 46.0
     stamp_h = 42.0
     stamp_roles = ["園長", "主任", "担任"]
@@ -256,7 +297,9 @@ def render_daily_plan_pdf(plan_data: dict[str, Any]) -> bytes:
         canvas.drawString(margin, page_h - margin - 15, "【参考図表・環境構成】")
         canvas.setFont(FONT, 8.5)
         canvas.setFillColorRGB(0.4, 0.4, 0.4)
-        canvas.drawRightString(page_w - margin, page_h - margin - 15, f"{facility_name} / {title}")
+        canvas.drawRightString(
+            page_w - margin, page_h - margin - 15, f"{facility_name} / {title}"
+        )
 
         canvas.setStrokeColorRGB(0.8, 0.8, 0.8)
         canvas.line(margin, page_h - margin - 22, page_w - margin, page_h - margin - 22)
@@ -282,14 +325,23 @@ def render_daily_plan_pdf(plan_data: dict[str, Any]) -> bytes:
                     cur_att_y = page_h - margin - 25
 
                 canvas.setStrokeColorRGB(0.85, 0.88, 0.90)
-                canvas.rect(margin, cur_att_y - draw_h, draw_w, draw_h, fill=0, stroke=1)
-                canvas.drawImage(img_reader, margin, cur_att_y - draw_h, width=draw_w, height=draw_h, preserveAspectRatio=True)
+                canvas.rect(
+                    margin, cur_att_y - draw_h, draw_w, draw_h, fill=0, stroke=1
+                )
+                canvas.drawImage(
+                    img_reader,
+                    margin,
+                    cur_att_y - draw_h,
+                    width=draw_w,
+                    height=draw_h,
+                    preserveAspectRatio=True,
+                )
 
                 canvas.setFont(FONT, 8.5)
                 canvas.setFillColorRGB(0.2, 0.2, 0.2)
                 canvas.drawString(margin, cur_att_y - draw_h - 12, f"▲ {caption}")
 
-                cur_att_y -= (draw_h + 30)
+                cur_att_y -= draw_h + 30
             except Exception:
                 continue
 

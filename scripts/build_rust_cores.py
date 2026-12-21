@@ -44,7 +44,10 @@ def build_one(crate: str, install: bool) -> None:
     dist_dir = crate_dir / "dist"
     dist_dir.mkdir(exist_ok=True)
 
-    _run([sys.executable, "-m", "maturin", "build", "--release", "-o", "dist"], cwd=crate_dir)
+    _run(
+        [sys.executable, "-m", "maturin", "build", "--release", "-o", "dist"],
+        cwd=crate_dir,
+    )
     if not install:
         wheel = _find_latest_wheel(dist_dir)
         print(f"[build_rust_cores] skip install (wheel: {wheel})")
@@ -52,14 +55,24 @@ def build_one(crate: str, install: bool) -> None:
 
     wheel = _find_latest_wheel(dist_dir)
     _run(
-        [sys.executable, "-m", "pip", "install", "--force-reinstall", "--no-deps", str(wheel)],
+        [
+            sys.executable,
+            "-m",
+            "pip",
+            "install",
+            "--force-reinstall",
+            "--no-deps",
+            str(wheel),
+        ],
         cwd=crate_dir,
     )
     print(f"[build_rust_cores] installed: {wheel.name}")
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Build & install Rust cores via maturin")
+    parser = argparse.ArgumentParser(
+        description="Build & install Rust cores via maturin"
+    )
     parser.add_argument(
         "--crate",
         choices=(*CRATES, "all"),

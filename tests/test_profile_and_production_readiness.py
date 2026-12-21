@@ -36,7 +36,9 @@ def test_profile_cloud_enables_distributed_subsystems(monkeypatch):
     monkeypatch.delenv("HOIKUICT_USE_REDIS", raising=False)
     monkeypatch.delenv("HOIKUICT_TENANT_DB_MODE", raising=False)
     monkeypatch.delenv("HOIKUICT_USE_SERVERLESS_SOLVER", raising=False)
-    monkeypatch.setenv("HOIKUICT_SERVERLESS_SOLVER_URL", "https://solver.example.internal")
+    monkeypatch.setenv(
+        "HOIKUICT_SERVERLESS_SOLVER_URL", "https://solver.example.internal"
+    )
 
     assert profile_config.get_active_profile() == profile_config.ProfileMode.CLOUD
     assert profile_config.should_use_redis() is True

@@ -11,7 +11,6 @@ from ..contracts import DocumentStatus
 from ..db_models import PlanDocumentRow, PlanReviewNotificationRow
 from ..models import PlanDocument
 
-
 REVIEW_REQUEST = "review_request"
 REAPPROVAL_REQUEST = "reapproval_request"
 REVIEW_OUTCOME = "review_outcome"
@@ -105,7 +104,10 @@ def create_review_outcome_notification(
     creator = session.get(User, creator_id)
     if creator is None or not creator.is_active:
         return None
-    if decision_status == "reopened" and creator.staff_role not in {"admin", "can_edit"}:
+    if decision_status == "reopened" and creator.staff_role not in {
+        "admin",
+        "can_edit",
+    }:
         return None
     notification = session.exec(
         select(PlanReviewNotificationRow).where(
@@ -137,14 +139,19 @@ def create_review_outcome_notification(
 
 
 def withdraw_reapproval_notifications(
-    session: Session, document_id: int, revision_id: int | None, actor_name: str,
+    session: Session,
+    document_id: int,
+    revision_id: int | None,
+    actor_name: str,
 ) -> None:
     """Replace this round's pending requests with a withdrawal notice for each reviewer."""
-    notifications = session.exec(select(PlanReviewNotificationRow).where(
-        PlanReviewNotificationRow.document_id == document_id,
-        PlanReviewNotificationRow.review_revision_id == revision_id,
-        PlanReviewNotificationRow.notification_kind == REAPPROVAL_REQUEST,
-    )).all()
+    notifications = session.exec(
+        select(PlanReviewNotificationRow).where(
+            PlanReviewNotificationRow.document_id == document_id,
+            PlanReviewNotificationRow.review_revision_id == revision_id,
+            PlanReviewNotificationRow.notification_kind == REAPPROVAL_REQUEST,
+        )
+    ).all()
     now = utc_now()
     for notification in notifications:
         notification.notification_kind = REVIEW_OUTCOME

@@ -7,7 +7,7 @@ from uuid import uuid4
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
 from auth import Role, StaffUser, get_current_staff_user
 from database import get_session
@@ -29,7 +29,9 @@ class StaffPaidLeaveTests(unittest.TestCase):
         self.app.include_router(paid_leave_router)
 
         self.staff_user_id = uuid4()
-        self.staff_user = StaffUser(role=Role.CAN_EDIT, name="保育士A", user_id=self.staff_user_id)
+        self.staff_user = StaffUser(
+            role=Role.CAN_EDIT, name="保育士A", user_id=self.staff_user_id
+        )
         self.admin_user = StaffUser(role=Role.ADMIN, name="園長", user_id=uuid4())
 
         self.current_user = self.staff_user
@@ -201,7 +203,10 @@ class StaffPaidLeaveTests(unittest.TestCase):
             follow_redirects=False,
         )
         self.assertEqual(r_approve_fail.status_code, 400)
-        self.assertIn("有給残日数が不足しているため承認できません", r_approve_fail.json()["detail"])
+        self.assertIn(
+            "有給残日数が不足しているため承認できません",
+            r_approve_fail.json()["detail"],
+        )
 
         with Session(self.engine) as session:
             req_check = session.get(StaffPaidLeaveRequest, req_id)

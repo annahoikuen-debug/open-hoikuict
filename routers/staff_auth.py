@@ -3,11 +3,9 @@ from datetime import date, timedelta
 from urllib.parse import urlencode
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Form, Request, HTTPException
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlmodel import Session, select
-
-from rate_limiter import RateLimiter
 
 from auth import (
     Role,
@@ -26,15 +24,15 @@ from local_auth import (
     ACTION_CODE_TTL_MINUTES,
     ACTIVATION_FAILURE_MESSAGE,
     LOGIN_FAILURE_MESSAGE,
-    PRINCIPAL_STAFF,
-    RESET_FAILURE_MESSAGE,
-    _add_event,
-    _token_hash,
-    AuthenticationFailed,
-    LoginThrottled,
     MFA_CODE_TTL,
     MFA_CODE_TTL_MINUTES,
+    PRINCIPAL_STAFF,
+    RESET_FAILURE_MESSAGE,
+    AuthenticationFailed,
+    LoginThrottled,
     PasswordPolicyError,
+    _add_event,
+    _token_hash,
     activate_staff_password,
     authenticate_staff,
     disable_staff_authentication,
@@ -53,6 +51,7 @@ from models import (
     USER_SOURCE_MANUAL,
     USER_SOURCE_SYSTEM,
     USER_SOURCE_WEB_DEMO,
+    AuthSession,
     Classroom,
     PasswordCredential,
     StaffClassroomAssignment,
@@ -61,25 +60,24 @@ from models import (
     StaffPermissionChangeLog,
     StaffSessionTimeout,
     User,
-    AuthSession,
 )
+from rate_limiter import RateLimiter
 from security_config import secure_cookie_enabled
+from staff_auth_handout import prepare_staff_code_handout, staff_code_handout_details
 from staff_permissions import (
     STAFF_PERMISSION_DEFINITIONS,
     add_permission_change_logs,
     require_live_admin,
 )
-from staff_user_service import list_active_staff_users
-from staff_auth_handout import prepare_staff_code_handout, staff_code_handout_details
 from staff_recovery import (
     RECOVERY_FAILURE,
     REQUEST_ACCEPTED,
     complete_admin_password_recovery,
     request_admin_password_recovery,
 )
+from staff_user_service import list_active_staff_users
 from time_utils import local_today, utc_now
 from url_utils import safe_internal_redirect
-
 
 router = APIRouter(prefix="/staff", tags=["staff-auth"])
 mock_login_router = APIRouter(prefix="/staff", tags=["staff-auth-mock"])
@@ -313,6 +311,7 @@ def local_staff_login(
 ):
     # IPアドレス単位のレート制限
     from rate_limiter import client_ip
+
     ip_key = f"staff_login_ip:{client_ip(request)}"
     allowed, retry_after = STAFF_LOGIN_RATE_LIMITER_IP.check(ip_key)
     if not allowed:
@@ -321,7 +320,9 @@ def local_staff_login(
             "staff_auth/login_password.html",
             {
                 "request": request,
-                "redirect_to": safe_internal_redirect(redirect_to, DEFAULT_STAFF_REDIRECT),
+                "redirect_to": safe_internal_redirect(
+                    redirect_to, DEFAULT_STAFF_REDIRECT
+                ),
                 "login_id": login_id,
                 "form_error": "ログイン試行回数が上限に達しました。しばらくお待ちください。",
                 "csrf_token": getattr(request.state, "csrf_token", ""),
@@ -333,14 +334,18 @@ def local_staff_login(
 
     # ユーザーアカウント単位のレート制限
     account_key = f"staff_login_account:{login_id.strip().lower()}"
-    account_allowed, account_retry_after = STAFF_LOGIN_RATE_LIMITER_ACCOUNT.check(account_key)
+    account_allowed, account_retry_after = STAFF_LOGIN_RATE_LIMITER_ACCOUNT.check(
+        account_key
+    )
     if not account_allowed:
         response = templates.TemplateResponse(
             request,
             "staff_auth/login_password.html",
             {
                 "request": request,
-                "redirect_to": safe_internal_redirect(redirect_to, DEFAULT_STAFF_REDIRECT),
+                "redirect_to": safe_internal_redirect(
+                    redirect_to, DEFAULT_STAFF_REDIRECT
+                ),
                 "login_id": login_id,
                 "form_error": "このアカウントのログイン試行回数が上限に達しました。しばらくお待ちください。",
                 "csrf_token": getattr(request.state, "csrf_token", ""),
@@ -559,9 +564,12 @@ def staff_mfa_verify_submit(
     )
     session.add(auth_session)
     session.flush()
-    session.add(StaffSessionTimeout(
-        token_hash=auth_session.token_hash, idle_minutes=policy.idle_minutes,
-    ))
+    session.add(
+        StaffSessionTimeout(
+            token_hash=auth_session.token_hash,
+            idle_minutes=policy.idle_minutes,
+        )
+    )
     _add_event(
         session,
         event_type="login",
@@ -779,8 +787,13 @@ def local_staff_password_reset(
 
 def _render_recovery(request, template, *, status_code=200, **context):
     response = templates.TemplateResponse(
-        request, template,
-        {"request": request, "csrf_token": getattr(request.state, "csrf_token", ""), **context},
+        request,
+        template,
+        {
+            "request": request,
+            "csrf_token": getattr(request.state, "csrf_token", ""),
+            **context,
+        },
         status_code=status_code,
     )
     response.headers["Referrer-Policy"] = "no-referrer"
@@ -788,45 +801,79 @@ def _render_recovery(request, template, *, status_code=200, **context):
     return _no_store(response)
 
 
-@local_login_router.get("/forgot-password", response_class=HTMLResponse,
-                        dependencies=[Depends(require_local_staff_auth)])
+@local_login_router.get(
+    "/forgot-password",
+    response_class=HTMLResponse,
+    dependencies=[Depends(require_local_staff_auth)],
+)
 def staff_forgot_password_page(request: Request):
     return _render_recovery(
-        request, "staff_auth/forgot_password.html",
+        request,
+        "staff_auth/forgot_password.html",
         notice=REQUEST_ACCEPTED if request.query_params.get("requested") == "1" else "",
     )
 
 
-@local_login_router.post("/forgot-password", dependencies=[Depends(require_local_staff_auth)])
+@local_login_router.post(
+    "/forgot-password", dependencies=[Depends(require_local_staff_auth)]
+)
 def staff_forgot_password_request(
-    request: Request, email: str = Form(""), session: Session = Depends(get_session),
+    request: Request,
+    email: str = Form(""),
+    session: Session = Depends(get_session),
 ):
     request_admin_password_recovery(session, email, request)
-    return _no_store(RedirectResponse("/staff/forgot-password?requested=1", status_code=303))
+    return _no_store(
+        RedirectResponse("/staff/forgot-password?requested=1", status_code=303)
+    )
 
 
-@local_login_router.get("/recover-password", response_class=HTMLResponse,
-                        dependencies=[Depends(require_local_staff_auth)])
+@local_login_router.get(
+    "/recover-password",
+    response_class=HTMLResponse,
+    dependencies=[Depends(require_local_staff_auth)],
+)
 def staff_recover_password_page(request: Request):
-    return _render_recovery(request, "staff_auth/recover_password.html", token="", form_error="")
+    return _render_recovery(
+        request, "staff_auth/recover_password.html", token="", form_error=""
+    )
 
 
-@local_login_router.post("/recover-password", response_class=HTMLResponse,
-                         dependencies=[Depends(require_local_staff_auth)])
+@local_login_router.post(
+    "/recover-password",
+    response_class=HTMLResponse,
+    dependencies=[Depends(require_local_staff_auth)],
+)
 def staff_recover_password_submit(
-    request: Request, token: str = Form(""), password: str = Form(""),
-    password_confirmation: str = Form(""), session: Session = Depends(get_session),
+    request: Request,
+    token: str = Form(""),
+    password: str = Form(""),
+    password_confirmation: str = Form(""),
+    session: Session = Depends(get_session),
 ):
     try:
         complete_admin_password_recovery(
-            session, token=token, password=password, password_confirmation=password_confirmation,
+            session,
+            token=token,
+            password=password,
+            password_confirmation=password_confirmation,
         )
     except AuthenticationFailed:
-        return _render_recovery(request, "staff_auth/recover_password.html", status_code=400,
-                                token="", form_error=RECOVERY_FAILURE)
+        return _render_recovery(
+            request,
+            "staff_auth/recover_password.html",
+            status_code=400,
+            token="",
+            form_error=RECOVERY_FAILURE,
+        )
     except PasswordPolicyError as exc:
-        return _render_recovery(request, "staff_auth/recover_password.html", status_code=400,
-                                token=token, form_error=str(exc))
+        return _render_recovery(
+            request,
+            "staff_auth/recover_password.html",
+            status_code=400,
+            token=token,
+            form_error=str(exc),
+        )
     response = RedirectResponse("/staff/login?password_reset=1", status_code=303)
     clear_staff_cookies(response, request)
     return _no_store(response)
@@ -949,13 +996,18 @@ def remove_staff_user_from_list(
     if user is None:
         raise HTTPException(404, "職員が見つかりません。")
     error = _role_change_error(
-        session=session, target_user=user, current_user=current_user,
-        next_role=user.staff_role, next_is_active=False,
+        session=session,
+        target_user=user,
+        current_user=current_user,
+        next_role=user.staff_role,
+        next_is_active=False,
     )
     if error:
         raise HTTPException(400, error)
     if user.is_active:
-        add_permission_change_logs(session, target_user=user, actor=actor, changes=[("is_active", True, False)])
+        add_permission_change_logs(
+            session, target_user=user, actor=actor, changes=[("is_active", True, False)]
+        )
         user.is_active = False
         user.updated_at = utc_now()
         session.add(user)
@@ -1146,7 +1198,9 @@ def staff_permissions_page(
     current_user=Depends(get_current_staff_user),
 ):
     require_live_admin(session, current_user)
-    selected_role = role if role in {value for value, _label in STAFF_ROLE_OPTIONS} else ""
+    selected_role = (
+        role if role in {value for value, _label in STAFF_ROLE_OPTIONS} else ""
+    )
     selected_status = status if status in {"all", "active", "inactive"} else "active"
     query = q.strip().casefold()
 
@@ -1177,8 +1231,7 @@ def staff_permissions_page(
         latest_log_by_user.setdefault(log.target_user_id, log)
 
     rows = [
-        {"user": user, "latest_log": latest_log_by_user.get(user.id)}
-        for user in users
+        {"user": user, "latest_log": latest_log_by_user.get(user.id)} for user in users
     ]
     return templates.TemplateResponse(
         request,
@@ -1189,7 +1242,11 @@ def staff_permissions_page(
             "rows": rows,
             "permission_definitions": STAFF_PERMISSION_DEFINITIONS,
             "staff_role_options": STAFF_ROLE_OPTIONS,
-            "filters": {"q": q.strip(), "role": selected_role, "status": selected_status},
+            "filters": {
+                "q": q.strip(),
+                "role": selected_role,
+                "status": selected_status,
+            },
             "message": request.query_params.get("message", ""),
             "error": request.query_params.get("error", ""),
         },
@@ -1277,7 +1334,9 @@ def update_staff_permissions(
     target_user.updated_at = utc_now()
     session.add(target_user)
     commit_with_retry(session)
-    return _permissions_redirect(message=f"{target_user.display_name}さんの権限を更新しました。")
+    return _permissions_redirect(
+        message=f"{target_user.display_name}さんの権限を更新しました。"
+    )
 
 
 @router.get("/users/new", response_class=HTMLResponse)

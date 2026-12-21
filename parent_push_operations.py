@@ -21,7 +21,6 @@ from models import (
 )
 from time_utils import ensure_utc, ensure_utc_from_local, local_today, utc_now
 
-
 logger = logging.getLogger(__name__)
 PARENT_PUSH_RETENTION_DAYS = 90
 
@@ -56,7 +55,9 @@ def build_parent_push_daily_metrics(
 ) -> ParentPushDailyMetrics:
     target_day = day or local_today()
     start_at = ensure_utc_from_local(datetime.combine(target_day, time.min))
-    end_at = ensure_utc_from_local(datetime.combine(target_day + timedelta(days=1), time.min))
+    end_at = ensure_utc_from_local(
+        datetime.combine(target_day + timedelta(days=1), time.min)
+    )
 
     notifications = session.exec(
         select(ParentNotification).where(

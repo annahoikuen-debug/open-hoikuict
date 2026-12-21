@@ -1,4 +1,5 @@
 from uuid import uuid4
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
@@ -18,7 +19,9 @@ def test_setup():
     unique_suffix = admin_user_id.hex[:8]
     with Session(engine) as session:
         # Clear old export logs
-        for log in session.exec(select(DocumentExportLog).where(DocumentExportLog.export_type == "nushift")).all():
+        for log in session.exec(
+            select(DocumentExportLog).where(DocumentExportLog.export_type == "nushift")
+        ).all():
             session.delete(log)
 
         admin = User(

@@ -77,9 +77,15 @@ def _csrf_headers(client: TestClient, plan_id: int) -> tuple[str, dict[str, str]
 
 def test_compute_suggestion_id_is_deterministic() -> None:
     """1. 同じサジェスト内容は同一 ID になる（type+対象日+対象のハッシュ）."""
-    id1 = compute_suggestion_id("SHIFT_REQUEST_CONCESSION", "2026-12-08", ["staff_b", "staff_a"])
-    id2 = compute_suggestion_id("SHIFT_REQUEST_CONCESSION", "2026-12-08", ["staff_a", "staff_b"])
-    id3 = compute_suggestion_id("EXTERNAL_OR_OVERTIME", "2026-12-08", ["staff_a", "staff_b"])
+    id1 = compute_suggestion_id(
+        "SHIFT_REQUEST_CONCESSION", "2026-12-08", ["staff_b", "staff_a"]
+    )
+    id2 = compute_suggestion_id(
+        "SHIFT_REQUEST_CONCESSION", "2026-12-08", ["staff_a", "staff_b"]
+    )
+    id3 = compute_suggestion_id(
+        "EXTERNAL_OR_OVERTIME", "2026-12-08", ["staff_a", "staff_b"]
+    )
 
     assert id1 == id2
     assert id1.startswith("sg_")
@@ -197,7 +203,10 @@ def test_hold_persists_until_resolved_and_shows_stale_days() -> None:
 
         state2 = get_plan_suggestions_with_state(session, plan)
         assert state2["suggestions"] == []
-        assert any(h.action == "resolved" and h.suggestion_id == sg_id for h in state2["history"])
+        assert any(
+            h.action == "resolved" and h.suggestion_id == sg_id
+            for h in state2["history"]
+        )
 
 
 def test_reject_records_reason_and_attaches_prev_rejected_to_same_type() -> None:
@@ -258,7 +267,10 @@ def test_reject_records_reason_and_attaches_prev_rejected_to_same_type() -> None
         plan_obj = session.get(ShiftPlans, plan_id)
         state = get_plan_suggestions_with_state(session, plan_obj)
         sg2_state = next(s for s in state["suggestions"] if s["id"] == sg2_id)
-        assert sg2_state["prev_rejected_reason"] == "職員の事情（冠婚葬祭・体調等）により打診不可（家庭事情）"
+        assert (
+            sg2_state["prev_rejected_reason"]
+            == "職員の事情（冠婚葬祭・体調等）により打診不可（家庭事情）"
+        )
 
 
 def test_history_visible_on_plan_detail_and_unauthorized_user_forbidden() -> None:
@@ -333,7 +345,13 @@ def test_diagnostics_pipeline_output_structure_preserved() -> None:
 
         fake_result = SimpleNamespace(
             overconstrained_shortfalls=[
-                {"day": "2026-12-25", "slot": "08:30", "needed": 3, "assigned": 2, "deficit": 1}
+                {
+                    "day": "2026-12-25",
+                    "slot": "08:30",
+                    "needed": 3,
+                    "assigned": 2,
+                    "deficit": 1,
+                }
             ],
             score=SimpleNamespace(is_feasible=False, indictments={}),
         )

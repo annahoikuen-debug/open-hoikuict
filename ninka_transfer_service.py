@@ -1,22 +1,20 @@
 from __future__ import annotations
 
+import json
+import re
 from dataclasses import dataclass
 from datetime import date
 from io import BytesIO
-import json
 from posixpath import dirname, join, normpath
-import re
 from typing import Any
 from xml.etree import ElementTree as ET
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from sqlmodel import Session, select
 
+from models import Child, ChildStatus
 from rust_core_bridge import get_core as _get_rust_core
 from time_utils import local_now, local_today
-
-from models import Child, ChildStatus
-
 
 SPREADSHEET_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 OFFICE_REL_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -65,7 +63,9 @@ def build_ninka_xlsx_content(
 ) -> tuple[bytes, NinkaExportSummary]:
     resolved_as_of = as_of or local_today()
     resolved_fiscal_year = fiscal_year or default_fiscal_year(resolved_as_of)
-    summary = _summarize_children(session, fiscal_year=resolved_fiscal_year, as_of=resolved_as_of)
+    summary = _summarize_children(
+        session, fiscal_year=resolved_fiscal_year, as_of=resolved_as_of
+    )
 
     sheet4_updates: dict[str, int] = {}
     for bucket in summary.buckets:
@@ -88,7 +88,9 @@ def build_ninka_xlsx_content(
     return _rewrite_xlsx(template_content, updates), summary
 
 
-def _summarize_children(session: Session, *, fiscal_year: int, as_of: date) -> NinkaExportSummary:
+def _summarize_children(
+    session: Session, *, fiscal_year: int, as_of: date
+) -> NinkaExportSummary:
     fiscal_start = date(fiscal_year, 4, 1)
     children = session.exec(
         select(Child)
@@ -104,16 +106,22 @@ def _summarize_children(session: Session, *, fiscal_year: int, as_of: date) -> N
                     {
                         "birthDate": c.birth_date.isoformat(),
                         "enrollmentDate": c.enrollment_date.isoformat(),
-                        "withdrawalDate": c.withdrawal_date.isoformat() if c.withdrawal_date else None,
+                        "withdrawalDate": c.withdrawal_date.isoformat()
+                        if c.withdrawal_date
+                        else None,
                         "classroomId": c.classroom_id,
-                        "status": c.status.value if hasattr(c.status, "value") else str(c.status),
+                        "status": c.status.value
+                        if hasattr(c.status, "value")
+                        else str(c.status),
                     }
                     for c in children
                 ],
                 "fiscalYear": fiscal_year,
                 "asOf": as_of.isoformat(),
             }
-            raw = core.certification_summarize_ninka_json(json.dumps(payload, ensure_ascii=False))
+            raw = core.certification_summarize_ninka_json(
+                json.dumps(payload, ensure_ascii=False)
+            )
             result = json.loads(raw) if isinstance(raw, str) else raw
             buckets = tuple(
                 NinkaAgeBucket(
@@ -147,7 +155,11 @@ def _summarize_children(session: Session, *, fiscal_year: int, as_of: date) -> N
             classroom_ids[age].add(child.classroom_id)
 
     buckets = tuple(
-        NinkaAgeBucket(age=age, child_count=child_counts[age], classroom_count=len(classroom_ids[age]))
+        NinkaAgeBucket(
+            age=age,
+            child_count=child_counts[age],
+            classroom_count=len(classroom_ids[age]),
+        )
         for age in sorted(AGE_ROWS)
     )
     return NinkaExportSummary(
@@ -160,8 +172,10 @@ def _summarize_children(session: Session, *, fiscal_year: int, as_of: date) -> N
 
 
 def _fiscal_age(birth_date: date, fiscal_start: date) -> int:
-    age = fiscal_start.year - birth_date.year - (
-        (fiscal_start.month, fiscal_start.day) < (birth_date.month, birth_date.day)
+    age = (
+        fiscal_start.year
+        - birth_date.year
+        - ((fiscal_start.month, fiscal_start.day) < (birth_date.month, birth_date.day))
     )
     return min(5, max(0, age))
 
@@ -187,11 +201,18 @@ def _rewrite_xlsx(template_content: bytes, updates: dict[str, dict[str, Any]]) -
 
     with source:
         sheet_paths = _sheet_paths_by_name(source)
-        missing_sheets = [sheet_name for sheet_name in updates if sheet_name not in sheet_paths]
+        missing_sheets = [
+            sheet_name for sheet_name in updates if sheet_name not in sheet_paths
+        ]
         if missing_sheets:
-            raise ValueError(f"認可施設帳票の必須シートが見つかりません: {', '.join(missing_sheets)}")
+            raise ValueError(
+                f"認可施設帳票の必須シートが見つかりません: {', '.join(missing_sheets)}"
+            )
 
-        updates_by_path = {sheet_paths[sheet_name]: sheet_updates for sheet_name, sheet_updates in updates.items()}
+        updates_by_path = {
+            sheet_paths[sheet_name]: sheet_updates
+            for sheet_name, sheet_updates in updates.items()
+        }
         output = BytesIO()
         with ZipFile(output, mode="w", compression=ZIP_DEFLATED) as destination:
             for item in source.infolist():
@@ -216,7 +237,9 @@ def _sheet_paths_by_name(archive: ZipFile) -> dict[str, str]:
     }
 
     sheet_paths: dict[str, str] = {}
-    for sheet in workbook_root.findall(f"{{{SPREADSHEET_NS}}}sheets/{{{SPREADSHEET_NS}}}sheet"):
+    for sheet in workbook_root.findall(
+        f"{{{SPREADSHEET_NS}}}sheets/{{{SPREADSHEET_NS}}}sheet"
+    ):
         relationship_id = sheet.attrib.get(f"{{{OFFICE_REL_NS}}}id")
         if relationship_id and relationship_id in rel_targets:
             sheet_paths[sheet.attrib["name"]] = rel_targets[relationship_id]

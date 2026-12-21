@@ -27,21 +27,43 @@ from youtube_utils import extract_youtube_video_id
 def test_extract_youtube_video_id():
     """Various YouTube URL formats parsing test."""
     # Standard watch URL
-    assert extract_youtube_video_id("https://www.youtube.com/watch?v=dQw4w9WgXcQ") == "dQw4w9WgXcQ"
+    assert (
+        extract_youtube_video_id("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+        == "dQw4w9WgXcQ"
+    )
     # With extra query params
-    assert extract_youtube_video_id("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s&feature=shared") == "dQw4w9WgXcQ"
+    assert (
+        extract_youtube_video_id(
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s&feature=shared"
+        )
+        == "dQw4w9WgXcQ"
+    )
     # Short URL
     assert extract_youtube_video_id("https://youtu.be/dQw4w9WgXcQ") == "dQw4w9WgXcQ"
-    assert extract_youtube_video_id("https://youtu.be/dQw4w9WgXcQ?t=10") == "dQw4w9WgXcQ"
+    assert (
+        extract_youtube_video_id("https://youtu.be/dQw4w9WgXcQ?t=10") == "dQw4w9WgXcQ"
+    )
     # Mobile URL
-    assert extract_youtube_video_id("https://m.youtube.com/watch?v=dQw4w9WgXcQ") == "dQw4w9WgXcQ"
+    assert (
+        extract_youtube_video_id("https://m.youtube.com/watch?v=dQw4w9WgXcQ")
+        == "dQw4w9WgXcQ"
+    )
     # Embed URLs
-    assert extract_youtube_video_id("https://www.youtube.com/embed/dQw4w9WgXcQ") == "dQw4w9WgXcQ"
-    assert extract_youtube_video_id("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ") == "dQw4w9WgXcQ"
+    assert (
+        extract_youtube_video_id("https://www.youtube.com/embed/dQw4w9WgXcQ")
+        == "dQw4w9WgXcQ"
+    )
+    assert (
+        extract_youtube_video_id("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ")
+        == "dQw4w9WgXcQ"
+    )
     # Raw 11-char ID
     assert extract_youtube_video_id("dQw4w9WgXcQ") == "dQw4w9WgXcQ"
     # Shorts URL
-    assert extract_youtube_video_id("https://www.youtube.com/shorts/dQw4w9WgXcQ") == "dQw4w9WgXcQ"
+    assert (
+        extract_youtube_video_id("https://www.youtube.com/shorts/dQw4w9WgXcQ")
+        == "dQw4w9WgXcQ"
+    )
 
     # Invalid cases
     assert extract_youtube_video_id("") is None
@@ -306,7 +328,9 @@ def test_videos_pagination_and_oembed_preview():
     resp_empty = client.get("/videos/oembed-preview")
     assert resp_empty.status_code == 422
 
-    resp_invalid = client.get("/videos/oembed-preview?url=https://example.com/not-youtube")
+    resp_invalid = client.get(
+        "/videos/oembed-preview?url=https://example.com/not-youtube"
+    )
     assert resp_invalid.status_code == 400
 
 
@@ -335,4 +359,3 @@ def test_storage_driver_abstraction(tmp_path):
     assert driver.delete(test_rel) is True
     assert driver.exists(test_rel) is False
     assert driver.delete(test_rel) is False
-

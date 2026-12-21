@@ -80,7 +80,9 @@ def _validate_classroom_input(
     if display_order < 1:
         return "表示順は 1 以上で入力してください。"
 
-    existing = session.exec(select(Classroom).where(Classroom.name == normalized_name)).first()
+    existing = session.exec(
+        select(Classroom).where(Classroom.name == normalized_name)
+    ).first()
     if existing and existing.id != classroom_id:
         return "同じクラス名がすでに登録されています。"
     return None
@@ -94,7 +96,9 @@ def classroom_list(
 ):
     classrooms = _all_classrooms(session)
     enrolled_child_counts = {
-        classroom.id: sum(child.status == ChildStatus.enrolled for child in classroom.children)
+        classroom.id: sum(
+            child.status == ChildStatus.enrolled for child in classroom.children
+        )
         for classroom in classrooms
     }
     return templates.TemplateResponse(
@@ -135,7 +139,9 @@ def create_classroom(
 ):
     require_can_edit(current_user)
 
-    validation_error = _validate_classroom_input(session, name=name, display_order=display_order)
+    validation_error = _validate_classroom_input(
+        session, name=name, display_order=display_order
+    )
     if validation_error:
         return _render_form(
             request,

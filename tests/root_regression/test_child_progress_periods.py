@@ -1,10 +1,12 @@
 """Regression coverage for writing and editing a completed period's child record."""
+
+import unittest
 from datetime import date
 from html.parser import HTMLParser
 from unittest.mock import patch
-import unittest
 from uuid import uuid4
 
+import test_child_records as fixtures
 from sqlmodel import Session, select
 
 from auth import Role, StaffUser
@@ -12,7 +14,6 @@ from child_records.models import ChildObservationLog, ChildRecordSettingVersion
 from child_records.settings import default_config
 from models import Child, ChildStatus
 from plan_docs.db_models import PlanDocumentRow, PlanRevisionRow
-import test_child_records as fixtures
 
 
 class FormInputs(HTMLParser):
@@ -33,7 +34,9 @@ class FormInputs(HTMLParser):
 class ChildProgressPeriodTests(unittest.TestCase):
     def setUp(self):
         fixtures.ChildRecordFeatureTests.setUp(self)
-        self.clock = patch("child_records.router.local_today", return_value=date(2026, 10, 8))
+        self.clock = patch(
+            "child_records.router.local_today", return_value=date(2026, 10, 8)
+        )
         self.clock.start()
         self.addCleanup(self.clock.stop)
         self.addCleanup(self.engine.dispose)
@@ -48,24 +51,45 @@ class ChildProgressPeriodTests(unittest.TestCase):
         with Session(self.engine) as session:
             setting = session.exec(select(ChildRecordSettingVersion)).first()
             if setting is None:
-                setting = ChildRecordSettingVersion(version_no=1, effective_from=date(2000, 1, 1), config=config)
+                setting = ChildRecordSettingVersion(
+                    version_no=1, effective_from=date(2000, 1, 1), config=config
+                )
             else:
                 setting.config = config
             session.add(setting)
             session.commit()
 
     def form(self, **params):
-        response = self.client.get(self.url + "/new", params=params, follow_redirects=False)
+        response = self.client.get(
+            self.url + "/new", params=params, follow_redirects=False
+        )
         self.assertEqual(response.status_code, 200)
         return response, FormInputs(response.text)
 
     def payload(self, fields, **extra):
-        data = {k: v for k, v in fields.values.items() if k in {
-            "period_start", "period_end", "cycle_key", "document_id", "lock_version", "continue_url"}}
-        return {**data, "body_progress_children_overview": "調査用の子どもの姿", **extra}
+        data = {
+            k: v
+            for k, v in fields.values.items()
+            if k
+            in {
+                "period_start",
+                "period_end",
+                "cycle_key",
+                "document_id",
+                "lock_version",
+                "continue_url",
+            }
+        }
+        return {
+            **data,
+            "body_progress_children_overview": "調査用の子どもの姿",
+            **extra,
+        }
 
     def save(self, fields, **extra):
-        return self.client.post(self.url, data=self.payload(fields, **extra), follow_redirects=False)
+        return self.client.post(
+            self.url, data=self.payload(fields, **extra), follow_redirects=False
+        )
 
     def rows(self):
         with Session(self.engine) as session:
@@ -73,31 +97,53 @@ class ChildProgressPeriodTests(unittest.TestCase):
 
     def log(self, day, body):
         with Session(self.engine) as session:
-            log = ChildObservationLog(child_id=self.child_id, observed_on=day, child_state=body,
-                visibility="shared", sensitivity="normal", created_by_name="調査用")
+            log = ChildObservationLog(
+                child_id=self.child_id,
+                observed_on=day,
+                child_state=body,
+                visibility="shared",
+                sensitivity="normal",
+                created_by_name="調査用",
+            )
             session.add(log)
             session.commit()
             session.refresh(log)
             return log.id
 
     def test_monthly_defaults_follow_the_previous_month_across_years(self):
-        for today, start, end in [(date(2026, 10, 8), "2026-09-01", "2026-09-30"),
-                                 (date(2027, 1, 8), "2026-12-01", "2026-12-31"),
-                                 (date(2027, 4, 8), "2027-03-01", "2027-03-31")]:
+        for today, start, end in [
+            (date(2026, 10, 8), "2026-09-01", "2026-09-30"),
+            (date(2027, 1, 8), "2026-12-01", "2026-12-31"),
+            (date(2027, 4, 8), "2027-03-01", "2027-03-31"),
+        ]:
             # execnet (pytest-xdist) が datetime.date をシリアライズできないため
             # subTest のパラメータは ISO 文字列で渡す (SEC03)。
-            with self.subTest(today=today.isoformat()), patch("child_records.router.local_today", return_value=today):
+            with (
+                self.subTest(today=today.isoformat()),
+                patch("child_records.router.local_today", return_value=today),
+            ):
                 _, fields = self.form()
-                self.assertEqual((fields.values["period_start"], fields.values["period_end"]), (start, end))
+                self.assertEqual(
+                    (fields.values["period_start"], fields.values["period_end"]),
+                    (start, end),
+                )
 
     def test_quarterly_waits_for_the_whole_period_to_finish(self):
         self.set_config(default_config())
-        for today, start, end in [(date(2026, 10, 8), "2026-07-01", "2026-09-30"),
-                                 (date(2026, 11, 8), "2026-07-01", "2026-09-30"),
-                                 (date(2027, 4, 8), "2027-01-01", "2027-03-31")]:
-            with self.subTest(today=today.isoformat()), patch("child_records.router.local_today", return_value=today):
+        for today, start, end in [
+            (date(2026, 10, 8), "2026-07-01", "2026-09-30"),
+            (date(2026, 11, 8), "2026-07-01", "2026-09-30"),
+            (date(2027, 4, 8), "2027-01-01", "2027-03-31"),
+        ]:
+            with (
+                self.subTest(today=today.isoformat()),
+                patch("child_records.router.local_today", return_value=today),
+            ):
                 _, fields = self.form()
-                self.assertEqual((fields.values["period_start"], fields.values["period_end"]), (start, end))
+                self.assertEqual(
+                    (fields.values["period_start"], fields.values["period_end"]),
+                    (start, end),
+                )
 
     def test_selected_month_controls_form_logs_dashboard_and_filters(self):
         self.log(date(2026, 9, 3), "SEPTEMBER_LOG")
@@ -110,10 +156,16 @@ class ChildProgressPeriodTests(unittest.TestCase):
         self.assertIn("OCTOBER_LOG", october.text)
         self.assertNotIn("SEPTEMBER_LOG", october.text)
         self.assertEqual(self.save(fields).status_code, 303)
-        dashboard = self.client.get("/child-records/progress", params={"target_month": "2026-09", "status": "draft"})
+        dashboard = self.client.get(
+            "/child-records/progress",
+            params={"target_month": "2026-09", "status": "draft"},
+        )
         self.assertIn("続きを入力", dashboard.text)
         self.assertIn('name="target_month" value="2026-09"', dashboard.text)
-        october_dash = self.client.get("/child-records/progress", params={"target_month": "2026-10", "status": "draft"})
+        october_dash = self.client.get(
+            "/child-records/progress",
+            params={"target_month": "2026-10", "status": "draft"},
+        )
         self.assertIn("条件に一致する園児はいません", october_dash.text)
 
     def test_legacy_manual_record_is_opened_and_updated_without_duplicate(self):
@@ -142,10 +194,18 @@ class ChildProgressPeriodTests(unittest.TestCase):
     def test_client_cycle_key_is_ignored_and_second_create_preserves_input(self):
         log_id = self.log(date(2026, 9, 10), "根拠の記録")
         _, fields = self.form()
-        self.assertEqual(self.save(fields, cycle_key="arbitrary-input").status_code, 303)
-        self.assertEqual(self.rows()[0].record_cycle_key, "fy2026:2026-09-01:2026-09-30")
-        duplicate = self.save(fields, cycle_key="manual:2026-09-01:2026-09-30", source_log_ids=[str(log_id)],
-                              body_progress_children_overview="保持する新規入力")
+        self.assertEqual(
+            self.save(fields, cycle_key="arbitrary-input").status_code, 303
+        )
+        self.assertEqual(
+            self.rows()[0].record_cycle_key, "fy2026:2026-09-01:2026-09-30"
+        )
+        duplicate = self.save(
+            fields,
+            cycle_key="manual:2026-09-01:2026-09-30",
+            source_log_ids=[str(log_id)],
+            body_progress_children_overview="保持する新規入力",
+        )
         self.assertEqual(duplicate.status_code, 409)
         self.assertIn("保持する新規入力", duplicate.text)
         self.assertIn(str(log_id), FormInputs(duplicate.text).checked)
@@ -155,7 +215,10 @@ class ChildProgressPeriodTests(unittest.TestCase):
         _, fields = self.form()
         self.save(fields)
         _, opened = self.form()
-        self.assertEqual(self.save(opened, body_progress_children_overview="先に保存").status_code, 303)
+        self.assertEqual(
+            self.save(opened, body_progress_children_overview="先に保存").status_code,
+            303,
+        )
         stale = self.save(opened, body_progress_children_overview="あとから保存")
         self.assertEqual(stale.status_code, 409)
         self.assertIn("あとから保存", stale.text)
@@ -174,21 +237,31 @@ class ChildProgressPeriodTests(unittest.TestCase):
         denied = self.save(opened, body_progress_children_overview="上書き不可")
         self.assertEqual(denied.status_code, 409)
         self.assertEqual(self.rows()[0].sections[0]["body"], "調査用の子どもの姿")
-        self.assertEqual(self.client.get(self.url + "/new", follow_redirects=False).status_code, 303)
+        self.assertEqual(
+            self.client.get(self.url + "/new", follow_redirects=False).status_code, 303
+        )
 
     def test_log_selection_is_retained_on_validation_and_can_be_changed_on_edit(self):
         first = self.log(date(2026, 9, 3), "最初の根拠")
         second = self.log(date(2026, 9, 10), "次の根拠")
         outside = self.log(date(2026, 10, 1), "対象外")
         _, fields = self.form()
-        invalid = self.save(fields, body_progress_children_overview="", body_progress_growth_changes="消さない入力", source_log_ids=[str(first)])
+        invalid = self.save(
+            fields,
+            body_progress_children_overview="",
+            body_progress_growth_changes="消さない入力",
+            source_log_ids=[str(first)],
+        )
         self.assertEqual(invalid.status_code, 422)
         self.assertIn("消さない入力", invalid.text)
         self.assertEqual(FormInputs(invalid.text).checked, [str(first)])
         self.save(fields, source_log_ids=[str(first)])
         response, opened = self.form()
         self.assertEqual(opened.checked, [str(first)])
-        self.assertEqual(self.save(opened, source_log_ids=[str(second), str(outside)]).status_code, 303)
+        self.assertEqual(
+            self.save(opened, source_log_ids=[str(second), str(outside)]).status_code,
+            303,
+        )
         _, reopened = self.form()
         self.assertEqual(reopened.checked, [str(second)])
         self.assertEqual(len(self.rows()[0].sections[0]["source_refs"]), 1)
@@ -203,12 +276,21 @@ class ChildProgressPeriodTests(unittest.TestCase):
         self.assertIn("田中 花", self.client.get("/child-records/progress").text)
         _, fields = self.form()
         self.assertEqual(self.save(fields).status_code, 303)
-        october = self.client.get("/child-records/progress", params={"target_month": "2026-10"})
+        october = self.client.get(
+            "/child-records/progress", params={"target_month": "2026-10"}
+        )
         self.assertNotIn("田中 花", october.text)
         denied, _ = self.form(target_month="2026-10")
         self.assertIn("対象期間に在籍していません", denied.text)
-        self.assertNotIn('data-progress-body', denied.text)
-        self.assertEqual(self.client.post(self.url, data={"period_start": "2026-10-01", "period_end": "2026-10-31"}, follow_redirects=False).status_code, 422)
+        self.assertNotIn("data-progress-body", denied.text)
+        self.assertEqual(
+            self.client.post(
+                self.url,
+                data={"period_start": "2026-10-01", "period_end": "2026-10-31"},
+                follow_redirects=False,
+            ).status_code,
+            422,
+        )
 
     def test_graduated_children_can_have_march_record_created_in_april(self):
         with Session(self.engine) as session:
@@ -232,15 +314,22 @@ class ChildProgressPeriodTests(unittest.TestCase):
             session.add(child)
             session.commit()
         self.assertNotIn("田中 花", self.client.get("/child-records/progress").text)
-        self.assertIn("田中 花", self.client.get("/child-records/progress", params={"target_month": "2026-10"}).text)
+        self.assertIn(
+            "田中 花",
+            self.client.get(
+                "/child-records/progress", params={"target_month": "2026-10"}
+            ).text,
+        )
 
     def test_existing_duplicate_records_are_preserved_and_each_can_be_opened(self):
         _, fields = self.form()
         self.save(fields)
         with Session(self.engine) as session:
             original = session.exec(select(PlanDocumentRow)).one()
-            duplicate = PlanDocumentRow(**original.model_dump(exclude={"id", "record_cycle_key"}),
-                                        record_cycle_key="manual:2026-09-01:2026-09-30")
+            duplicate = PlanDocumentRow(
+                **original.model_dump(exclude={"id", "record_cycle_key"}),
+                record_cycle_key="manual:2026-09-01:2026-09-30",
+            )
             session.add(duplicate)
             session.commit()
         response, _ = self.form()
@@ -271,14 +360,26 @@ class ChildProgressPeriodTests(unittest.TestCase):
 
     def test_bad_months_and_partial_period_queries_are_rejected(self):
         for target in ("2026-13", "2026-9", "bad", "9999-12"):
-            self.assertEqual(self.client.get(self.url + "/new", params={"target_month": target}).status_code, 422)
-        self.assertEqual(self.client.get(self.url + "/new", params={"period_start": "2026-09-01"}).status_code, 422)
+            self.assertEqual(
+                self.client.get(
+                    self.url + "/new", params={"target_month": target}
+                ).status_code,
+                422,
+            )
+        self.assertEqual(
+            self.client.get(
+                self.url + "/new", params={"period_start": "2026-09-01"}
+            ).status_code,
+            422,
+        )
 
     def test_unauthorized_teacher_cannot_edit_saved_record(self):
         _, fields = self.form()
         self.save(fields)
         _, opened = self.form()
-        self.current_user = StaffUser(role=Role.CAN_EDIT, name="担当外", user_id=uuid4())
+        self.current_user = StaffUser(
+            role=Role.CAN_EDIT, name="担当外", user_id=uuid4()
+        )
         self.assertEqual(self.save(opened).status_code, 403)
 
     def test_default_period_uses_the_previous_fiscal_year_age_rule(self):
@@ -301,8 +402,17 @@ class ChildProgressPeriodTests(unittest.TestCase):
         config["age_rules"]["age_1"]["child_progress_record"]["interval_months"] = 1
         self.set_config(config)
         with Session(self.engine) as session:
-            session.add(Child(last_name="別周期", first_name="園児", last_name_kana="ベツ", first_name_kana="エンジ",
-                birth_date=date(2020, 5, 1), enrollment_date=date(2025, 4, 1), classroom_id=self.other_classroom_id))
+            session.add(
+                Child(
+                    last_name="別周期",
+                    first_name="園児",
+                    last_name_kana="ベツ",
+                    first_name_kana="エンジ",
+                    birth_date=date(2020, 5, 1),
+                    enrollment_date=date(2025, 4, 1),
+                    classroom_id=self.other_classroom_id,
+                )
+            )
             session.commit()
         with patch("child_records.router.local_today", return_value=date(2026, 11, 8)):
             dashboard = self.client.get("/child-records/progress")
@@ -311,53 +421,93 @@ class ChildProgressPeriodTests(unittest.TestCase):
 
     def test_error_page_marks_submitted_content_as_unsaved(self):
         _, fields = self.form()
-        invalid = self.save(fields, body_progress_children_overview="", body_progress_growth_changes="保持する内容")
+        invalid = self.save(
+            fields,
+            body_progress_children_overview="",
+            body_progress_growth_changes="保持する内容",
+        )
         self.assertEqual(invalid.status_code, 422)
         self.assertIn('data-progress-has-unsaved="true"', invalid.text)
 
     def test_save_before_detail_keeps_evidence_and_only_opens_this_record(self):
         log_id = str(self.log(date(2026, 9, 9), "選んだ根拠"))
         _, new = self.form()
-        self.assertEqual(self.save(new, continue_url="/plans/documents/1").status_code, 422)
+        self.assertEqual(
+            self.save(new, continue_url="/plans/documents/1").status_code, 422
+        )
         self.save(new)
         page, fields = self.form()
         document_id = int(fields.values["document_id"])
         detail = f"/plans/documents/{document_id}"
-        self.assertIn('data-progress-navigation data-progress-detail', page.text)
+        self.assertIn("data-progress-navigation data-progress-detail", page.text)
         self.assertIn('href="#progress-logs"', page.text)
         self.assertIn('id="progress-logs"', page.text)
-        self.assertEqual(self.save(fields, continue_url=f"/plans/documents/{document_id + 1}").status_code, 422)
-        self.assertEqual(self.save(fields, continue_url=detail + "?other=1").status_code, 422)
+        self.assertEqual(
+            self.save(
+                fields, continue_url=f"/plans/documents/{document_id + 1}"
+            ).status_code,
+            422,
+        )
+        self.assertEqual(
+            self.save(fields, continue_url=detail + "?other=1").status_code, 422
+        )
         data = self.payload(fields, continue_url=detail, source_log_ids=[log_id])
+
         def save_json(**values):
-            return self.client.post(self.url, data={**data, **values}, headers={"Accept": "application/json"})
-        self.assertEqual(save_json(body_progress_children_overview=" ").status_code, 422)
-        self.assertEqual(save_json(body_progress_children_overview="詳細に反映").json(), {"location": detail})
+            return self.client.post(
+                self.url,
+                data={**data, **values},
+                headers={"Accept": "application/json"},
+            )
+
+        self.assertEqual(
+            save_json(body_progress_children_overview=" ").status_code, 422
+        )
+        self.assertEqual(
+            save_json(body_progress_children_overview="詳細に反映").json(),
+            {"location": detail},
+        )
         conflict = save_json(body_progress_children_overview="競合した追記")
         self.assertEqual(conflict.status_code, 409)
         self.assertTrue(conflict.json()["conflict"])
         _, reopened = self.form()
         self.assertEqual(reopened.checked, [log_id])
         self.assertEqual(self.rows()[0].sections[0]["body"], "詳細に反映")
-        self.assertEqual(self.save(reopened, continue_url=detail).headers["location"], detail)
+        self.assertEqual(
+            self.save(reopened, continue_url=detail).headers["location"], detail
+        )
 
     def test_review_without_recipients_preserves_draft_or_rejection_and_can_retry(self):
         from auth import get_optional_current_staff_user
         from models import User
-        from plan_docs.db_models import PlanDocumentAction, PlanDocumentHeadRow, PlanReviewNotificationRow
+        from plan_docs.db_models import (
+            PlanDocumentAction,
+            PlanDocumentHeadRow,
+            PlanReviewNotificationRow,
+        )
         from plan_docs.routers.documents import router as document_router
 
         self.app.include_router(document_router, prefix="/plans")
-        self.app.dependency_overrides[get_optional_current_staff_user] = lambda: self.current_user
+        self.app.dependency_overrides[get_optional_current_staff_user] = lambda: (
+            self.current_user
+        )
         _, new = self.form()
         self.save(new)
         document_id = self.rows()[0].id
         detail = f"/plans/documents/{document_id}"
         with Session(self.engine) as session:
-            requester = User(id=self.current_user.user_id, display_name="依頼者",
-                             email="requester@example.invalid", staff_role="admin")
-            receiver = User(display_name="確認者", email="reviewer@example.invalid",
-                            staff_role="admin", is_active=False)
+            requester = User(
+                id=self.current_user.user_id,
+                display_name="依頼者",
+                email="requester@example.invalid",
+                staff_role="admin",
+            )
+            receiver = User(
+                display_name="確認者",
+                email="reviewer@example.invalid",
+                staff_role="admin",
+                is_active=False,
+            )
             session.add_all([requester, receiver])
             session.commit()
             receiver_id = receiver.id
@@ -371,15 +521,26 @@ class ChildProgressPeriodTests(unittest.TestCase):
             with Session(self.engine) as session:
                 return [
                     [row.model_dump() for row in session.exec(select(model)).all()]
-                    for model in (PlanDocumentRow, PlanDocumentHeadRow, PlanRevisionRow,
-                                  PlanDocumentAction, PlanReviewNotificationRow)
+                    for model in (
+                        PlanDocumentRow,
+                        PlanDocumentHeadRow,
+                        PlanRevisionRow,
+                        PlanDocumentAction,
+                        PlanReviewNotificationRow,
+                    )
                 ]
 
         def change(status, comment=""):
-            return self.client.post(detail + "/status", data={
-                "lock_version": FormInputs(self.client.get(detail).text).values["lock_version"],
-                "status": status, "comment": comment,
-            })
+            return self.client.post(
+                detail + "/status",
+                data={
+                    "lock_version": FormInputs(self.client.get(detail).text).values[
+                        "lock_version"
+                    ],
+                    "status": status,
+                    "comment": comment,
+                },
+            )
 
         for state in ("draft", "rejected"):
             with self.subTest(state=state):
@@ -388,7 +549,10 @@ class ChildProgressPeriodTests(unittest.TestCase):
                 self.assertEqual(before[0][0]["status"], state)
                 page = change("in_review")
                 self.assertEqual(page.status_code, 200)
-                self.assertIn("確認を頼める管理者がいません。園のアカウント担当者にお知らせください。", page.text)
+                self.assertIn(
+                    "確認を頼める管理者がいません。園のアカウント担当者にお知らせください。",
+                    page.text,
+                )
                 self.assertIn("レビュー依頼</button>", page.text)
                 if state == "rejected":
                     self.assertIn("追記をお願いします", page.text)
@@ -400,7 +564,10 @@ class ChildProgressPeriodTests(unittest.TestCase):
                 self.assertEqual(len(after[-1]), len(before[-1]) + 1)
                 self.assertEqual(after[-1][-1]["recipient_user_id"], receiver_id)
                 if state == "draft":
-                    self.assertIn("追記をお願いします", change("rejected", "追記をお願いします").text)
+                    self.assertIn(
+                        "追記をお願いします",
+                        change("rejected", "追記をお願いします").text,
+                    )
 
 
 if __name__ == "__main__":

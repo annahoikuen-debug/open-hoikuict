@@ -1,21 +1,21 @@
-import unittest
 import os
+import unittest
 from unittest.mock import patch
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
+import routers.parent_portal as parent_portal_module
+import routers.parent_push as parent_push_module
+from auth import MOCK_PARENT_ACCOUNT_COOKIE
 from models import (
     ParentAccount,
     ParentPushPreference,
     ParentPushSubscription,
     ParentPushSubscriptionStatus,
 )
-from auth import MOCK_PARENT_ACCOUNT_COOKIE
-import routers.parent_portal as parent_portal_module
-import routers.parent_push as parent_push_module
 from testing_helpers import configure_test_environment
 
 
@@ -39,7 +39,9 @@ class ParentPushApiTests(unittest.TestCase):
             with Session(self.engine) as session:
                 yield session
 
-        app.dependency_overrides[parent_portal_module.get_session] = override_get_session
+        app.dependency_overrides[parent_portal_module.get_session] = (
+            override_get_session
+        )
         app.dependency_overrides[parent_push_module.get_session] = override_get_session
         self.client = TestClient(app)
 
@@ -387,10 +389,24 @@ class ParentPushApiTests(unittest.TestCase):
             attendance_confirmation_enabled=True,
         )
 
-        self.assertFalse(_push_allowed(parent_account, pref, ParentNotificationKind.fever_notification))
-        self.assertFalse(_push_allowed(parent_account, pref, ParentNotificationKind.notice_published))
-        self.assertFalse(_push_allowed(parent_account, pref, ParentNotificationKind.survey_published))
-        self.assertTrue(_push_allowed(parent_account, pref, ParentNotificationKind.attendance_confirmation_request))
+        self.assertFalse(
+            _push_allowed(
+                parent_account, pref, ParentNotificationKind.fever_notification
+            )
+        )
+        self.assertFalse(
+            _push_allowed(parent_account, pref, ParentNotificationKind.notice_published)
+        )
+        self.assertFalse(
+            _push_allowed(parent_account, pref, ParentNotificationKind.survey_published)
+        )
+        self.assertTrue(
+            _push_allowed(
+                parent_account,
+                pref,
+                ParentNotificationKind.attendance_confirmation_request,
+            )
+        )
 
         # 設定がTrueの場合は許可されること
         pref_allowed = ParentPushPreference(
@@ -401,9 +417,21 @@ class ParentPushApiTests(unittest.TestCase):
             survey_published_enabled=True,
             attendance_confirmation_enabled=True,
         )
-        self.assertTrue(_push_allowed(parent_account, pref_allowed, ParentNotificationKind.fever_notification))
-        self.assertTrue(_push_allowed(parent_account, pref_allowed, ParentNotificationKind.notice_published))
-        self.assertTrue(_push_allowed(parent_account, pref_allowed, ParentNotificationKind.survey_published))
+        self.assertTrue(
+            _push_allowed(
+                parent_account, pref_allowed, ParentNotificationKind.fever_notification
+            )
+        )
+        self.assertTrue(
+            _push_allowed(
+                parent_account, pref_allowed, ParentNotificationKind.notice_published
+            )
+        )
+        self.assertTrue(
+            _push_allowed(
+                parent_account, pref_allowed, ParentNotificationKind.survey_published
+            )
+        )
 
 
 if __name__ == "__main__":

@@ -55,7 +55,9 @@ def test_health_view_denied_audit_event() -> None:
     """権限エラー（403）で閲覧拒否された場合も action="VIEW_DENIED" が記録されること。"""
     with tempfile.TemporaryDirectory() as tmpdir:
         log_path = os.path.join(tmpdir, "audit.jsonl")
-        logger = AuditLogger(name="hoikuict.audit.test.health_denied", log_file=log_path)
+        logger = AuditLogger(
+            name="hoikuict.audit.test.health_denied", log_file=log_path
+        )
 
         try:
             # 閲覧拒否イベントを記録

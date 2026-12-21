@@ -89,7 +89,11 @@ def _normalized_date_text(value: Optional[str]) -> str:
 
 
 def _normalized_allergy_text(value: Optional[str]) -> str:
-    items = [item.strip() for item in normalized_text(value).replace("、", ",").split(",") if item.strip()]
+    items = [
+        item.strip()
+        for item in normalized_text(value).replace("、", ",").split(",")
+        if item.strip()
+    ]
     return ",".join(items)
 
 
@@ -121,7 +125,9 @@ def _display_value(field_name: str, value: Optional[str]) -> str:
 def child_data_from_child(child: Child) -> dict[str, str]:
     extra_data = child.extra_data or {}
     allergies = extra_data.get("allergy", []) if isinstance(extra_data, dict) else []
-    medical_notes = extra_data.get("medical_notes", "") if isinstance(extra_data, dict) else ""
+    medical_notes = (
+        extra_data.get("medical_notes", "") if isinstance(extra_data, dict) else ""
+    )
 
     return {
         "last_name": child.last_name,
@@ -131,8 +137,12 @@ def child_data_from_child(child: Child) -> dict[str, str]:
         "birth_date": child.birth_date.isoformat() if child.birth_date else "",
         "sex": child.sex.value,
         "photo_id": child.photo_id or "",
-        "enrollment_date": child.enrollment_date.isoformat() if child.enrollment_date else "",
-        "withdrawal_date": child.withdrawal_date.isoformat() if child.withdrawal_date else "",
+        "enrollment_date": child.enrollment_date.isoformat()
+        if child.enrollment_date
+        else "",
+        "withdrawal_date": child.withdrawal_date.isoformat()
+        if child.withdrawal_date
+        else "",
         "status": child.status.value,
         "allergy": ",".join(allergies) if allergies else "",
         "medical_notes": str(medical_notes or ""),
@@ -149,16 +159,29 @@ def child_profile_form_data_from_child(child: Child) -> dict[str, Any]:
         "home_phone": family_data["home_phone"],
         "guardians_data": family_data["guardians_data"],
     }
-    form_data.update({key: value for key, value in family_data.items() if key.startswith("g")})
+    form_data.update(
+        {key: value for key, value in family_data.items() if key.startswith("g")}
+    )
     return form_data
 
 
 def normalize_child_profile_payload(payload: dict[str, Any]) -> dict[str, Any]:
-    child_source = payload.get("child_data") if isinstance(payload.get("child_data"), dict) else payload
-    child_data = {field_name: normalized_text(child_source.get(field_name)) for field_name in CHILD_DATA_FIELD_NAMES}
+    child_source = (
+        payload.get("child_data")
+        if isinstance(payload.get("child_data"), dict)
+        else payload
+    )
+    child_data = {
+        field_name: normalized_text(child_source.get(field_name))
+        for field_name in CHILD_DATA_FIELD_NAMES
+    }
     child_data["birth_date"] = _normalized_date_text(child_source.get("birth_date"))
-    child_data["enrollment_date"] = _normalized_date_text(child_source.get("enrollment_date"))
-    child_data["withdrawal_date"] = _normalized_date_text(child_source.get("withdrawal_date"))
+    child_data["enrollment_date"] = _normalized_date_text(
+        child_source.get("enrollment_date")
+    )
+    child_data["withdrawal_date"] = _normalized_date_text(
+        child_source.get("withdrawal_date")
+    )
     child_data["status"] = _normalized_status(child_source.get("status"))
     child_data["sex"] = child_data["sex"] or "not_set"
     child_data["allergy"] = _normalized_allergy_text(child_source.get("allergy"))
@@ -171,7 +194,9 @@ def normalize_child_profile_payload(payload: dict[str, Any]) -> dict[str, Any]:
         "home_phone": family_data["home_phone"],
         "guardians_data": family_data["guardians_data"],
     }
-    normalized.update({key: value for key, value in family_data.items() if key.startswith("g")})
+    normalized.update(
+        {key: value for key, value in family_data.items() if key.startswith("g")}
+    )
     return normalized
 
 
@@ -271,10 +296,16 @@ def build_child_profile_payload(
     return _structured_child_profile_payload(normalized)
 
 
-def merge_child_profile_form_data(child: Child, request_data: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+def merge_child_profile_form_data(
+    child: Child, request_data: Optional[dict[str, Any]] = None
+) -> dict[str, Any]:
     form_data = child_profile_form_data_from_child(child)
     if request_data:
-        form_data.update(normalize_child_profile_payload(with_current_photo_fields(child, request_data)))
+        form_data.update(
+            normalize_child_profile_payload(
+                with_current_photo_fields(child, request_data)
+            )
+        )
     return form_data
 
 
@@ -283,7 +314,11 @@ def with_current_photo_fields(child: Child, payload: dict[str, Any]) -> dict[str
     from copy import deepcopy
 
     result = deepcopy(payload)
-    source = result.get("child_data") if isinstance(result.get("child_data"), dict) else result
+    source = (
+        result.get("child_data")
+        if isinstance(result.get("child_data"), dict)
+        else result
+    )
     source.setdefault("sex", child.sex.value)
     source.setdefault("photo_id", child.photo_id or "")
     existing = child.family.guardian_profiles() if child.family else []
@@ -311,7 +346,9 @@ def resolve_child_profile_change_payload(
         *[key for key in FIELD_ORDER if key.startswith("g")],
     }
     if current_keys.intersection(payload):
-        return _structured_child_profile_payload(normalize_child_profile_payload(with_current_photo_fields(child, payload)))
+        return _structured_child_profile_payload(
+            normalize_child_profile_payload(with_current_photo_fields(child, payload))
+        )
 
     # Early demo data stored an emergency contact update as {"phone": "..."}.
     # Rebuild the full payload from the current profile so approval only changes
@@ -350,7 +387,9 @@ def validate_child_profile_payload(payload: dict[str, Any]) -> Optional[str]:
     return None
 
 
-def build_child_profile_change_details(child: Child, payload: dict[str, Any]) -> dict[str, dict[str, str]]:
+def build_child_profile_change_details(
+    child: Child, payload: dict[str, Any]
+) -> dict[str, dict[str, str]]:
     current = child_profile_form_data_from_child(child)
     updated = normalize_child_profile_payload(with_current_photo_fields(child, payload))
     details: dict[str, dict[str, str]] = {}
@@ -364,13 +403,19 @@ def build_child_profile_change_details(child: Child, payload: dict[str, Any]) ->
                 "new": _display_value(field_name, new_value),
             }
             if field_name.endswith("photo_id"):
-                details[field_name].update(old_photo_id=old_value or "", new_photo_id=new_value or "")
+                details[field_name].update(
+                    old_photo_id=old_value or "", new_photo_id=new_value or ""
+                )
     return details
 
 
-def build_child_profile_change_summary(parent_name: str, child_name: str, change_details: dict[str, dict[str, str]]) -> str:
+def build_child_profile_change_summary(
+    parent_name: str, child_name: str, change_details: dict[str, dict[str, str]]
+) -> str:
     changed_labels = [detail["label"] for detail in change_details.values()]
-    return f"{parent_name} が {child_name} の情報変更を申請: {', '.join(changed_labels)}"
+    return (
+        f"{parent_name} が {child_name} の情報変更を申請: {', '.join(changed_labels)}"
+    )
 
 
 def apply_child_profile_payload(
@@ -380,7 +425,9 @@ def apply_child_profile_payload(
     *,
     applied_at: Optional[datetime] = None,
 ) -> dict[str, Any]:
-    normalized = normalize_child_profile_payload(with_current_photo_fields(child, payload))
+    normalized = normalize_child_profile_payload(
+        with_current_photo_fields(child, payload)
+    )
     validation_error = validate_child_profile_payload(normalized)
     if validation_error:
         raise ValueError(validation_error)
@@ -390,7 +437,11 @@ def apply_child_profile_payload(
     child.sex = ChildSex(normalized["sex"])
     child.photo_id = normalized["photo_id"] or None
     child.enrollment_date = date.fromisoformat(normalized["enrollment_date"])
-    child.withdrawal_date = date.fromisoformat(normalized["withdrawal_date"]) if normalized["withdrawal_date"] else None
+    child.withdrawal_date = (
+        date.fromisoformat(normalized["withdrawal_date"])
+        if normalized["withdrawal_date"]
+        else None
+    )
     child.status = ChildStatus(normalized["status"])
     child.last_name = normalized["last_name"]
     child.first_name = normalized["first_name"]
@@ -410,7 +461,10 @@ def apply_child_profile_payload(
 
     family = create_family_for_child(session, child, family_name=f"{child.last_name}家")
     # Account bindings belong to the staff-managed ledger, not a parent draft.
-    current_links = {item["order"]: item.get("parent_account_id") for item in family.guardian_profiles()}
+    current_links = {
+        item["order"]: item.get("parent_account_id")
+        for item in family.guardian_profiles()
+    }
     for profile in normalized["guardians_data"]:
         profile["parent_account_id"] = current_links.get(profile["order"])
     apply_family_shared_data(

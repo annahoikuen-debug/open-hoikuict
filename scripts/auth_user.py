@@ -16,7 +16,6 @@ from local_auth import (
 )
 from models import PasswordCredential, User
 
-
 BOOTSTRAP_FIELDS = {
     "display_name": "表示名",
     "email": "連絡先メールアドレス",
@@ -30,7 +29,9 @@ MAX_BOOTSTRAP_JSON_BYTES = 64 * 1024
 
 def _validate_bootstrap_values(values: object) -> dict[str, str]:
     if not isinstance(values, dict) or set(values) != set(BOOTSTRAP_FIELDS):
-        raise ValueError("JSONにはdisplay_name, email, login_id, reason, actor, approverだけを指定してください")
+        raise ValueError(
+            "JSONにはdisplay_name, email, login_id, reason, actor, approverだけを指定してください"
+        )
     result = {}
     for field, label in BOOTSTRAP_FIELDS.items():
         value = values[field]
@@ -63,11 +64,15 @@ def _read_bootstrap_json(path: str) -> dict[str, str]:
             with Path(path).open("rb") as stream:
                 raw = stream.read(MAX_BOOTSTRAP_JSON_BYTES + 1)
     except OSError:
-        raise ValueError("JSONファイルを読み取れません。パスと読み取り権限を確認してください") from None
+        raise ValueError(
+            "JSONファイルを読み取れません。パスと読み取り権限を確認してください"
+        ) from None
     if len(raw) > MAX_BOOTSTRAP_JSON_BYTES:
         raise ValueError("JSONファイルは64 KiB以下にしてください")
     try:
-        values = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=_unique_json_object)
+        values = json.loads(
+            raw.decode("utf-8-sig"), object_pairs_hook=_unique_json_object
+        )
     except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
         raise ValueError("UTF-8の正しいJSONファイルを指定してください") from None
     return _validate_bootstrap_values(values)
@@ -87,18 +92,31 @@ def bootstrap_admin_command(*, input_json: str | None = None, yes: bool = False)
         if yes and input_json is None:
             raise ValueError("--yesは--input-jsonと一緒に指定してください")
         if input_json == "-" and not yes:
-            raise ValueError("標準入力のJSONには、内容を確認してから--yesを指定してください")
+            raise ValueError(
+                "標準入力のJSONには、内容を確認してから--yesを指定してください"
+            )
         values = (
-            _read_bootstrap_json(input_json) if input_json is not None
-            else _validate_bootstrap_values({
-                field: _required_prompt(label) for field, label in BOOTSTRAP_FIELDS.items()
-            })
+            _read_bootstrap_json(input_json)
+            if input_json is not None
+            else _validate_bootstrap_values(
+                {
+                    field: _required_prompt(label)
+                    for field, label in BOOTSTRAP_FIELDS.items()
+                }
+            )
         )
-        if not yes and input("この内容で作成しますか [yes/N]: ").strip().casefold() != "yes":
+        if (
+            not yes
+            and input("この内容で作成しますか [yes/N]: ").strip().casefold() != "yes"
+        ):
             print("中止しました。")
             return 1
     except (ValueError, EOFError) as exc:
-        message = str(exc) if isinstance(exc, ValueError) else "入力が終了しました。JSON入力では--input-jsonを指定してください"
+        message = (
+            str(exc)
+            if isinstance(exc, ValueError)
+            else "入力が終了しました。JSON入力では--input-jsonを指定してください"
+        )
         print(f"作成できませんでした: {message}", file=sys.stderr)
         return 2
 
@@ -173,7 +191,9 @@ def activate_existing_staff_command() -> int:
             )
         ).first()
         default_login_id = credential.login_id if credential else user.email
-        login_id = input(f"ログインID [{default_login_id}]: ").strip() or default_login_id
+        login_id = (
+            input(f"ログインID [{default_login_id}]: ").strip() or default_login_id
+        )
         reason = _required_prompt("発行理由")
         actor = _required_prompt("実行者")
         approver = _required_prompt("承認者")
@@ -197,8 +217,7 @@ def activate_existing_staff_command() -> int:
 
     print(f"{selected_display_name} の有効化コードを発行しました。")
     print(
-        "次のコードは今だけ表示されます。"
-        f"有効期限は{ACTION_CODE_TTL_MINUTES}分です。"
+        f"次のコードは今だけ表示されます。有効期限は{ACTION_CODE_TTL_MINUTES}分です。"
     )
     print(activation_code)
     print("/staff/activate で本人がパスワードを設定してください。")
@@ -213,10 +232,14 @@ def main(argv: list[str] | None = None) -> int:
         help="空のDBへ最初の管理者と有効化コードを作成します",
     )
     bootstrap_parser.add_argument(
-        "--input-json", metavar="PATH", help="UTF-8のJSONから入力します。-は標準入力（--yesが必要）",
+        "--input-json",
+        metavar="PATH",
+        help="UTF-8のJSONから入力します。-は標準入力（--yesが必要）",
     )
     bootstrap_parser.add_argument(
-        "--yes", action="store_true", help="確認済みのJSONで作成します。対話入力には使用できません",
+        "--yes",
+        action="store_true",
+        help="確認済みのJSONで作成します。対話入力には使用できません",
     )
     subparsers.add_parser(
         "activate-staff",

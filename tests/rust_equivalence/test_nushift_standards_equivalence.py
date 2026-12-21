@@ -29,7 +29,9 @@ from shiftai.domain import (  # noqa: E402
     StaffingStandard,
     build_slots,
 )
-from shiftai.standards import count_children_by_slot as py_count_children_by_slot  # noqa: E402
+from shiftai.standards import (
+    count_children_by_slot as py_count_children_by_slot,  # noqa: E402
+)
 
 try:  # pragma: no cover - 環境依存
     import nushift_core  # type: ignore
@@ -39,7 +41,9 @@ except ImportError:  # pragma: no cover
     nushift_core = None  # type: ignore
     HAS_RUST = False
 
-requires_rust = pytest.mark.skipif(not HAS_RUST, reason="nushift_core (Rust) が利用できません")
+requires_rust = pytest.mark.skipif(
+    not HAS_RUST, reason="nushift_core (Rust) が利用できません"
+)
 
 DAY = date(2026, 9, 28)
 OPEN, CLOSE = time(9, 0), time(14, 0)
@@ -176,7 +180,9 @@ class TestStandardTimeSlotEquivalence:
                 },
                 "slot": _slot_payload(slot),
             }
-            got = json.loads(nushift_core.is_standard_time_slot_json(json.dumps(payload)))
+            got = json.loads(
+                nushift_core.is_standard_time_slot_json(json.dumps(payload))
+            )
             assert got["is_standard_time"] == expected, f"slot={slot.label}"
 
 
@@ -237,7 +243,13 @@ class TestCountChildrenBySlotEquivalence:
         standard = _fq_standard()
         children = [
             ChildPlan(
-                "C1", "短時間児", DAY, AgeClass.AGE_3, time(9, 0), time(14, 0), is_short_time=True
+                "C1",
+                "短時間児",
+                DAY,
+                AgeClass.AGE_3,
+                time(9, 0),
+                time(14, 0),
+                is_short_time=True,
             ),
             ChildPlan(
                 "C2",

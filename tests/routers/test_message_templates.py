@@ -5,13 +5,13 @@ from uuid import UUID
 
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
+import models  # noqa: F401
 from auth import Role, StaffUser, get_current_staff_user
 from csrf import CSRF_COOKIE_NAME, generate_csrf_token
 from database import get_session
 from main import app
-import models  # noqa: F401
 from models.core import MessageTemplate
 
 
@@ -60,7 +60,9 @@ class TestMessageTemplates(unittest.TestCase):
 
     def test_get_template_options_json(self):
         """連絡帳用・お知らせ用の定型文一覧JSONがカテゴリで取得できること。"""
-        res_reply = self.client.get("/message-templates/options?category=daily_contact_reply")
+        res_reply = self.client.get(
+            "/message-templates/options?category=daily_contact_reply"
+        )
         self.assertEqual(res_reply.status_code, 200)
         data = res_reply.json()
         self.assertGreaterEqual(len(data), 1)

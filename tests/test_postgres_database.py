@@ -1,4 +1,5 @@
 """PostgreSQL データベース設定およびコネクション管理の単体テスト。"""
+
 from __future__ import annotations
 
 import unittest
@@ -12,12 +13,22 @@ class PostgresDatabaseConfigTests(unittest.TestCase):
     def test_postgres_url_normalization(self):
         """postgres:// プレフィックスが postgresql:// に正規化されること。"""
         urls = [
-            ("postgres://user:pass@localhost:5432/dbname", "postgresql://user:pass@localhost:5432/dbname"),
-            ("postgresql://user:pass@localhost:5432/dbname", "postgresql://user:pass@localhost:5432/dbname"),
+            (
+                "postgres://user:pass@localhost:5432/dbname",
+                "postgresql://user:pass@localhost:5432/dbname",
+            ),
+            (
+                "postgresql://user:pass@localhost:5432/dbname",
+                "postgresql://user:pass@localhost:5432/dbname",
+            ),
             ("sqlite:///./test.db", "sqlite:///./test.db"),
         ]
         for input_url, expected in urls:
-            normalized = input_url.replace("postgres://", "postgresql://", 1) if input_url.startswith("postgres://") else input_url
+            normalized = (
+                input_url.replace("postgres://", "postgresql://", 1)
+                if input_url.startswith("postgres://")
+                else input_url
+            )
             assert normalized == expected
             url_obj = make_url(normalized)
             if "sqlite" in input_url:
@@ -28,6 +39,7 @@ class PostgresDatabaseConfigTests(unittest.TestCase):
     def test_run_alembic_migrations_exists(self):
         """database モジュールが run_alembic_migrations を公開していること。"""
         import database
+
         assert hasattr(database, "run_alembic_migrations")
         assert callable(database.run_alembic_migrations)
 
@@ -38,8 +50,10 @@ class PostgresDatabaseConfigTests(unittest.TestCase):
         import subprocess
         import tempfile
         from pathlib import Path
-        import models  # noqa: F401
+
         from sqlmodel import SQLModel
+
+        import models  # noqa: F401
 
         with tempfile.TemporaryDirectory() as tmpdir:
             db_path = (Path(tmpdir) / "fresh_alembic.db").as_posix()
@@ -57,10 +71,13 @@ class PostgresDatabaseConfigTests(unittest.TestCase):
             with sqlite3.connect(db_path) as conn:
                 tables = {
                     row[0]
-                    for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
+                    for row in conn.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table'"
+                    )
                 } - {"alembic_version"}
                 facility_cols = {
-                    row[1] for row in conn.execute("PRAGMA table_info(facility_settings)")
+                    row[1]
+                    for row in conn.execute("PRAGMA table_info(facility_settings)")
                 }
             conn.close()
 
@@ -80,10 +97,12 @@ class PostgresDatabaseConfigTests(unittest.TestCase):
         import sqlite3
         import tempfile
         from pathlib import Path
+
         from sqlalchemy import create_engine
         from sqlmodel import SQLModel
-        import models  # noqa: F401
+
         import database
+        import models  # noqa: F401
         from database_tenants.migration import migrate_single_tenant_db
 
         orig_engine = database.engine
@@ -98,8 +117,12 @@ class PostgresDatabaseConfigTests(unittest.TestCase):
             with sqlite3.connect(tenant_db) as conn:
                 conn.execute("DROP TABLE nap_check_records")
                 conn.execute("DROP TABLE nap_classroom_environments")
-                conn.execute("ALTER TABLE facility_settings DROP COLUMN nap_check_smart_enabled")
-                conn.execute("ALTER TABLE facility_settings DROP COLUMN attendance_smart_hud_enabled")
+                conn.execute(
+                    "ALTER TABLE facility_settings DROP COLUMN nap_check_smart_enabled"
+                )
+                conn.execute(
+                    "ALTER TABLE facility_settings DROP COLUMN attendance_smart_hud_enabled"
+                )
                 conn.commit()
             conn.close()
 
@@ -107,8 +130,16 @@ class PostgresDatabaseConfigTests(unittest.TestCase):
             assert database.engine is orig_engine
 
             with sqlite3.connect(tenant_db) as conn:
-                cols = {row[1] for row in conn.execute("PRAGMA table_info(facility_settings)")}
-                tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                cols = {
+                    row[1]
+                    for row in conn.execute("PRAGMA table_info(facility_settings)")
+                }
+                tables = {
+                    row[0]
+                    for row in conn.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table'"
+                    )
+                }
             conn.close()
 
             assert "nap_check_smart_enabled" in cols

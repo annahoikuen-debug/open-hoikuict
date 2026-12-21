@@ -15,7 +15,12 @@ from time_utils import utc_now
 class PlanDocumentRow(SQLModel, table=True):
     __tablename__ = "plan_documents"
     __table_args__ = (
-        UniqueConstraint("document_type", "child_id", "target_month", name="uq_plan_document_child_month"),
+        UniqueConstraint(
+            "document_type",
+            "child_id",
+            "target_month",
+            name="uq_plan_document_child_month",
+        ),
         UniqueConstraint(
             "document_type",
             "child_id",
@@ -50,7 +55,9 @@ class PlanDocumentRow(SQLModel, table=True):
     child_ref: Optional[str] = None
     child_name: Optional[str] = None
     parent_document_id: Optional[int] = None
-    related_document_ids: list[int] = Field(default_factory=list, sa_column=Column(JSON))
+    related_document_ids: list[int] = Field(
+        default_factory=list, sa_column=Column(JSON)
+    )
     sections: list[dict] = Field(default_factory=list, sa_column=Column(JSON))
     schedule: Optional[dict] = Field(default=None, sa_column=Column(JSON))
     weekly_sheet: Optional[dict] = Field(default=None, sa_column=Column(JSON))
@@ -123,7 +130,9 @@ class PlanDailyReflectionRow(SQLModel, table=True):
 
 class PlanReflectionDraftRow(SQLModel, table=True):
     __tablename__ = "plan_reflection_drafts"
-    __table_args__ = (UniqueConstraint("document_id", "period", name="uq_reflection_document_period"),)
+    __table_args__ = (
+        UniqueConstraint("document_id", "period", name="uq_reflection_document_period"),
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     document_id: int = Field(foreign_key="plan_documents.id", index=True)
@@ -137,7 +146,11 @@ class PlanReflectionDraftRow(SQLModel, table=True):
 
 class PlanReflectionReviewRow(SQLModel, table=True):
     __tablename__ = "plan_reflection_reviews"
-    __table_args__ = (UniqueConstraint("draft_id", "draft_version", name="uq_reflection_review_version"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "draft_id", "draft_version", name="uq_reflection_review_version"
+        ),
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     draft_id: int = Field(foreign_key="plan_reflection_drafts.id", index=True)
@@ -157,7 +170,11 @@ class PlanReflectionReviewRow(SQLModel, table=True):
 
 class PlanReflectionNotificationRow(SQLModel, table=True):
     __tablename__ = "plan_reflection_notifications"
-    __table_args__ = (UniqueConstraint("review_id", "recipient_user_id", "kind", name="uq_reflection_notification"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "review_id", "recipient_user_id", "kind", name="uq_reflection_notification"
+        ),
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     review_id: int = Field(foreign_key="plan_reflection_reviews.id", index=True)
@@ -247,7 +264,9 @@ class PlanDocumentAttachmentRow(SQLModel, table=True):
     __tablename__ = "plan_document_attachments"
 
     id: str = Field(default_factory=lambda: uuid4().hex, primary_key=True)
-    plan_document_id: Optional[int] = Field(default=None, foreign_key="plan_documents.id", index=True)
+    plan_document_id: Optional[int] = Field(
+        default=None, foreign_key="plan_documents.id", index=True
+    )
     file_name: str
     content_type: str = Field(default="image/png")
     caption: Optional[str] = None
@@ -255,4 +274,3 @@ class PlanDocumentAttachmentRow(SQLModel, table=True):
     file_size: int = Field(default=0)
     content: bytes = Field(sa_column=Column(LargeBinary, nullable=False))
     created_at: datetime = Field(default_factory=utc_now)
-

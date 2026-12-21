@@ -1,4 +1,5 @@
 """Security package for open-hoikuict."""
+
 from security.crypto import (
     EncryptedString,
     decrypt_string,

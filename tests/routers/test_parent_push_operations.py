@@ -2,7 +2,7 @@ import unittest
 from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine
+from sqlmodel import Session, SQLModel, create_engine
 
 from models import (
     NotificationDeliveryChannel,
@@ -261,7 +261,9 @@ class ParentPushOperationsTests(unittest.TestCase):
             self.assertEqual(result.deleted_attempt_count, 1)
             self.assertEqual(result.redacted_subscription_count, 1)
             self.assertIsNone(session.get(ParentPushDeliveryAttempt, old_attempt_id))
-            self.assertIsNotNone(session.get(ParentPushDeliveryAttempt, recent_attempt_id))
+            self.assertIsNotNone(
+                session.get(ParentPushDeliveryAttempt, recent_attempt_id)
+            )
             redacted = session.get(ParentPushSubscription, old_revoked_id)
             self.assertTrue(redacted.endpoint.startswith("redacted:"))
             self.assertEqual(redacted.p256dh_key, "")

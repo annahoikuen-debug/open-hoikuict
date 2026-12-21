@@ -1,19 +1,26 @@
 from __future__ import annotations
 
-from datetime import date, datetime
 import unittest
+from datetime import date, datetime
 from uuid import UUID
 
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
+import models  # noqa: F401
 from auth import Role, StaffUser, get_current_staff_user
 from csrf import CSRF_COOKIE_NAME, generate_csrf_token
 from database import get_session
 from main import app
-import models  # noqa: F401
-from models.core import AttendanceRecord, Child, ChildStatus, Family, ParentAccount, ParentChildLink
+from models.core import (
+    AttendanceRecord,
+    Child,
+    ChildStatus,
+    Family,
+    ParentAccount,
+    ParentChildLink,
+)
 from models.pims import PunchLog
 
 

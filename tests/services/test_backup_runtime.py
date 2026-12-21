@@ -36,6 +36,7 @@ class BackupRuntimeTests(unittest.TestCase):
             self.message_content
         )
         from test_backup_support import full_databases
+
         full_databases(self.main_db, self.facility_db, attachments=True)
         self.main_connection = sqlite3.connect(self.main_db)
         self.main_connection.execute("PRAGMA journal_mode=WAL")
@@ -70,13 +71,17 @@ class BackupRuntimeTests(unittest.TestCase):
         self.assertTrue((backup_path / "COMPLETE").is_file())
         self.assertFalse((backup_path / "db" / "hoikuict.db-wal").exists())
         self.assertEqual(
-            (backup_path / "storage" / "notice_attachments" / "notice.pdf").read_bytes(),
+            (
+                backup_path / "storage" / "notice_attachments" / "notice.pdf"
+            ).read_bytes(),
             self.notice_content,
         )
         result = verify_backup_set(backup_path)
         self.assertEqual(result["status"], "ok")
 
-        manifest = json.loads((backup_path / "manifest.json").read_text(encoding="utf-8"))
+        manifest = json.loads(
+            (backup_path / "manifest.json").read_text(encoding="utf-8")
+        )
         self.assertEqual(manifest["table_counts"]["children"], 1)
         self.assertEqual(manifest["provenance"]["git_sha"], "a" * 40)
         self.assertNotIn("架空保護者", json.dumps(manifest, ensure_ascii=False))
@@ -131,7 +136,9 @@ class BackupRuntimeTests(unittest.TestCase):
             self._config(quiesced=False, lock_source_writes=True)
         )
 
-        manifest = json.loads((backup_path / "manifest.json").read_text(encoding="utf-8"))
+        manifest = json.loads(
+            (backup_path / "manifest.json").read_text(encoding="utf-8")
+        )
         self.assertEqual(
             manifest["source"]["method"],
             "sqlite_online_backup_with_source_write_lock",

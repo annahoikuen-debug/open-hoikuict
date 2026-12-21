@@ -2,8 +2,8 @@
 
 import unittest
 
-from sqlmodel import SQLModel, Session, create_engine, select
 from sqlalchemy.pool import StaticPool
+from sqlmodel import Session, SQLModel, create_engine, select
 
 from models import FacilitySettings
 from shift_schedule.db_models import ShiftFacilitySettings
@@ -40,8 +40,12 @@ class FacilitySettingsBoundaryTests(unittest.TestCase):
             session.add(shift_fac)
             session.commit()
 
-            loaded_fac = session.exec(select(FacilitySettings).where(FacilitySettings.id == 1)).one()
-            loaded_shift = session.exec(select(ShiftFacilitySettings).where(ShiftFacilitySettings.id == 1)).one()
+            loaded_fac = session.exec(
+                select(FacilitySettings).where(FacilitySettings.id == 1)
+            ).one()
+            loaded_shift = session.exec(
+                select(ShiftFacilitySettings).where(ShiftFacilitySettings.id == 1)
+            ).one()
 
             # 責務分離の検証:
             # 開園・閉園の正本は ShiftFacilitySettings
@@ -54,15 +58,18 @@ class FacilitySettingsBoundaryTests(unittest.TestCase):
             self.assertEqual(loaded_fac.supplementary_meal_fee, 100)
 
             # テーブル名と責務が完全に独立していること
-            self.assertNotEqual(FacilitySettings.__tablename__, ShiftFacilitySettings.__tablename__)
+            self.assertNotEqual(
+                FacilitySettings.__tablename__, ShiftFacilitySettings.__tablename__
+            )
 
     def test_non_admin_cannot_update_facility_settings(self):
         from uuid import uuid4
+
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
-        from auth import Role, StaffUser
+
+        from auth import Role, StaffUser, get_current_staff_user
         from database import get_session
-        from auth import get_current_staff_user
         from routers.facility_settings import router
 
         app = FastAPI()
@@ -98,12 +105,13 @@ class FacilitySettingsBoundaryTests(unittest.TestCase):
 
     def test_admin_updates_facility_settings_with_csrf(self):
         from uuid import uuid4
+
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
-        from auth import Role, StaffUser
+
+        from auth import Role, StaffUser, get_current_staff_user
+        from csrf import CSRF_COOKIE_NAME, CsrfTokenMiddleware, generate_csrf_token
         from database import get_session
-        from auth import get_current_staff_user
-        from csrf import CsrfTokenMiddleware, generate_csrf_token, CSRF_COOKIE_NAME
         from routers.facility_settings import router
 
         app = FastAPI()
@@ -148,7 +156,9 @@ class FacilitySettingsBoundaryTests(unittest.TestCase):
 
         # Check DB updated
         with Session(self.engine) as session:
-            updated = session.exec(select(FacilitySettings).where(FacilitySettings.id == 1)).one()
+            updated = session.exec(
+                select(FacilitySettings).where(FacilitySettings.id == 1)
+            ).one()
             self.assertEqual(updated.final_pickup_time, "19:30")
             self.assertEqual(updated.supplementary_meal_time, "18:15")
             self.assertEqual(updated.supplementary_meal_fee, 150)

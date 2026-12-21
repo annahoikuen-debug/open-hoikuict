@@ -1,14 +1,14 @@
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
-from datetime import date
 import html
 import os
-from pathlib import Path
 import re
 import tempfile
 import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date
+from pathlib import Path
 from unittest.mock import patch
 
 from fastapi import FastAPI
@@ -18,49 +18,95 @@ from sqlalchemy import event, text
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlmodel import Session, SQLModel, create_engine
 
+import family_deletion as deletion
+import routers.families as families_module
 from auth import LOCAL_STAFF_SESSION_COOKIE, Role, StaffUser
 from csrf import CSRF_COOKIE_NAME, CsrfTokenMiddleware
-import family_deletion as deletion
 from family_support import bootstrap_family_data
 from models import (
-    BillingClaim, BillingCycle, BillingPaymentMethod, Child, ChildStatus, Family,
-    FamilyBillingProfile, FamilyBillingProfileChangeLog, ParentAccount,
-    ParentAccountStatus, ParentEnrollment, ParentRegistrationRequest, ProfilePhoto, Survey, SurveyAnswer, User,
-    ZenginExport, ZenginExportLine,
+    BillingClaim,
+    BillingCycle,
+    BillingPaymentMethod,
+    Child,
+    ChildStatus,
+    Family,
+    FamilyBillingProfile,
+    FamilyBillingProfileChangeLog,
+    ParentAccount,
+    ParentAccountStatus,
+    ParentEnrollment,
+    ParentRegistrationRequest,
+    ProfilePhoto,
+    Survey,
+    SurveyAnswer,
+    User,
+    ZenginExport,
+    ZenginExportLine,
 )
-import routers.families as families_module
 
 
 class FamilyDeletionTests(unittest.TestCase):
     def setUp(self):
-        self.environment = patch.dict(os.environ, {
-            "HOIKUICT_ENV": "test", "HOIKUICT_STAFF_AUTH_MODE": "local_password",
-            "HOIKUICT_COOKIE_SECURE": "0", "HOIKUICT_CSRF_ENFORCE": "1",
-            "HOIKUICT_SECRET_KEY": "family-deletion-synthetic-test-key-0123456789",
-        })
+        self.environment = patch.dict(
+            os.environ,
+            {
+                "HOIKUICT_ENV": "test",
+                "HOIKUICT_STAFF_AUTH_MODE": "local_password",
+                "HOIKUICT_COOKIE_SECURE": "0",
+                "HOIKUICT_CSRF_ENFORCE": "1",
+                "HOIKUICT_SECRET_KEY": "family-deletion-synthetic-test-key-0123456789",
+            },
+        )
         self.environment.start()
         self.tmp = tempfile.TemporaryDirectory(prefix="hoikuict-family-delete-")
-        self.engine = create_engine("sqlite:///" + (Path(self.tmp.name) / "test.sqlite").as_posix(),
-                                    connect_args={"check_same_thread": False, "timeout": 2})
+        self.engine = create_engine(
+            "sqlite:///" + (Path(self.tmp.name) / "test.sqlite").as_posix(),
+            connect_args={"check_same_thread": False, "timeout": 2},
+        )
 
         @event.listens_for(self.engine, "connect")
         def pragmas(connection, _):
             connection.execute("PRAGMA foreign_keys=ON")
+
         with self.engine.connect() as connection:
             connection.exec_driver_sql("PRAGMA journal_mode=WAL")
         SQLModel.metadata.create_all(self.engine)
         with Session(self.engine) as session:
-            user = User(email="manager@example.invalid", display_name="架空の台帳担当", can_manage_child_records=True)
+            user = User(
+                email="manager@example.invalid",
+                display_name="架空の台帳担当",
+                can_manage_child_records=True,
+            )
             session.add(user)
             session.flush()
             self.user_id = user.id
-            session.add(Family(id=101, family_name="あおぞら家", home_address="架空住所", home_phone="000-0000-0000",
-                               shared_profile={"guardians": [{"order": 1, "last_name": "青空", "first_name": "はるか",
-                                "email": "haruka@example.invalid", "workplace": "架空事業所"}]}))
+            session.add(
+                Family(
+                    id=101,
+                    family_name="あおぞら家",
+                    home_address="架空住所",
+                    home_phone="000-0000-0000",
+                    shared_profile={
+                        "guardians": [
+                            {
+                                "order": 1,
+                                "last_name": "青空",
+                                "first_name": "はるか",
+                                "email": "haruka@example.invalid",
+                                "workplace": "架空事業所",
+                            }
+                        ]
+                    },
+                )
+            )
             session.add(Family(id=102, family_name="あおぞら家"))
             session.commit()
-        self.current_user = StaffUser(role=Role.CAN_EDIT, name="架空の台帳担当", user_id=self.user_id,
-                                      can_manage_child_records=True)
+        self.current_user = StaffUser(
+            role=Role.CAN_EDIT,
+            name="架空の台帳担当",
+            user_id=self.user_id,
+            can_manage_child_records=True,
+        )
         self.app = FastAPI()
         self.app.add_middleware(CsrfTokenMiddleware)
         self.app.include_router(families_module.router)
@@ -69,8 +115,11 @@ class FamilyDeletionTests(unittest.TestCase):
         def get_session():
             with Session(self.engine) as session:
                 yield session
+
         self.app.dependency_overrides[families_module.get_session] = get_session
-        self.app.dependency_overrides[families_module.get_current_staff_user] = lambda: self.current_user
+        self.app.dependency_overrides[families_module.get_current_staff_user] = lambda: (
+            self.current_user
+        )
         self.client = TestClient(self.app)
         self.client.cookies.set(LOCAL_STAFF_SESSION_COOKIE, "synthetic-session")
 
@@ -91,9 +140,15 @@ class FamilyDeletionTests(unittest.TestCase):
         return html.unescape(token.group(1))
 
     def submit(self, token, family_id=101, **changes):
-        fields = {"review_token": token, "confirmed": "yes", "csrf_token": self.client.cookies.get(CSRF_COOKIE_NAME)}
+        fields = {
+            "review_token": token,
+            "confirmed": "yes",
+            "csrf_token": self.client.cookies.get(CSRF_COOKIE_NAME),
+        }
         fields.update(changes)
-        return self.client.post(f"/families/{family_id}/delete", data=fields, follow_redirects=False)
+        return self.client.post(
+            f"/families/{family_id}/delete", data=fields, follow_redirects=False
+        )
 
     def assert_family_exists(self, family_id=101):
         with Session(self.engine) as session:
@@ -101,8 +156,16 @@ class FamilyDeletionTests(unittest.TestCase):
 
     @staticmethod
     def child(family_id=101, status=ChildStatus.enrolled):
-        return Child(last_name="青空", first_name="ひなた", last_name_kana="アオゾラ", first_name_kana="ヒナタ",
-                     birth_date=date(2023, 1, 1), enrollment_date=date(2026, 4, 1), family_id=family_id, status=status)
+        return Child(
+            last_name="青空",
+            first_name="ひなた",
+            last_name_kana="アオゾラ",
+            first_name_kana="ヒナタ",
+            birth_date=date(2023, 1, 1),
+            enrollment_date=date(2026, 4, 1),
+            family_id=family_id,
+            status=status,
+        )
 
     def test_review_cancel_and_success_preserve_duplicate_and_search(self):
         response = self.review(q="あおぞら & /?")
@@ -166,11 +229,20 @@ class FamilyDeletionTests(unittest.TestCase):
     def test_confirmation_bound_to_staff_identity(self):
         token = self.token()
         with Session(self.engine) as session:
-            actor = User(email="second@example.invalid", display_name="別の架空職員", can_manage_child_records=True)
+            actor = User(
+                email="second@example.invalid",
+                display_name="別の架空職員",
+                can_manage_child_records=True,
+            )
             session.add(actor)
             session.commit()
             actor_id = actor.id
-        self.current_user = StaffUser(role=Role.CAN_EDIT, name="別の架空職員", user_id=actor_id, can_manage_child_records=True)
+        self.current_user = StaffUser(
+            role=Role.CAN_EDIT,
+            name="別の架空職員",
+            user_id=actor_id,
+            can_manage_child_records=True,
+        )
         self.assertEqual(self.submit(token).status_code, 409)
         self.assert_family_exists()
 
@@ -192,7 +264,9 @@ class FamilyDeletionTests(unittest.TestCase):
         self.current_user = StaffUser(role=Role.VIEW_ONLY, user_id=self.user_id)
         self.assertEqual(self.review().status_code, 403)
         self.assertEqual(self.submit(token).status_code, 403)
-        self.assertNotIn('aria-label="F-00101を削除"', self.client.get("/families/").text)
+        self.assertNotIn(
+            'aria-label="F-00101を削除"', self.client.get("/families/").text
+        )
         self.assert_family_exists()
 
     def test_changed_family_is_shown_again_without_confirmation(self):
@@ -235,27 +309,60 @@ class FamilyDeletionTests(unittest.TestCase):
 
     def test_stopped_parent_account_is_protected(self):
         with Session(self.engine) as session:
-            account = ParentAccount(display_name="架空保護者", email="parent@example.invalid", family_id=101,
-                                    status=ParentAccountStatus.inactive)
+            account = ParentAccount(
+                display_name="架空保護者",
+                email="parent@example.invalid",
+                family_id=101,
+                status=ParentAccountStatus.inactive,
+            )
             session.add(account)
             session.commit()
         self.assertIn("この家族は削除できません", self.review().text)
 
     def test_all_financial_and_survey_references_are_protected(self):
         with Session(self.engine) as session:
-            cycle = BillingCycle(year_month="2026-09", period_start=date(2026,9,1), period_end=date(2026,9,30), withdrawal_date=date(2026,10,1))
+            cycle = BillingCycle(
+                year_month="2026-09",
+                period_start=date(2026, 9, 1),
+                period_end=date(2026, 9, 30),
+                withdrawal_date=date(2026, 10, 1),
+            )
             survey = Survey(title="架空アンケート")
             session.add_all([cycle, survey])
             session.flush()
-            claim = BillingClaim(family_id=102, billing_cycle_id=cycle.id, payment_method=BillingPaymentMethod.cash)
-            export = ZenginExport(billing_cycle_id=cycle.id, withdrawal_date=date(2026,10,1), file_name="synthetic.txt", content_hash="synthetic", created_by="架空管理者")
+            claim = BillingClaim(
+                family_id=102,
+                billing_cycle_id=cycle.id,
+                payment_method=BillingPaymentMethod.cash,
+            )
+            export = ZenginExport(
+                billing_cycle_id=cycle.id,
+                withdrawal_date=date(2026, 10, 1),
+                file_name="synthetic.txt",
+                content_hash="synthetic",
+                created_by="架空管理者",
+            )
             session.add_all([claim, export])
             session.commit()
             factories = [
-                lambda: FamilyBillingProfile(family_id=101, customer_number="synthetic"),
-                lambda: BillingClaim(family_id=101, billing_cycle_id=cycle.id, payment_method=BillingPaymentMethod.cash),
-                lambda: ZenginExportLine(family_id=101, billing_claim_id=claim.id, zengin_export_id=export.id, customer_number="synthetic", amount=0),
-                lambda: FamilyBillingProfileChangeLog(family_id=101, changed_by_name_snapshot="架空管理者"),
+                lambda: FamilyBillingProfile(
+                    family_id=101, customer_number="synthetic"
+                ),
+                lambda: BillingClaim(
+                    family_id=101,
+                    billing_cycle_id=cycle.id,
+                    payment_method=BillingPaymentMethod.cash,
+                ),
+                lambda: ZenginExportLine(
+                    family_id=101,
+                    billing_claim_id=claim.id,
+                    zengin_export_id=export.id,
+                    customer_number="synthetic",
+                    amount=0,
+                ),
+                lambda: FamilyBillingProfileChangeLog(
+                    family_id=101, changed_by_name_snapshot="架空管理者"
+                ),
                 lambda: SurveyAnswer(family_id=101, survey_id=survey.id),
             ]
             for make in factories:
@@ -287,25 +394,45 @@ class FamilyDeletionTests(unittest.TestCase):
     def test_future_cascading_foreign_key_is_blocked(self):
         token = self.token()
         with self.engine.begin() as connection:
-            connection.execute(text("CREATE TABLE future_family_records (id INTEGER PRIMARY KEY, owner_family INTEGER REFERENCES families(id) ON DELETE CASCADE)"))
-            connection.execute(text("INSERT INTO future_family_records(owner_family) VALUES (101)"))
+            connection.execute(
+                text(
+                    "CREATE TABLE future_family_records (id INTEGER PRIMARY KEY, owner_family INTEGER REFERENCES families(id) ON DELETE CASCADE)"
+                )
+            )
+            connection.execute(
+                text("INSERT INTO future_family_records(owner_family) VALUES (101)")
+            )
         response = self.submit(token)
         self.assertEqual(response.status_code, 409)
         self.assertIn("その他の関連記録", response.text)
         with self.engine.connect() as connection:
-            self.assertEqual(connection.execute(text("SELECT COUNT(*) FROM future_family_records")).scalar_one(), 1)
+            self.assertEqual(
+                connection.execute(
+                    text("SELECT COUNT(*) FROM future_family_records")
+                ).scalar_one(),
+                1,
+            )
 
     def test_enrollment_json_reference_is_protected(self):
         token = self.token()
         with Session(self.engine) as session:
-            parent = ParentAccount(display_name="初回入力用保護者", email="intake@example.invalid")
+            parent = ParentAccount(
+                display_name="初回入力用保護者", email="intake@example.invalid"
+            )
             session.add(parent)
             session.flush()
-            invitation = ParentRegistrationRequest(parent_account_id=parent.id, email_normalized_snapshot=parent.email)
+            invitation = ParentRegistrationRequest(
+                parent_account_id=parent.id, email_normalized_snapshot=parent.email
+            )
             session.add(invitation)
             session.flush()
-            session.add(ParentEnrollment(registration_request_id=invitation.id, child_name="架空園児",
-                                          source_snapshot={"family_id": 101}))
+            session.add(
+                ParentEnrollment(
+                    registration_request_id=invitation.id,
+                    child_name="架空園児",
+                    source_snapshot={"family_id": 101},
+                )
+            )
             session.commit()
         response = self.submit(token)
         self.assertEqual(response.status_code, 409)
@@ -314,7 +441,11 @@ class FamilyDeletionTests(unittest.TestCase):
 
     def test_database_failure_rolls_back(self):
         token = self.token()
-        with patch.object(Session, "commit", side_effect=OperationalError("COMMIT", {}, Exception("synthetic failure"))):
+        with patch.object(
+            Session,
+            "commit",
+            side_effect=OperationalError("COMMIT", {}, Exception("synthetic failure")),
+        ):
             response = self.submit(token)
         self.assertEqual(response.status_code, 503)
         self.assertIn("削除できませんでした", response.text)
@@ -344,22 +475,36 @@ class FamilyDeletionTests(unittest.TestCase):
             self.assertTrue(resume.wait(5))
             return result
 
-        with ThreadPoolExecutor(max_workers=1) as pool, patch.object(deletion, "dependency_counts", side_effect=hold_inspection):
+        with (
+            ThreadPoolExecutor(max_workers=1) as pool,
+            patch.object(deletion, "dependency_counts", side_effect=hold_inspection),
+        ):
             future = pool.submit(self.submit, token)
             self.assertTrue(inspected.wait(5))
             try:
                 with self.engine.connect() as connection:
                     connection.exec_driver_sql("PRAGMA busy_timeout=50")
                     with self.assertRaises(OperationalError):
-                        connection.execute(text("UPDATE children SET family_id=101 WHERE family_id=102"))
+                        connection.execute(
+                            text(
+                                "UPDATE children SET family_id=101 WHERE family_id=102"
+                            )
+                        )
             finally:
                 resume.set()
             self.assertEqual(future.result(5).status_code, 303)
         with self.engine.connect() as connection:
-            self.assertEqual(connection.exec_driver_sql("PRAGMA foreign_key_check").all(), [])
-            self.assertEqual(connection.execute(text("SELECT family_id FROM children")).scalar_one(), 102)
+            self.assertEqual(
+                connection.exec_driver_sql("PRAGMA foreign_key_check").all(), []
+            )
+            self.assertEqual(
+                connection.execute(text("SELECT family_id FROM children")).scalar_one(),
+                102,
+            )
             with self.assertRaises(IntegrityError):
-                connection.execute(text("UPDATE children SET family_id=101 WHERE family_id=102"))
+                connection.execute(
+                    text("UPDATE children SET family_id=101 WHERE family_id=102")
+                )
 
 
 if __name__ == "__main__":

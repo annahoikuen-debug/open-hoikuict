@@ -6,6 +6,7 @@ vendor/nushift/shiftai and updates vendor/nushift/README.md provenance info.
 Usage:
     python scripts/sync_nushift_vendor.py [--source PATH]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -73,9 +74,7 @@ def verify(source_repo: Path) -> bool:
         return False
 
     src_files = {
-        p.relative_to(src_dir): p
-        for p in src_dir.rglob("*.py")
-        if not _is_excluded(p)
+        p.relative_to(src_dir): p for p in src_dir.rglob("*.py") if not _is_excluded(p)
     }
     dest_files = {
         p.relative_to(DEST_SHIFTAI): p
@@ -103,7 +102,9 @@ def verify(source_repo: Path) -> bool:
             print(f"  Content mismatched: {sorted(str(p) for p in mismatched)}")
         return False
 
-    print(f"[VERIFY SUCCESS] All {len(src_files)} files match between {src_dir} and {DEST_SHIFTAI}.")
+    print(
+        f"[VERIFY SUCCESS] All {len(src_files)} files match between {src_dir} and {DEST_SHIFTAI}."
+    )
     return True
 
 
@@ -188,7 +189,9 @@ def write_manifest(source_repo: Path, commit_hash: str) -> None:
         "source_commit": commit_hash,
         "files": files,
     }
-    MANIFEST_FILE.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    MANIFEST_FILE.write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
     print(f"Wrote {MANIFEST_FILE} ({len(files)} files)")
 
 

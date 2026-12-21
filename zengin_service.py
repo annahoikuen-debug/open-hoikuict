@@ -24,7 +24,8 @@ from models import (
     ZenginExportStatus,
 )
 from models.core import Child, Family
-from rust_core_bridge import call_json_fn, call_str_fn, get_core as _get_rust_core
+from rust_core_bridge import call_json_fn, call_str_fn
+from rust_core_bridge import get_core as _get_rust_core
 from time_utils import utc_now
 
 
@@ -219,6 +220,7 @@ def validate_billing_setting(settings: BillingSetting) -> None:
 def validate_profile_for_zengin(profile: FamilyBillingProfile) -> None:
     core = _get_rust_core()
     if core is not None and hasattr(core, "zengin_validate_profile_for_zengin_json"):
+
         def _enum_or_str(val: Any) -> str:
             if val is None:
                 return ""
@@ -262,7 +264,9 @@ def validate_profile_for_zengin(profile: FamilyBillingProfile) -> None:
         raise ZenginError("新規コードが不正です")
 
 
-def build_header_record(settings: BillingSetting | dict[str, Any], withdrawal_date: date) -> str:
+def build_header_record(
+    settings: BillingSetting | dict[str, Any], withdrawal_date: date
+) -> str:
     encoding = _value(settings, "file_encoding") or "cp932"
     core = _get_rust_core()
     if core is not None:
@@ -274,11 +278,17 @@ def build_header_record(settings: BillingSetting | dict[str, Any], withdrawal_da
                 "collector_name_kana": _value(settings, "collector_name_kana"),
                 "withdrawal_date": withdrawal_date.strftime("%m%d"),
                 "withdrawal_bank_code": _value(settings, "withdrawal_bank_code"),
-                "withdrawal_bank_name_kana": _value(settings, "withdrawal_bank_name_kana"),
+                "withdrawal_bank_name_kana": _value(
+                    settings, "withdrawal_bank_name_kana"
+                ),
                 "withdrawal_branch_code": _value(settings, "withdrawal_branch_code"),
-                "withdrawal_branch_name_kana": _value(settings, "withdrawal_branch_name_kana"),
+                "withdrawal_branch_name_kana": _value(
+                    settings, "withdrawal_branch_name_kana"
+                ),
                 "collector_account_type": _value(settings, "collector_account_type"),
-                "collector_account_number": _value(settings, "collector_account_number"),
+                "collector_account_number": _value(
+                    settings, "collector_account_number"
+                ),
             }
             record = call_str_fn("zengin_build_header_record_json", payload)
             if len(record) == 120:
@@ -346,7 +356,11 @@ def build_data_record(line: ZenginExportLine, encoding: str = "cp932") -> str:
     return record
 
 
-def build_trailer_record(lines: list[ZenginExportLine], encoding: str = "cp932", result_records: list[ParsedResultRecord] | None = None) -> str:
+def build_trailer_record(
+    lines: list[ZenginExportLine],
+    encoding: str = "cp932",
+    result_records: list[ParsedResultRecord] | None = None,
+) -> str:
     total_count = len(lines)
     total_amount = sum(line.amount for line in lines)
     paid_count = paid_amount = failed_count = failed_amount = 0
@@ -354,9 +368,15 @@ def build_trailer_record(lines: list[ZenginExportLine], encoding: str = "cp932",
         total_count = len(result_records)
         total_amount = sum(record.amount for record in result_records)
         paid_count = sum(1 for record in result_records if record.status_key == "paid")
-        paid_amount = sum(record.amount for record in result_records if record.status_key == "paid")
-        failed_count = sum(1 for record in result_records if record.status_key == "failed")
-        failed_amount = sum(record.amount for record in result_records if record.status_key == "failed")
+        paid_amount = sum(
+            record.amount for record in result_records if record.status_key == "paid"
+        )
+        failed_count = sum(
+            1 for record in result_records if record.status_key == "failed"
+        )
+        failed_amount = sum(
+            record.amount for record in result_records if record.status_key == "failed"
+        )
 
     core = _get_rust_core()
     if core is not None:
@@ -422,7 +442,9 @@ def build_zengin_file(session: Session, export_id: int) -> bytes:
     records.extend(build_data_record(line, encoding) for line in lines)
     records.append(build_trailer_record(lines, encoding))
     records.append(build_end_record(encoding))
-    return build_file_bytes(records, encoding, export.settings_snapshot.get("line_separator", "CRLF"))
+    return build_file_bytes(
+        records, encoding, export.settings_snapshot.get("line_separator", "CRLF")
+    )
 
 
 def lock_billing_cycle(session: Session, cycle_id: int) -> BillingCycle | None:
@@ -432,15 +454,20 @@ def lock_billing_cycle(session: Session, cycle_id: int) -> BillingCycle | None:
     Reload after acquiring it so a preloaded ORM object cannot bypass a lock.
     """
     session.execute(
-        update(BillingCycle).where(BillingCycle.id == cycle_id)
+        update(BillingCycle)
+        .where(BillingCycle.id == cycle_id)
         .values(updated_at=BillingCycle.updated_at)
         .execution_options(synchronize_session=False)
     )
     return session.get(BillingCycle, cycle_id, populate_existing=True)
 
 
-def _lock_export_cycle(session: Session, export_id: int) -> tuple[BillingCycle, ZenginExport]:
-    cycle_id = session.exec(select(ZenginExport.billing_cycle_id).where(ZenginExport.id == export_id)).first()
+def _lock_export_cycle(
+    session: Session, export_id: int
+) -> tuple[BillingCycle, ZenginExport]:
+    cycle_id = session.exec(
+        select(ZenginExport.billing_cycle_id).where(ZenginExport.id == export_id)
+    ).first()
     if cycle_id is None:
         raise ZenginError("Zengin出力履歴が見つかりません")
     cycle = lock_billing_cycle(session, cycle_id)
@@ -450,25 +477,44 @@ def _lock_export_cycle(session: Session, export_id: int) -> tuple[BillingCycle, 
     return cycle, export
 
 
-def reopenable_export(cycle: BillingCycle, exports: list[ZenginExport]) -> ZenginExport | None:
+def reopenable_export(
+    cycle: BillingCycle, exports: list[ZenginExport]
+) -> ZenginExport | None:
     """UI eligibility; the mutation rechecks this under the cycle lock."""
     if cycle.status != BillingCycleStatus.exported or not exports:
         return None
     # Superseding a submitted file does not cancel its reception at the bank.
-    if any(item.submitted_at is not None or item.result_imported_at is not None for item in exports):
+    if any(
+        item.submitted_at is not None or item.result_imported_at is not None
+        for item in exports
+    ):
         return None
     latest = max(exports, key=lambda item: item.id or 0)
-    active = [item for item in exports if item.status not in {ZenginExportStatus.canceled, ZenginExportStatus.superseded}]
-    if (len(active) == 1 and active[0].id == latest.id
-            and latest.status == ZenginExportStatus.created
-            and latest.submitted_at is None and latest.result_imported_at is None
-            and latest.superseded_by_export_id is None):
+    active = [
+        item
+        for item in exports
+        if item.status
+        not in {ZenginExportStatus.canceled, ZenginExportStatus.superseded}
+    ]
+    if (
+        len(active) == 1
+        and active[0].id == latest.id
+        and latest.status == ZenginExportStatus.created
+        and latest.submitted_at is None
+        and latest.result_imported_at is None
+        and latest.superseded_by_export_id is None
+    ):
         return latest
     return None
 
 
 def cancel_zengin_export_for_edit(
-    session: Session, export_id: int, *, reason: str, confirmed_unsubmitted: bool, canceled_by: str,
+    session: Session,
+    export_id: int,
+    *,
+    reason: str,
+    confirmed_unsubmitted: bool,
+    canceled_by: str,
     approved_by: str | None = None,
 ) -> ZenginExport:
     """Invalidate an unsubmitted snapshot and reopen its claims, atomically.
@@ -484,23 +530,46 @@ def cancel_zengin_export_for_edit(
         raise ZenginError("銀行へ提出・アップロードしていないことを確認してください")
     try:
         cycle, export = _lock_export_cycle(session, export_id)
-        exports = list(session.exec(select(ZenginExport).where(
-            ZenginExport.billing_cycle_id == cycle.id).execution_options(populate_existing=True)).all())
+        exports = list(
+            session.exec(
+                select(ZenginExport)
+                .where(ZenginExport.billing_cycle_id == cycle.id)
+                .execution_options(populate_existing=True)
+            ).all()
+        )
         candidate = reopenable_export(cycle, exports)
         if candidate is None or candidate.id != export.id:
-            raise ZenginError("銀行未提出の最新の作成済み出力だけを取消して修正できます。状態を確認してください")
+            raise ZenginError(
+                "銀行未提出の最新の作成済み出力だけを取消して修正できます。状態を確認してください"
+            )
         lines = _load_export_lines(session, export.id)
-        claims = list(session.exec(select(BillingClaim).where(
-            BillingClaim.billing_cycle_id == cycle.id).execution_options(populate_existing=True)).all())
-        linked = {claim.id: claim for claim in claims if claim.zengin_export_id == export.id}
-        if (not lines or set(linked) != {line.billing_claim_id for line in lines}
-                or len(lines) != export.total_count or sum(line.amount for line in lines) != export.total_amount):
+        claims = list(
+            session.exec(
+                select(BillingClaim)
+                .where(BillingClaim.billing_cycle_id == cycle.id)
+                .execution_options(populate_existing=True)
+            ).all()
+        )
+        linked = {
+            claim.id: claim for claim in claims if claim.zengin_export_id == export.id
+        }
+        if (
+            not lines
+            or set(linked) != {line.billing_claim_id for line in lines}
+            or len(lines) != export.total_count
+            or sum(line.amount for line in lines) != export.total_amount
+        ):
             raise ZenginError("出力と請求の紐付けが一致しないため、取消できません")
         for line in lines:
             claim = linked[line.billing_claim_id]
-            if (claim.status != BillingClaimStatus.exported or claim.paid_at is not None
-                    or claim.result_code is not None or line.result_code is not None
-                    or claim.family_id != line.family_id or claim.total_amount != line.amount):
+            if (
+                claim.status != BillingClaimStatus.exported
+                or claim.paid_at is not None
+                or claim.result_code is not None
+                or line.result_code is not None
+                or claim.family_id != line.family_id
+                or claim.total_amount != line.amount
+            ):
                 raise ZenginError("請求の状態が出力時と異なるため、取消できません")
         now = utc_now()
         for claim in linked.values():
@@ -531,7 +600,13 @@ def cancel_zengin_export_for_edit(
 
 
 REOPEN_REASON_MAX = 500
-REOPEN_TEMPLATE_KEYS = ("打刻漏れ", "免除・軽減の変更", "口座変更", "項目誤入力", "その他")
+REOPEN_TEMPLATE_KEYS = (
+    "打刻漏れ",
+    "免除・軽減の変更",
+    "口座変更",
+    "項目誤入力",
+    "その他",
+)
 
 
 def estimate_reopen_delta(session: Session, export_id: int) -> dict[str, Any]:
@@ -545,15 +620,24 @@ def estimate_reopen_delta(session: Session, export_id: int) -> dict[str, Any]:
     export = session.get(ZenginExport, export_id)
     if export is None:
         raise ZenginError("Zengin出力が見つかりません")
-    claims = list(session.exec(select(BillingClaim).where(
-        BillingClaim.billing_cycle_id == export.billing_cycle_id,
-        BillingClaim.zengin_export_id == export.id,
-    ).execution_options(populate_existing=True)).all())
+    claims = list(
+        session.exec(
+            select(BillingClaim)
+            .where(
+                BillingClaim.billing_cycle_id == export.billing_cycle_id,
+                BillingClaim.zengin_export_id == export.id,
+            )
+            .execution_options(populate_existing=True)
+        ).all()
+    )
     claim_ids = [claim.id for claim in claims if claim.id is not None]
     lines_by_claim: dict[int, list[BillingChargeLine]] = {}
     if claim_ids:
-        all_lines = session.exec(select(BillingChargeLine).where(
-            BillingChargeLine.billing_claim_id.in_(claim_ids))).all()
+        all_lines = session.exec(
+            select(BillingChargeLine).where(
+                BillingChargeLine.billing_claim_id.in_(claim_ids)
+            )
+        ).all()
         for line in all_lines:
             lines_by_claim.setdefault(line.billing_claim_id, []).append(line)
     estimated_count = 0
@@ -586,7 +670,11 @@ def estimate_reopen_delta(session: Session, export_id: int) -> dict[str, Any]:
             raise ZenginError(str(exc)) from exc
     delta_amount = estimated_amount - export.total_amount
     delta_count = estimated_count - export.total_count
-    level = "L0" if (delta_amount == 0 and delta_count == 0 and changed_claims == 0) else "L1"
+    level = (
+        "L0"
+        if (delta_amount == 0 and delta_count == 0 and changed_claims == 0)
+        else "L1"
+    )
     return {
         "level": level,
         "current_amount": export.total_amount,
@@ -599,7 +687,9 @@ def estimate_reopen_delta(session: Session, export_id: int) -> dict[str, Any]:
     }
 
 
-def combine_reopen_reason(reason_templates: list[str] | tuple[str, ...] | None, reason_free: str | None) -> str:
+def combine_reopen_reason(
+    reason_templates: list[str] | tuple[str, ...] | None, reason_free: str | None
+) -> str:
     """Join template reasons and free text into the stored audit reason."""
     templates = [t for t in (reason_templates or []) if t in REOPEN_TEMPLATE_KEYS]
     free = (reason_free or "").strip()
@@ -609,7 +699,9 @@ def combine_reopen_reason(reason_templates: list[str] | tuple[str, ...] | None, 
     return "、".join(parts)
 
 
-def _validate_reopen_reason(reason_templates: list[str] | None, reason_free: str | None) -> str:
+def _validate_reopen_reason(
+    reason_templates: list[str] | None, reason_free: str | None
+) -> str:
     free = (reason_free or "").strip()
     if not free and not reason_templates:
         raise ZenginError("取消理由を選択または入力してください")
@@ -643,11 +735,18 @@ def request_reopen_confirm(
     _validate_reopen_reason(reason_templates, reason)
     try:
         cycle, export = _lock_export_cycle(session, export_id)
-        exports = list(session.exec(select(ZenginExport).where(
-            ZenginExport.billing_cycle_id == cycle.id).execution_options(populate_existing=True)).all())
+        exports = list(
+            session.exec(
+                select(ZenginExport)
+                .where(ZenginExport.billing_cycle_id == cycle.id)
+                .execution_options(populate_existing=True)
+            ).all()
+        )
         candidate = reopenable_export(cycle, exports)
         if candidate is None or candidate.id != export.id:
-            raise ZenginError("銀行未提出の最新の作成済み出力だけを取消して修正できます。状態を確認してください")
+            raise ZenginError(
+                "銀行未提出の最新の作成済み出力だけを取消して修正できます。状態を確認してください"
+            )
         now = utc_now()
         export.reopen_confirm_requested_by = requested_by
         export.reopen_confirm_requested_at = now
@@ -700,7 +799,9 @@ def approve_reopen_and_cancel(
     if not has_pending_reopen_confirm(export):
         raise ZenginError("確認待ちの申請がありません")
     payload = export.reopen_confirm_payload or {}
-    reason = combine_reopen_reason(payload.get("reason_templates"), payload.get("reason_free"))
+    reason = combine_reopen_reason(
+        payload.get("reason_templates"), payload.get("reason_free")
+    )
     if not reason:
         reason = (payload.get("reason_free") or "").strip() or "園長承認により取消"
     return cancel_zengin_export_for_edit(
@@ -745,7 +846,9 @@ def _create_zengin_export_uncommitted(
     profiles_by_family: dict[int, FamilyBillingProfile] = {}
     if family_ids:
         all_profiles = session.exec(
-            select(FamilyBillingProfile).where(FamilyBillingProfile.family_id.in_(family_ids))
+            select(FamilyBillingProfile).where(
+                FamilyBillingProfile.family_id.in_(family_ids)
+            )
         ).all()
         for profile in all_profiles:
             if profile.family_id is not None:
@@ -766,7 +869,11 @@ def _create_zengin_export_uncommitted(
     session.flush()
 
     for claim in claims:
-        profile = profiles_by_family.get(claim.family_id) if claim.family_id is not None else None
+        profile = (
+            profiles_by_family.get(claim.family_id)
+            if claim.family_id is not None
+            else None
+        )
         if profile is None:
             raise ZenginError(f"家族ID {claim.family_id} の口座振替情報が未登録です")
         validate_profile_for_zengin(profile)
@@ -797,7 +904,9 @@ def _create_zengin_export_uncommitted(
     return export
 
 
-def create_zengin_export(session: Session, cycle_id: int, *, created_by: str = "system") -> ZenginExport:
+def create_zengin_export(
+    session: Session, cycle_id: int, *, created_by: str = "system"
+) -> ZenginExport:
     try:
         export = _create_zengin_export_uncommitted(
             session,
@@ -825,7 +934,9 @@ def mark_zengin_export_submitted(session: Session, export_id: int) -> ZenginExpo
         lines = _load_export_lines(session, export_id)
         for line in lines:
             profile = session.exec(
-                select(FamilyBillingProfile).where(FamilyBillingProfile.family_id == line.family_id)
+                select(FamilyBillingProfile).where(
+                    FamilyBillingProfile.family_id == line.family_id
+                )
             ).first()
             if profile and profile.new_code in {"1", "2"}:
                 profile.new_code = "0"
@@ -853,7 +964,10 @@ def supersede_zengin_export(
         raise ZenginError("差し替え理由を入力してください")
     try:
         _, original = _lock_export_cycle(session, export_id)
-        if original.status not in {ZenginExportStatus.created, ZenginExportStatus.submitted}:
+        if original.status not in {
+            ZenginExportStatus.created,
+            ZenginExportStatus.submitted,
+        }:
             raise ZenginError("このZengin出力は差し替えできません")
         if original.result_imported_at is not None:
             raise ZenginError("結果取込済みのZengin出力は差し替えできません")
@@ -960,7 +1074,9 @@ def _parse_data_result_record(record: str) -> ParsedResultRecord:
     try:
         amount = int(record[80:90])
     except ValueError as exc:
-        raise ZenginFileValidationError("データレコードの引落金額が数値ではありません") from exc
+        raise ZenginFileValidationError(
+            "データレコードの引落金額が数値ではありません"
+        ) from exc
     return ParsedResultRecord(
         customer_number=record[91:111],
         amount=amount,
@@ -994,10 +1110,16 @@ def _parse_trailer(record: str) -> dict[str, int]:
             "failed_amount": int(record[43:55]),
         }
     except ValueError as exc:
-        raise ZenginFileValidationError("トレーラーレコードの数値項目が不正です") from exc
+        raise ZenginFileValidationError(
+            "トレーラーレコードの数値項目が不正です"
+        ) from exc
 
 
-def validate_result_trailer(result_records: list[ParsedResultRecord], trailer: dict[str, int], export: ZenginExport) -> list[str]:
+def validate_result_trailer(
+    result_records: list[ParsedResultRecord],
+    trailer: dict[str, int],
+    export: ZenginExport,
+) -> list[str]:
     core = _get_rust_core()
     if core is not None:
         try:
@@ -1045,19 +1167,26 @@ def validate_result_trailer(result_records: list[ParsedResultRecord], trailer: d
     return errors
 
 
-def parse_result_file(session: Session, file_bytes: bytes, export_id: int) -> ParsedResultFile:
+def parse_result_file(
+    session: Session, file_bytes: bytes, export_id: int
+) -> ParsedResultFile:
     export = session.get(ZenginExport, export_id)
     if export is None:
         raise ZenginError("Zengin出力履歴が見つかりません")
     if export.status != ZenginExportStatus.submitted:
         raise ZenginError("このZengin出力は結果取込対象ではありません")
-    if export.superseded_by_export_id is not None or export.result_imported_at is not None:
+    if (
+        export.superseded_by_export_id is not None
+        or export.result_imported_at is not None
+    ):
         raise ZenginError("このZengin出力は結果取込対象ではありません")
 
     encoding = export.settings_snapshot.get("file_encoding", "cp932")
     try:
         normalized_records = _normalize_result_records(file_bytes)
-        records = [record.decode(encoding, errors="strict") for record in normalized_records]
+        records = [
+            record.decode(encoding, errors="strict") for record in normalized_records
+        ]
     except UnicodeDecodeError as exc:
         raise ZenginFileValidationError(
             f"結果ファイルの文字コードが設定（{encoding}）と一致しません"
@@ -1072,7 +1201,12 @@ def parse_result_file(session: Session, file_bytes: bytes, export_id: int) -> Pa
 
     errors: list[str] = []
     warnings: list[str] = []
-    if len(records) < 4 or records[0][0] != "1" or records[-2][0] != "8" or records[-1][0] != "9":
+    if (
+        len(records) < 4
+        or records[0][0] != "1"
+        or records[-2][0] != "8"
+        or records[-1][0] != "9"
+    ):
         errors.append("レコード構成が不正です")
         return ParsedResultFile([], errors, warnings)
 
@@ -1103,7 +1237,9 @@ def parse_result_file(session: Session, file_bytes: bytes, export_id: int) -> Pa
     trailer = _parse_trailer(records[-2])
     errors.extend(validate_result_trailer(data_records, trailer, export))
 
-    lines_by_customer = {line.customer_number: line for line in _load_export_lines(session, export_id)}
+    lines_by_customer = {
+        line.customer_number: line for line in _load_export_lines(session, export_id)
+    }
     for parsed in data_records:
         line = lines_by_customer.get(parsed.customer_number)
         if line is None:
@@ -1115,7 +1251,9 @@ def parse_result_file(session: Session, file_bytes: bytes, export_id: int) -> Pa
     return ParsedResultFile(data_records, errors, warnings)
 
 
-def import_result_file(session: Session, file_bytes: bytes, export_id: int) -> ParsedResultFile:
+def import_result_file(
+    session: Session, file_bytes: bytes, export_id: int
+) -> ParsedResultFile:
     _lock_export_cycle(session, export_id)
     parsed = parse_result_file(session, file_bytes, export_id)
     if parsed.errors:
@@ -1123,7 +1261,9 @@ def import_result_file(session: Session, file_bytes: bytes, export_id: int) -> P
         return parsed
 
     export = session.get(ZenginExport, export_id)
-    lines_by_customer = {line.customer_number: line for line in _load_export_lines(session, export_id)}
+    lines_by_customer = {
+        line.customer_number: line for line in _load_export_lines(session, export_id)
+    }
     for record in parsed.records:
         line = lines_by_customer[record.customer_number]
         claim = session.get(BillingClaim, line.billing_claim_id)
@@ -1192,7 +1332,11 @@ def generate_zengin_validation_report(
         pass
 
     for line in lines:
-        claim = session.get(BillingClaim, line.billing_claim_id) if line.billing_claim_id else None
+        claim = (
+            session.get(BillingClaim, line.billing_claim_id)
+            if line.billing_claim_id
+            else None
+        )
         row = [
             str(export.id),
             line.customer_number,
@@ -1223,7 +1367,9 @@ def scan_zengin_preflight(session: Session, cycle_id: int) -> dict[str, Any]:
     issues: list[dict[str, Any]] = []
 
     if cycle.status != BillingCycleStatus.confirmed:
-        settings_errors.append(f"請求月が確定状態（confirmed）ではありません（現在の状態: {cycle.status.value}）")
+        settings_errors.append(
+            f"請求月が確定状態（confirmed）ではありません（現在の状態: {cycle.status.value}）"
+        )
 
     settings = session.exec(select(BillingSetting).order_by(BillingSetting.id)).first()
     if settings is None:
@@ -1236,8 +1382,10 @@ def scan_zengin_preflight(session: Session, cycle_id: int) -> dict[str, Any]:
 
     # 未転送の確定済み延長保育料の検知 (案5)
     try:
-        from models.core import ExtendedCareCharge, ExtendedCareChargeStatus
         from sqlalchemy import func
+
+        from models.core import ExtendedCareCharge, ExtendedCareChargeStatus
+
         untransferred_count = session.exec(
             select(func.count(ExtendedCareCharge.id)).where(
                 ExtendedCareCharge.is_transferred == False,
@@ -1245,12 +1393,14 @@ def scan_zengin_preflight(session: Session, cycle_id: int) -> dict[str, Any]:
             )
         ).one()
         if untransferred_count > 0:
-            issues.append({
-                "type": "warning",
-                "category": "extended_care",
-                "message": f"未転送の確定済み延長保育料が {untransferred_count} 件あります。請求へ転送してから振替データを作成してください。",
-                "action_url": "/extended-care-fees/",
-            })
+            issues.append(
+                {
+                    "type": "warning",
+                    "category": "extended_care",
+                    "message": f"未転送の確定済み延長保育料が {untransferred_count} 件あります。請求へ転送してから振替データを作成してください。",
+                    "action_url": "/extended-care-fees/",
+                }
+            )
     except Exception:
         pass
 
@@ -1269,7 +1419,9 @@ def scan_zengin_preflight(session: Session, cycle_id: int) -> dict[str, Any]:
     profiles_by_family: dict[int, FamilyBillingProfile] = {}
     if family_ids:
         all_profiles = session.exec(
-            select(FamilyBillingProfile).where(FamilyBillingProfile.family_id.in_(family_ids))
+            select(FamilyBillingProfile).where(
+                FamilyBillingProfile.family_id.in_(family_ids)
+            )
         ).all()
         for p in all_profiles:
             if p.family_id is not None:
@@ -1284,7 +1436,9 @@ def scan_zengin_preflight(session: Session, cycle_id: int) -> dict[str, Any]:
             if f.id is not None:
                 families_by_id[f.id] = f
 
-        c_list = session.exec(select(Child).where(Child.family_id.in_(family_ids))).all()
+        c_list = session.exec(
+            select(Child).where(Child.family_id.in_(family_ids))
+        ).all()
         for c in c_list:
             if c.family_id is not None:
                 children_by_family.setdefault(c.family_id, []).append(c.full_name)
@@ -1295,7 +1449,9 @@ def scan_zengin_preflight(session: Session, cycle_id: int) -> dict[str, Any]:
             continue
 
         family = families_by_id.get(fid)
-        family_name = family.family_name if family and family.family_name else f"家族ID {fid}"
+        family_name = (
+            family.family_name if family and family.family_name else f"家族ID {fid}"
+        )
         children = children_by_family.get(fid, [])
         fix_url = f"/billing/accounts?family_id={fid}#family-{fid}"
 
@@ -1329,7 +1485,11 @@ def scan_zengin_preflight(session: Session, cycle_id: int) -> dict[str, Any]:
             )
 
         if profile.direct_debit_status != DirectDebitStatus.active:
-            status_val = profile.direct_debit_status.value if profile.direct_debit_status else "未設定"
+            status_val = (
+                profile.direct_debit_status.value
+                if profile.direct_debit_status
+                else "未設定"
+            )
             issues.append(
                 {
                     "family_id": fid,
@@ -1441,11 +1601,12 @@ def scan_zengin_preflight(session: Session, cycle_id: int) -> dict[str, Any]:
     return {
         "cycle_id": cycle.id,
         "year_month": cycle.year_month,
-        "withdrawal_date": str(cycle.withdrawal_date) if cycle.withdrawal_date else None,
+        "withdrawal_date": str(cycle.withdrawal_date)
+        if cycle.withdrawal_date
+        else None,
         "total_claims_count": len(claims),
         "total_claims_amount": total_amount,
         "can_export": can_export,
         "settings_errors": settings_errors,
         "issues": issues,
     }
-

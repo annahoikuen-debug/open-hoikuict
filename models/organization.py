@@ -48,7 +48,10 @@ class Facility(SQLModel, table=True):
     )
     name: str = Field(index=True, description="施設名（例: ひかり保育園）")
     code: str = Field(index=True, description="施設コード（例: HIKARI-01）")
-    facility_type: str = Field(default="licensed_nursery", description="施設種別（認可、小規模、企業主導型など）")
+    facility_type: str = Field(
+        default="licensed_nursery",
+        description="施設種別（認可、小規模、企業主導型など）",
+    )
     postal_code: Optional[str] = Field(default=None, max_length=8)
     address: Optional[str] = Field(default=None)
     phone_number: Optional[str] = Field(default=None, max_length=20)

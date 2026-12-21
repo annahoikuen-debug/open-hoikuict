@@ -43,7 +43,9 @@ except ImportError:  # pragma: no cover
     nushift_core = None  # type: ignore
     HAS_RUST = False
 
-requires_rust = pytest.mark.skipif(not HAS_RUST, reason="nushift_core (Rust) が利用できません")
+requires_rust = pytest.mark.skipif(
+    not HAS_RUST, reason="nushift_core (Rust) が利用できません"
+)
 
 DAY1 = "2026-12-14"
 DAY2 = "2026-12-15"
@@ -62,7 +64,12 @@ def _audit_payload() -> dict:
         "is_shared_operator": True,
         "opening_minutes": 7 * 60,
         "closing_minutes": 20 * 60,
-        "monthly_children": [["0歳児", 5], ["1歳児", 8], ["3歳児", 10], ["4・5歳児", 2]],
+        "monthly_children": [
+            ["0歳児", 5],
+            ["1歳児", 8],
+            ["3歳児", 10],
+            ["4・5歳児", 2],
+        ],
         "average_daily_children": [],
         "staff": [
             {"staff_id": "s1", "roles": ["保育士"], "weekly_hours": 40.0},
@@ -70,9 +77,18 @@ def _audit_payload() -> dict:
             {"staff_id": "s3", "roles": ["看護師"], "weekly_hours": 40.0},
             {"staff_id": "s4", "roles": ["調理員"], "weekly_hours": 20.0},
         ],
-        "qualified_policy": {"nurse_in_extra_roles": False, "nurse_as_qualified_cap": 0},
+        "qualified_policy": {
+            "nurse_in_extra_roles": False,
+            "nurse_as_qualified_cap": 0,
+        },
         "headcount_mode": "per_class",
-        "ratios": [["0歳児", 3.0], ["1歳児", 6.0], ["2歳児", 6.0], ["3歳児", 20.0], ["4・5歳児", 30.0]],
+        "ratios": [
+            ["0歳児", 3.0],
+            ["1歳児", 6.0],
+            ["2歳児", 6.0],
+            ["3歳児", 20.0],
+            ["4・5歳児", 30.0],
+        ],
         "min_staff_per_room": 2,
     }
 
@@ -84,7 +100,10 @@ def _py_audit_checks(payload: dict) -> dict[str, tuple[str, float | None]]:
     is_unlicensed = payload["is_unlicensed"]
     # filing
     if is_unlicensed:
-        checks["filing"] = ("ok" if capacity >= 6 else "na", float(capacity) if capacity >= 6 else None)
+        checks["filing"] = (
+            "ok" if capacity >= 6 else "na",
+            float(capacity) if capacity >= 6 else None,
+        )
     else:
         checks["filing"] = ("na", None)
     # 必要人員（per_class: 区分ごと切上げ→合計、最低2名）
@@ -93,10 +112,14 @@ def _py_audit_checks(payload: dict) -> dict[str, tuple[str, float | None]]:
         children_by_age[ac] = children_by_age.get(ac, 0) + max(0, n)
     ratios = dict(payload["ratios"])
     total_children = sum(children_by_age.values())
-    needed = sum(math.ceil(n / ratios[ac]) for ac, n in children_by_age.items() if n > 0)
+    needed = sum(
+        math.ceil(n / ratios[ac]) for ac, n in children_by_age.items() if n > 0
+    )
     needed = max(needed, payload["min_staff_per_room"] if total_children > 0 else 0)
     # 常勤換算
-    hoikushi_fte = sum(r["weekly_hours"] / 40.0 for r in payload["staff"] if "保育士" in r["roles"])
+    hoikushi_fte = sum(
+        r["weekly_hours"] / 40.0 for r in payload["staff"] if "保育士" in r["roles"]
+    )
     other_fte = sum(
         r["weekly_hours"] / 40.0
         for r in payload["staff"]
@@ -111,9 +134,14 @@ def _py_audit_checks(payload: dict) -> dict[str, tuple[str, float | None]]:
         checks["headcount"] = ("na", None)
     # 保育士比率（認可外のみ。分子=保育士のみ、分母=保育従事者）
     if is_unlicensed:
-        required_ratio = 0.75 if (payload["is_shared_operator"] and capacity >= 20) else 0.5
+        required_ratio = (
+            0.75 if (payload["is_shared_operator"] and capacity >= 20) else 0.5
+        )
         actual = hoikushi_fte / total_fte if total_fte > 0 else 0.0
-        checks["qualified_ratio"] = ("ok" if actual + 1e-9 >= required_ratio else "ng", None)
+        checks["qualified_ratio"] = (
+            "ok" if actual + 1e-9 >= required_ratio else "ng",
+            None,
+        )
     # 11時間ルール
     hours = (payload["closing_minutes"] - payload["opening_minutes"]) / 60.0
     if not is_unlicensed:
@@ -140,7 +168,9 @@ class TestAuditFacilityEquivalence:
             assert rust[key] == status, f"key={key} rust={rust[key]} py={status}"
 
     def test_checksの出力キーが数値契約どおり(self):
-        result = json.loads(nushift_core.audit_facility_json(json.dumps(_audit_payload())))
+        result = json.loads(
+            nushift_core.audit_facility_json(json.dumps(_audit_payload()))
+        )
         for c in result["checks"]:
             assert set(c) >= {"key", "status"}
         # headcount ng（常勤換算 2.8125 < 必要 6）のため all_ok は False
@@ -158,11 +188,18 @@ def _slot_rows() -> list[dict]:
     slots = []
     for hm in range(7 * 60, 19 * 60, 30):
         end = hm + 30
-        slots.append({"start": f"{hm // 60:02d}:{hm % 60:02d}", "end": f"{end // 60:02d}:{end % 60:02d}"})
+        slots.append(
+            {
+                "start": f"{hm // 60:02d}:{hm % 60:02d}",
+                "end": f"{end // 60:02d}:{end % 60:02d}",
+            }
+        )
     return slots
 
 
-def _gap_payload(states_day1: dict[str, list[str]], states_day2: dict[str, list[str]]) -> dict:
+def _gap_payload(
+    states_day1: dict[str, list[str]], states_day2: dict[str, list[str]]
+) -> dict:
     """2日ぶんの GapAnalysisInput を作る。
 
     states_dayX: staff_id -> 勤務セル列（07:00 から勤務、残りはオフ）
@@ -229,7 +266,10 @@ def _gap_payload(states_day1: dict[str, list[str]], states_day2: dict[str, list[
             },
         },
         "settings": {"day_open": "07:00", "day_close": "19:00"},
-        "qualified_policy": {"nurse_in_extra_roles": False, "nurse_as_qualified_cap": 0},
+        "qualified_policy": {
+            "nurse_in_extra_roles": False,
+            "nurse_as_qualified_cap": 0,
+        },
     }
 
 
@@ -316,18 +356,25 @@ def _fairness_slots() -> list[Slot]:
     return slots
 
 
-def _fairness_payload(days: list[str], staff_states: dict[str, dict[str, list[str]]]) -> dict:
+def _fairness_payload(
+    days: list[str], staff_states: dict[str, dict[str, list[str]]]
+) -> dict:
     slots = _fairness_slots()
     labels = [s.label for s in slots]
     assignments = []
     for sid, by_day in staff_states.items():
         for day, states in by_day.items():
             for label, st in zip(labels, states):
-                assignments.append({"staff_id": sid, "day": day, "slot_label": label, "state": st})
+                assignments.append(
+                    {"staff_id": sid, "day": day, "slot_label": label, "state": st}
+                )
     return {
         "days": days,
         "slots": [
-            {"start": s.start.strftime("%H:%M"), "end": s.end.strftime("%H:%M") if s.end != time(0, 0) else "24:00"}
+            {
+                "start": s.start.strftime("%H:%M"),
+                "end": s.end.strftime("%H:%M") if s.end != time(0, 0) else "24:00",
+            }
             for s in slots
         ],
         "staff": [
@@ -341,7 +388,12 @@ def _fairness_payload(days: list[str], staff_states: dict[str, dict[str, list[st
 
 
 def _states_from_cells(cells: list[str]) -> list[CellState]:
-    return [CellState.WORK if c == "勤務" else (CellState.BREAK if c == "休憩" else CellState.OFF) for c in cells]
+    return [
+        CellState.WORK
+        if c == "勤務"
+        else (CellState.BREAK if c == "休憩" else CellState.OFF)
+        for c in cells
+    ]
 
 
 @requires_rust
@@ -359,7 +411,10 @@ class TestFairnessEquivalence:
                 "s2": {days[1]: s2_states_day2},
             },
         )
-        rust = {r["staff_id"]: r for r in json.loads(nushift_core.compute_fairness_json(json.dumps(payload)))}
+        rust = {
+            r["staff_id"]: r
+            for r in json.loads(nushift_core.compute_fairness_json(json.dumps(payload)))
+        }
 
         # Python 側を再現（placeable 職員全員が返る。勤務日がなくても 0 件）。
         # standard の早朝・延長窓 = ペイロードの early/late_care_window に相当し、
@@ -373,19 +428,28 @@ class TestFairnessEquivalence:
         def _py_early(start: int, end: int) -> bool:
             if early_window is not None:
                 ws, we = early_window
-                if py_slots[start].start_minutes >= ws and py_slots[end].end_minutes <= we:
+                if (
+                    py_slots[start].start_minutes >= ws
+                    and py_slots[end].end_minutes <= we
+                ):
                     return True
             return py_slots[start].start_minutes <= early_boundary
 
         def _py_late(start: int, end: int) -> bool:
             if late_window is not None:
                 ws, we = late_window
-                if py_slots[start].start_minutes >= ws and py_slots[end].end_minutes <= we:
+                if (
+                    py_slots[start].start_minutes >= ws
+                    and py_slots[end].end_minutes <= we
+                ):
                     return True
             return py_slots[end].end_minutes >= late_boundary
 
         cells_by_sid: dict[str, dict[str, list[CellState]]] = {
-            "s1": {"2026-12-14": _states_from_cells(s1_states), "2026-12-19": _states_from_cells(s1_states)},
+            "s1": {
+                "2026-12-14": _states_from_cells(s1_states),
+                "2026-12-19": _states_from_cells(s1_states),
+            },
             "s2": {"2026-12-19": _states_from_cells(s2_states_day2)},
         }
         assert set(rust) == set(cells_by_sid)
@@ -404,14 +468,21 @@ class TestFairnessEquivalence:
                     saturday += 1
             got = rust.get(sid)
             assert got is not None, f"staff {sid} missing"
-            assert got["totals"]["early"] == early, f"staff={sid} early rust={got['totals']['early']} py={early}"
-            assert got["totals"]["late"] == late, f"staff={sid} late rust={got['totals']['late']} py={late}"
+            assert got["totals"]["early"] == early, (
+                f"staff={sid} early rust={got['totals']['early']} py={early}"
+            )
+            assert got["totals"]["late"] == late, (
+                f"staff={sid} late rust={got['totals']['late']} py={late}"
+            )
             assert got["totals"]["saturday"] == saturday, f"staff={sid} saturday"
 
     def test_週別集計の配列長が窓数に一致(self):
         days = ["2026-12-14", "2026-12-15", "2026-12-16"]
         payload = _fairness_payload(days, {"s1": {d: _work_states(3) for d in days}})
-        rust = {r["staff_id"]: r for r in json.loads(nushift_core.compute_fairness_json(json.dumps(payload)))}
+        rust = {
+            r["staff_id"]: r
+            for r in json.loads(nushift_core.compute_fairness_json(json.dumps(payload)))
+        }
         assert set(rust) == {"s1", "s2"}
         weekly = rust["s1"]["weekly"]
         # 3日とも同じ7日窓（第0週）に含まれる
@@ -428,7 +499,9 @@ class TestFairnessEquivalence:
 # ---------------------------------------------------------------------------
 
 
-def _violation(code: str, severity: str, staff_id: str | None, day: str, message: str) -> dict:
+def _violation(
+    code: str, severity: str, staff_id: str | None, day: str, message: str
+) -> dict:
     return {
         "code": code,
         "severity": severity,
@@ -445,8 +518,16 @@ def _py_score(violations: list[Violation], weights: ObjectiveWeights):
     matches: dict[str, tuple[str, str, float, int, float, list[str]]] = {}
     metadata = {
         "SHORTFALL_STAFF": ("必要人員配置基準", "HARD", weights.shortfall_penalty),
-        "SHORTFALL_QUALIFIED": ("保育士比率配置基準", "HARD", weights.shortfall_penalty * 1.2),
-        "BREAK_INSUFFICIENT": ("法定休憩時間確保", "HARD", weights.break_deficit_penalty),
+        "SHORTFALL_QUALIFIED": (
+            "保育士比率配置基準",
+            "HARD",
+            weights.shortfall_penalty * 1.2,
+        ),
+        "BREAK_INSUFFICIENT": (
+            "法定休憩時間確保",
+            "HARD",
+            weights.break_deficit_penalty,
+        ),
         "SPLIT_SHIFT": ("1日勤務の3分割禁止", "HARD", weights.split_duty_penalty),
         "DAILY_HOURS_EXCEEDED": ("1日法定/契約労働時間上限", "HARD", 2000.0),
         "CONSECUTIVE_DAYS": ("連続勤務日数上限", "HARD", 1500.0),
@@ -456,7 +537,11 @@ def _py_score(violations: list[Violation], weights: ObjectiveWeights):
         "HOLIDAY_TARGET_DIFF": ("月間公休目標の乖離", "MEDIUM", 15.0),
         "WEEKLY_HOURS_EXCEEDED": ("週40時間超過", "MEDIUM", 50.0),
         "OVERCONSTRAINED_SHORTFALL": ("外部応援・欠員枠", "MEDIUM", 10000.0),
-        "WORK_ON_UNAVAILABLE": ("希望休の尊重", "SOFT", weights.preference_miss_penalty * 10),
+        "WORK_ON_UNAVAILABLE": (
+            "希望休の尊重",
+            "SOFT",
+            weights.preference_miss_penalty * 10,
+        ),
         "BREAK_FRAGMENTED": ("休憩の分割防止", "SOFT", weights.break_conflict_penalty),
         "BREAK_OVERLAP": ("同時休憩集中の防止", "SOFT", 10.0),
         "AVOID_EARLY_CONFLICT": ("早番回避希望の尊重", "SOFT", 20.0),
@@ -483,7 +568,9 @@ def _py_score(violations: list[Violation], weights: ObjectiveWeights):
             c_name = v_list[0].message.split(" ")[0] if v_list else code
             weight = weights.shortfall_penalty if is_hard else 5.0
         count = len(v_list)
-        details = [f"{v.day} {v.slot.label if v.slot else ''}: {v.message}" for v in v_list]
+        details = [
+            f"{v.day} {v.slot.label if v.slot else ''}: {v.message}" for v in v_list
+        ]
         impact = count * weight
         for v in v_list:
             ent_staff = v.staff_id if v.staff_id else "__FACILITY__"
@@ -542,7 +629,9 @@ class TestComputeShiftScoreEquivalence:
         raw = [
             _violation("SHORTFALL_STAFF", "法令違反", None, DAY1, "不足しています"),
             _violation("SHORTFALL_STAFF", "法令違反", None, DAY1, "不足しています2"),
-            _violation("BREAK_INSUFFICIENT", "法令違反", "s1", DAY1, "休憩が足りません"),
+            _violation(
+                "BREAK_INSUFFICIENT", "法令違反", "s1", DAY1, "休憩が足りません"
+            ),
             _violation("OVERSTAFF", "要調整", None, DAY2, "余剰です"),
             _violation("WORK_ON_UNAVAILABLE", "要調整", "s2", DAY2, "希望休に配置"),
         ]
@@ -566,7 +655,9 @@ class TestComputeShiftScoreEquivalence:
         assert got["soft_score"] == pytest.approx(expected["soft_score"])
 
         rust_matches = {m["constraint_id"]: m for m in got["matches"]}
-        for code, (c_name, level, weight, count, impact, details) in expected["matches"].items():
+        for code, (c_name, level, weight, count, impact, details) in expected[
+            "matches"
+        ].items():
             m = rust_matches[code]
             assert m["constraint_name"] == c_name, code
             assert m["is_hard"] == (level == "HARD"), code

@@ -27,7 +27,10 @@ def test_sanitize_csv_cell_formula_injection():
     assert sanitize_csv_cell("@SUM(A1:A10)") == "'@SUM(A1:A10)"
     assert sanitize_csv_cell("\t=SUM(A1:A10)") == "'\t=SUM(A1:A10)"
     assert sanitize_csv_cell("   =SUM(A1:A10)") == "'   =SUM(A1:A10)"
-    assert sanitize_csv_cell("=HYPERLINK(\"http://evil.com\", \"Click\")") == "'=HYPERLINK(\"http://evil.com\", \"Click\")"
+    assert (
+        sanitize_csv_cell('=HYPERLINK("http://evil.com", "Click")')
+        == '\'=HYPERLINK("http://evil.com", "Click")'
+    )
 
 
 def test_export_csv_builders_sanitize_formula_injection():
@@ -35,6 +38,7 @@ def test_export_csv_builders_sanitize_formula_injection():
     import csv
     import io
     from datetime import date
+
     from data_transfer_service import build_csv_content
     from extended_care_fee_service import (
         ExtendedCareMonthlyOverview,
@@ -42,7 +46,9 @@ def test_export_csv_builders_sanitize_formula_injection():
         build_monthly_csv,
     )
 
-    raw_bytes = build_csv_content([["名前", "メモ"], ["=CMD('calc')", "@SUM(A1:A2)"], ["+1+2", "\t=evil"]])
+    raw_bytes = build_csv_content(
+        [["名前", "メモ"], ["=CMD('calc')", "@SUM(A1:A2)"], ["+1+2", "\t=evil"]]
+    )
     rows = list(csv.reader(io.StringIO(raw_bytes.decode("utf-8-sig"))))
     assert rows[1] == ["'=CMD('calc')", "'@SUM(A1:A2)"]
     assert rows[2] == ["'+1+2", "'\t=evil"]
@@ -68,6 +74,8 @@ def test_export_csv_builders_sanitize_formula_injection():
         total_final_amount=0,
         total_unconfirmed_count=0,
     )
-    monthly_rows = list(csv.reader(io.StringIO(build_monthly_csv(overview).decode("utf-8-sig"))))
+    monthly_rows = list(
+        csv.reader(io.StringIO(build_monthly_csv(overview).decode("utf-8-sig")))
+    )
     assert "'=EVIL()" in monthly_rows[1]
     assert "'+危険組" in monthly_rows[1]

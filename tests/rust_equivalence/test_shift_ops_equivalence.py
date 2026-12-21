@@ -28,12 +28,12 @@ if str(OPENICT_ROOT) not in sys.path:
     sys.path.insert(0, str(OPENICT_ROOT))
 
 from shift_schedule.bridge import age_class_on as py_age_class_on  # noqa: E402
+from shift_schedule.services.diagnostics_service import (  # noqa: E402
+    compute_suggestion_id as py_compute_suggestion_id,
+)
 from shift_schedule.services.gap_detector import (  # noqa: E402
     _cell_covers_slot,
     _parse_time_range,
-)
-from shift_schedule.services.diagnostics_service import (  # noqa: E402
-    compute_suggestion_id as py_compute_suggestion_id,
 )
 
 try:  # pragma: no cover - 環境依存
@@ -109,7 +109,9 @@ def py_compute_plan_diff(
     }
 
 
-def py_calculate_monthly_holiday_target(target_month: str, closed_days: set[date]) -> int:
+def py_calculate_monthly_holiday_target(
+    target_month: str, closed_days: set[date]
+) -> int:
     """duty_patterns.calculate_monthly_holiday_target の DB 非依存部分。"""
     year, month = map(int, target_month.split("-"))
     num_days = calendar.monthrange(year, month)[1]
@@ -208,7 +210,9 @@ class TestAgeClassEquivalence:
             "shift_ops_age_class_on_json",
             {"target_date": target, "birth_date": birth},
         )
-        expected = py_age_class_on(date.fromisoformat(target), date.fromisoformat(birth))
+        expected = py_age_class_on(
+            date.fromisoformat(target), date.fromisoformat(birth)
+        )
         assert out["age_class"] == expected.value
 
     def test_生年月日なしは0歳児(self, rust_core) -> None:
@@ -229,8 +233,17 @@ class TestDetectDayGapsEquivalence:
     def test_不足なし(self, rust_core) -> None:
         if isinstance(rust_core, str):
             pytest.skip(rust_core)
-        reqs = [{"slot_label": "07:00-07:30", "slot_start": [7, 0], "slot_end": [7, 30], "needed_staff": 1}]
-        cells = [{"staff_user_id": "s1", "slot_label": "07:00-09:00", "placeable": True}]
+        reqs = [
+            {
+                "slot_label": "07:00-07:30",
+                "slot_start": [7, 0],
+                "slot_end": [7, 30],
+                "needed_staff": 1,
+            }
+        ]
+        cells = [
+            {"staff_user_id": "s1", "slot_label": "07:00-09:00", "placeable": True}
+        ]
         rust = _call_rust(
             rust_core,
             "shift_ops_detect_day_gaps_json",
@@ -241,7 +254,14 @@ class TestDetectDayGapsEquivalence:
     def test_不足あり_同題職員は1人換算(self, rust_core) -> None:
         if isinstance(rust_core, str):
             pytest.skip(rust_core)
-        reqs = [{"slot_label": "07:00-07:30", "slot_start": [7, 0], "slot_end": [7, 30], "needed_staff": 3}]
+        reqs = [
+            {
+                "slot_label": "07:00-07:30",
+                "slot_start": [7, 0],
+                "slot_end": [7, 30],
+                "needed_staff": 3,
+            }
+        ]
         cells = [
             {"staff_user_id": "s1", "slot_label": "07:00-09:00", "placeable": True},
             {"staff_user_id": "s1", "slot_label": "07:30-08:00", "placeable": True},
@@ -272,7 +292,9 @@ class TestDetectDayGapsEquivalence:
         ]
         for cell_label, slot_label in pairs:
             slot_start, slot_end = _parse_time_range(slot_label)  # type: ignore[misc]
-            py_covered = _cell_covers_slot(cell_label, slot_label, slot_start, slot_end, {})
+            py_covered = _cell_covers_slot(
+                cell_label, slot_label, slot_start, slot_end, {}
+            )
             s_h, s_m = slot_start.hour, slot_start.minute
             e_h, e_m = slot_end.hour, slot_end.minute
             reqs = [
@@ -283,7 +305,9 @@ class TestDetectDayGapsEquivalence:
                     "needed_staff": 1,
                 }
             ]
-            cells = [{"staff_user_id": "s1", "slot_label": cell_label, "placeable": True}]
+            cells = [
+                {"staff_user_id": "s1", "slot_label": cell_label, "placeable": True}
+            ]
             rust = _call_rust(
                 rust_core,
                 "shift_ops_detect_day_gaps_json",
@@ -301,16 +325,56 @@ class TestComputePlanDiffEquivalence:
         if isinstance(rust_core, str):
             pytest.skip(rust_core)
         existing = [
-            {"staff_user_id": "s1", "target_date": "2026-12-14", "slot_label": "07:00-07:30", "cell_state": "WORK"},
-            {"staff_user_id": "s2", "target_date": "2026-12-14", "slot_label": "07:00-07:30", "cell_state": "WORK"},
-            {"staff_user_id": "s3", "target_date": "2026-12-14", "slot_label": "07:00-07:30", "cell_state": "BREAK"},
+            {
+                "staff_user_id": "s1",
+                "target_date": "2026-12-14",
+                "slot_label": "07:00-07:30",
+                "cell_state": "WORK",
+            },
+            {
+                "staff_user_id": "s2",
+                "target_date": "2026-12-14",
+                "slot_label": "07:00-07:30",
+                "cell_state": "WORK",
+            },
+            {
+                "staff_user_id": "s3",
+                "target_date": "2026-12-14",
+                "slot_label": "07:00-07:30",
+                "cell_state": "BREAK",
+            },
         ]
         proposal = [
-            {"staff_user_id": "s1", "target_date": "2026-12-14", "slot_label": "07:00-07:30", "cell_state": "OFF"},
-            {"staff_user_id": "s1", "target_date": "2026-12-14", "slot_label": "08:00-08:30", "cell_state": "WORK"},
-            {"staff_user_id": "s2", "target_date": "2026-12-14", "slot_label": "07:00-07:30", "cell_state": "unspecified"},
-            {"staff_user_id": "s3", "target_date": "2026-12-14", "slot_label": "07:00-07:30", "cell_state": "WORK"},
-            {"staff_user_id": "s4", "target_date": "2026-12-14", "slot_label": "07:00-07:30", "cell_state": "WORK"},
+            {
+                "staff_user_id": "s1",
+                "target_date": "2026-12-14",
+                "slot_label": "07:00-07:30",
+                "cell_state": "OFF",
+            },
+            {
+                "staff_user_id": "s1",
+                "target_date": "2026-12-14",
+                "slot_label": "08:00-08:30",
+                "cell_state": "WORK",
+            },
+            {
+                "staff_user_id": "s2",
+                "target_date": "2026-12-14",
+                "slot_label": "07:00-07:30",
+                "cell_state": "unspecified",
+            },
+            {
+                "staff_user_id": "s3",
+                "target_date": "2026-12-14",
+                "slot_label": "07:00-07:30",
+                "cell_state": "WORK",
+            },
+            {
+                "staff_user_id": "s4",
+                "target_date": "2026-12-14",
+                "slot_label": "07:00-07:30",
+                "cell_state": "WORK",
+            },
         ]
         out = _call_rust(
             rust_core,
@@ -336,7 +400,12 @@ class TestComputePlanDiffEquivalence:
         if isinstance(rust_core, str):
             pytest.skip(rust_core)
         existing = [
-            {"staff_user_id": "s1", "target_date": "2026-12-14", "slot_label": "07:00-07:30", "cell_state": "WORK"}
+            {
+                "staff_user_id": "s1",
+                "target_date": "2026-12-14",
+                "slot_label": "07:00-07:30",
+                "cell_state": "WORK",
+            }
         ]
         out = _call_rust(
             rust_core,
@@ -358,7 +427,10 @@ class TestMonthlyHolidayTargetEquivalence:
             ("2026-12", []),
             ("2026-12", ["2026-12-06", "2026-12-24"]),
             ("2026-02", []),
-            ("2026-02", ["2026-02-02", "2026-02-03", "2026-02-04", "2026-02-05", "2026-02-06"]),
+            (
+                "2026-02",
+                ["2026-02-02", "2026-02-03", "2026-02-04", "2026-02-05", "2026-02-06"],
+            ),
             ("2027-01", ["2027-01-01", "2027-01-02", "2027-01-11"]),
         ],
     )
@@ -370,7 +442,9 @@ class TestMonthlyHolidayTargetEquivalence:
             "shift_ops_monthly_holiday_target_json",
             {"target_month": month, "closed_days": closed},
         )
-        expected = py_calculate_monthly_holiday_target(month, {date.fromisoformat(d) for d in closed})
+        expected = py_calculate_monthly_holiday_target(
+            month, {date.fromisoformat(d) for d in closed}
+        )
         assert out["holiday_target"] == expected
 
 
@@ -387,7 +461,9 @@ class TestSuggestionIdEquivalence:
             ("T", "2026-12-14", ["abc"]),
         ],
     )
-    def test_提案IDが一致(self, rust_core, stype: str, target: str, ids: list[str]) -> None:
+    def test_提案IDが一致(
+        self, rust_core, stype: str, target: str, ids: list[str]
+    ) -> None:
         if isinstance(rust_core, str):
             pytest.skip(rust_core)
         out = _call_rust(
@@ -407,6 +483,10 @@ class TestSuggestionIdEquivalence:
         out = _call_rust(
             rust_core,
             "shift_ops_suggestion_id_json",
-            {"suggestion_type": "T", "target_date": "2026-12-14", "action_staff_ids": ["s1", "s2"]},
+            {
+                "suggestion_type": "T",
+                "target_date": "2026-12-14",
+                "action_staff_ids": ["s1", "s2"],
+            },
         )
         assert out["suggestion_id"] == f"sg_{digest}"

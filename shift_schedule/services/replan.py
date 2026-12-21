@@ -12,6 +12,17 @@ from collections.abc import Sequence
 from datetime import date
 from typing import Any
 
+from shiftai.domain import (
+    CellState,
+    ShiftDay,
+    SolveResult,
+    SolveStatus,
+)
+from shiftai.local_rules import build_standard
+from shiftai.local_search import ruin_and_recreate
+from shiftai.shift_patterns import default_patterns
+from shiftai.solver import is_highs_available, snap_to_patterns, solve_shift
+from shiftai.standards import build_requirements
 from sqlmodel import Session, col, select
 
 from models import (
@@ -22,6 +33,12 @@ from models import (
     ChildStatus,
     User,
 )
+from shift_schedule.bridge import (
+    build_child_plan,
+    build_facility_settings,
+    build_staff_member,
+    build_staff_preferences,
+)
 from shift_schedule.contracts import SolveJobStatus
 from shift_schedule.db_models import (
     ChildPlannedArrivalDefaults,
@@ -30,32 +47,15 @@ from shift_schedule.db_models import (
     ShiftPlans,
     ShiftSolveJobs,
 )
-from shift_schedule.store import ShiftRepository, ShiftRepositoryDep
-from time_utils import utc_now
 from shift_schedule.services.diff_review import apply_proposal, create_proposal
-from shift_schedule.services.weights import build_runtime_objective_weights
-from shift_schedule.bridge import (
-    build_child_plan,
-    build_facility_settings,
-    build_staff_member,
-    build_staff_preferences,
-)
 from shift_schedule.services.duty_patterns import (
     get_active_duty_patterns,
     to_shiftai_patterns,
 )
-from shiftai.local_rules import build_standard
-from shiftai.shift_patterns import default_patterns
-from shiftai.standards import build_requirements
 from shift_schedule.services.solver_manager import JobPriority
-from shiftai.domain import (
-    CellState,
-    ShiftDay,
-    SolveResult,
-    SolveStatus,
-)
-from shiftai.local_search import ruin_and_recreate
-from shiftai.solver import is_highs_available, snap_to_patterns, solve_shift
+from shift_schedule.services.weights import build_runtime_objective_weights
+from shift_schedule.store import ShiftRepository, ShiftRepositoryDep
+from time_utils import utc_now
 
 
 def execute_realtime_replan(
@@ -75,6 +75,7 @@ def execute_realtime_replan(
     レスポンスタイム 100ms〜500ms を達成する。
     """
     import time
+
     start_time = time.perf_counter()
     plan = session.exec(select(ShiftPlans).where(ShiftPlans.id == plan_id)).first()
     if not plan:
@@ -121,7 +122,11 @@ def execute_realtime_replan(
     for c in existing_cells:
         sid = str(c.staff_user_id).replace("-", "")
         key = (sid, c.target_date, c.slot_label)
-        state_enum = CellState[c.cell_state] if c.cell_state in CellState.__members__ else CellState.OFF
+        state_enum = (
+            CellState[c.cell_state]
+            if c.cell_state in CellState.__members__
+            else CellState.OFF
+        )
 
         if c.target_date not in target_dates_set:
             # 対象外日は完全固定
@@ -160,31 +165,44 @@ def execute_realtime_replan(
             day_preferences[str(u.id)] = build_staff_preferences(session, u)
 
     # パターン
-    facility_setting_id = (facility_settings_row.id if facility_settings_row else None) or 1
+    facility_setting_id = (
+        facility_settings_row.id if facility_settings_row else None
+    ) or 1
     duty_patterns = get_active_duty_patterns(session, setting_id=facility_setting_id)
-    shiftai_patterns = to_shiftai_patterns(duty_patterns) if duty_patterns else default_patterns()
+    shiftai_patterns = (
+        to_shiftai_patterns(duty_patterns) if duty_patterns else default_patterns()
+    )
 
     # 園児予定（本番データパイプライン完全準拠）
     candidate_children = session.exec(
         select(Child).where(
             Child.status == ChildStatus.enrolled,
             Child.enrollment_date <= max_target_date,
-            (col(Child.withdrawal_date).is_(None)) | (col(Child.withdrawal_date) >= min_target_date),
+            (col(Child.withdrawal_date).is_(None))
+            | (col(Child.withdrawal_date) >= min_target_date),
         )
     ).all()
 
     att_records = session.exec(
-        select(AttendanceRecord).where(col(AttendanceRecord.attendance_date).in_(list(target_dates)))
+        select(AttendanceRecord).where(
+            col(AttendanceRecord.attendance_date).in_(list(target_dates))
+        )
     ).all()
     att_map: dict[tuple[int, date], AttendanceRecord] = {
-        (ar.child_id, ar.attendance_date): ar for ar in att_records if ar.child_id is not None
+        (ar.child_id, ar.attendance_date): ar
+        for ar in att_records
+        if ar.child_id is not None
     }
 
     verif_records = session.exec(
-        select(AttendanceVerification).where(col(AttendanceVerification.target_date).in_(list(target_dates)))
+        select(AttendanceVerification).where(
+            col(AttendanceVerification.target_date).in_(list(target_dates))
+        )
     ).all()
     verif_map: dict[tuple[int, date], AttendanceVerification] = {
-        (vr.child_id, vr.target_date): vr for vr in verif_records if vr.child_id is not None
+        (vr.child_id, vr.target_date): vr
+        for vr in verif_records
+        if vr.child_id is not None
     }
 
     all_defaults = session.exec(
@@ -199,10 +217,15 @@ def execute_realtime_replan(
         defaults_by_child.setdefault(d.child_id, []).append(d)
 
     all_certs = session.exec(
-        select(ChildCareCertification).where(
+        select(ChildCareCertification)
+        .where(
             ChildCareCertification.is_active == True,  # noqa: E712
             ChildCareCertification.effective_from <= max_target_date,
-        ).order_by(col(ChildCareCertification.effective_from).desc(), col(ChildCareCertification.id).desc())
+        )
+        .order_by(
+            col(ChildCareCertification.effective_from).desc(),
+            col(ChildCareCertification.id).desc(),
+        )
     ).all()
     certs_by_child: dict[int, list[ChildCareCertification]] = {}
     for cert in all_certs:
@@ -242,7 +265,9 @@ def execute_realtime_replan(
                 attendance_record=attendance_record,
                 planned_arrival_default=planned_default,
                 certification=effective_cert,
-                verification=verif_map.get((child.id, day_date)) if child.id is not None else None,
+                verification=verif_map.get((child.id, day_date))
+                if child.id is not None
+                else None,
             )
             if cp is not None:
                 day_plans.append(cp)
@@ -265,13 +290,18 @@ def execute_realtime_replan(
     #    純粋な Ruin & Recreate（Late Acceptance Hill Climbing）を直接実行（MILPプロセス起動なし、100〜500ms）
     if fast_heuristic and existing_cells:
         from collections import defaultdict
+
         initial_days: list[ShiftDay] = []
         for target_d in sorted(target_dates):
             day_map: dict[str, dict[str, CellState]] = defaultdict(dict)
             for c in existing_cells:
                 if c.target_date == target_d:
                     sid = str(c.staff_user_id).replace("-", "")
-                    st = CellState[c.cell_state] if c.cell_state in CellState.__members__ else CellState.OFF
+                    st = (
+                        CellState[c.cell_state]
+                        if c.cell_state in CellState.__members__
+                        else CellState.OFF
+                    )
                     if sid in absent_staff_set:
                         st = CellState.OFF
                     day_map[sid][c.slot_label] = st
@@ -304,7 +334,9 @@ def execute_realtime_replan(
 
     # 2. フォールバックまたは精密モード: MILP (HiGHS / CBC) による対象日スライス求解
     # fast_heuristic=True の場合は、局所探索で解が得られていれば重い MILP プロセスは起動しない
-    should_run_milp = (not fast_heuristic) or (sub_res is None or not sub_res.shift_days)
+    should_run_milp = (not fast_heuristic) or (
+        sub_res is None or not sub_res.shift_days
+    )
 
     if should_run_milp:
         solver_name = "HiGHS" if is_highs_available() else "PULP_CBC_CMD"
@@ -325,7 +357,10 @@ def execute_realtime_replan(
             standard=staffing_standard,
         )
 
-        if shiftai_patterns and sub_res.status in (SolveStatus.OPTIMAL, SolveStatus.FEASIBLE):
+        if shiftai_patterns and sub_res.status in (
+            SolveStatus.OPTIMAL,
+            SolveStatus.FEASIBLE,
+        ):
             sub_res, _ = snap_to_patterns(
                 sub_res,
                 shiftai_patterns,
@@ -336,7 +371,10 @@ def execute_realtime_replan(
             )
 
         # 解なし・タイムアウト時の局所探索フォールバック
-        if sub_res.status not in (SolveStatus.OPTIMAL, SolveStatus.FEASIBLE) or not sub_res.shift_days:
+        if (
+            sub_res.status not in (SolveStatus.OPTIMAL, SolveStatus.FEASIBLE)
+            or not sub_res.shift_days
+        ):
             try:
                 ls_res = ruin_and_recreate(
                     initial_result=sub_res,
@@ -367,6 +405,7 @@ def execute_realtime_replan(
             sid_str = str(sid_raw)
             try:
                 from uuid import UUID
+
                 sid_clean = UUID(sid_str).hex
             except (ValueError, AttributeError):
                 sid_clean = sid_str
@@ -406,15 +445,19 @@ def execute_realtime_replan(
     elapsed_sec = round(time.perf_counter() - start_time, 3)
 
     import json
-    job.stats = json.dumps({
-        "mode": "realtime_replan",
-        "target_dates": [d.isoformat() for d in target_dates],
-        "absent_staff": list(absent_staff_set),
-        "proposal_id": proposal.id,
-        "score": score_dict,
-        "elapsed_sec": elapsed_sec,
-        "heuristic_used": heuristic_used,
-    }, ensure_ascii=False)
+
+    job.stats = json.dumps(
+        {
+            "mode": "realtime_replan",
+            "target_dates": [d.isoformat() for d in target_dates],
+            "absent_staff": list(absent_staff_set),
+            "proposal_id": proposal.id,
+            "score": score_dict,
+            "elapsed_sec": elapsed_sec,
+            "heuristic_used": heuristic_used,
+        },
+        ensure_ascii=False,
+    )
     session.add(job)
 
     # 監査ログを記録
@@ -441,5 +484,7 @@ def execute_realtime_replan(
         "applied_count": applied_count,
         "elapsed_sec": elapsed_sec,
         "heuristic_used": heuristic_used,
-        "diff_summary": json.loads(proposal.diff_summary) if proposal.diff_summary else {},
+        "diff_summary": json.loads(proposal.diff_summary)
+        if proposal.diff_summary
+        else {},
     }

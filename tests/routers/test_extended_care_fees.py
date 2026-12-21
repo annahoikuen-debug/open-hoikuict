@@ -5,8 +5,10 @@ from unittest.mock import patch
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
+import routers.attendance as attendance_module
+import routers.extended_care_fees as extended_care_fees_module
 from auth import Role, StaffUser
 from extended_care_fee_service import (
     adjust_charge,
@@ -23,8 +25,6 @@ from models import (
     ExtendedCareChargeStatus,
     ExtendedCareFeeRule,
 )
-import routers.attendance as attendance_module
-import routers.extended_care_fees as extended_care_fees_module
 
 
 class ExtendedCareFeeTests(unittest.TestCase):
@@ -49,9 +49,15 @@ class ExtendedCareFeeTests(unittest.TestCase):
         def override_get_current_staff_user():
             return self.current_user
 
-        self.app.dependency_overrides[attendance_module.get_session] = override_get_session
-        self.app.dependency_overrides[extended_care_fees_module.get_session] = override_get_session
-        self.app.dependency_overrides[attendance_module.get_current_staff_user] = override_get_current_staff_user
+        self.app.dependency_overrides[attendance_module.get_session] = (
+            override_get_session
+        )
+        self.app.dependency_overrides[extended_care_fees_module.get_session] = (
+            override_get_session
+        )
+        self.app.dependency_overrides[attendance_module.get_current_staff_user] = (
+            override_get_current_staff_user
+        )
         self.app.dependency_overrides[
             extended_care_fees_module.get_current_staff_user
         ] = override_get_current_staff_user
@@ -240,9 +246,7 @@ class ExtendedCareFeeTests(unittest.TestCase):
                     child_id=self.child_id,
                     attendance_date=target_date,
                     check_in_at=datetime(2026, 3, day, 9, 0),
-                    check_out_at=datetime(
-                        2026, 3, day, checkout_hour, checkout_minute
-                    ),
+                    check_out_at=datetime(2026, 3, day, checkout_hour, checkout_minute),
                 )
                 session.add(record)
                 session.flush()
@@ -301,7 +305,9 @@ class ExtendedCareFeeTests(unittest.TestCase):
     def test_view_only_staff_cannot_export_or_recalculate(self):
         self.current_user = StaffUser(role=Role.VIEW_ONLY, name="閲覧担当")
 
-        export_response = self.client.get("/extended-care-fees/export.csv?month=2026-03")
+        export_response = self.client.get(
+            "/extended-care-fees/export.csv?month=2026-03"
+        )
         self.assertEqual(export_response.status_code, 403)
 
         recalc_response = self.client.post(
@@ -324,10 +330,14 @@ class ExtendedCareFeeTests(unittest.TestCase):
             recalculate_attendance_charge(session, record)
             session.commit()
 
-            first_count = recalculate_period(session, date(2026, 3, 1), date(2026, 3, 31))
+            first_count = recalculate_period(
+                session, date(2026, 3, 1), date(2026, 3, 31)
+            )
             record.check_out_at = datetime(2026, 3, 2, 18, 21)
             session.add(record)
-            changed_count = recalculate_period(session, date(2026, 3, 1), date(2026, 3, 31))
+            changed_count = recalculate_period(
+                session, date(2026, 3, 1), date(2026, 3, 31)
+            )
 
         self.assertEqual(first_count, 0)
         self.assertEqual(changed_count, 1)

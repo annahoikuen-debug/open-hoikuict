@@ -4,13 +4,14 @@
 マーカーが出力されることを検証する。指導計画はプラン固有の依存関係を持つため、
 テンプレートファイルのマーカー含有を直接アサートする。
 """
+
 import unittest
 from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine
+from sqlmodel import Session, SQLModel, create_engine
 
 from auth import Role, StaffUser
 from models import User
@@ -29,7 +30,9 @@ class ContextHelpDeploymentTests(unittest.TestCase):
             self.staff_id = self._create_user(session, "staff", Role.CAN_EDIT)
             session.commit()
         self.admin_user = StaffUser(role=Role.ADMIN, name="園長", user_id=self.admin_id)
-        self.staff_user = StaffUser(role=Role.CAN_EDIT, name="職員", user_id=self.staff_id)
+        self.staff_user = StaffUser(
+            role=Role.CAN_EDIT, name="職員", user_id=self.staff_id
+        )
 
     def tearDown(self):
         self.engine.dispose()

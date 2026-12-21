@@ -27,9 +27,9 @@ from extended_care_fee_service import (
     build_monthly_overview,
     confirm_charge,
     exclude_charge,
+    get_calculation_setting,
     parse_month,
     recalculate_period,
-    get_calculation_setting,
     validate_fee_rule,
 )
 from models import (
@@ -41,10 +41,10 @@ from models import (
 )
 from time_utils import local_today, utc_now
 
-
 router = APIRouter(prefix="/extended-care-fees", tags=["extended-care-fees"])
+from routers.extended_care_bands import router as bands_router
+from routers.extended_care_bands import settings_bootstrap
 from template_utils import create_templates
-from routers.extended_care_bands import router as bands_router, settings_bootstrap
 
 templates = create_templates()
 router.include_router(bands_router)
@@ -69,7 +69,9 @@ def extended_care_fees_index(
     billing_setting = get_extended_care_billing_setting(session)
     billing_preview = build_extended_care_transfer_preview(session, filters["month"])
     review_filters = {**filters, "unconfirmed_only": True}
-    classrooms = session.exec(select(Classroom).order_by(Classroom.display_order, Classroom.id)).all()
+    classrooms = session.exec(
+        select(Classroom).order_by(Classroom.display_order, Classroom.id)
+    ).all()
 
     return templates.TemplateResponse(
         request,
@@ -142,7 +144,9 @@ def recalculate_extended_care_fees(
         params["child_name"] = child_name
     if _as_bool(unconfirmed_only):
         params["unconfirmed_only"] = "1"
-    return RedirectResponse(url=f"/extended-care-fees/?{urlencode(params)}", status_code=303)
+    return RedirectResponse(
+        url=f"/extended-care-fees/?{urlencode(params)}", status_code=303
+    )
 
 
 @router.get("/billing-transfer", response_class=HTMLResponse)
@@ -198,7 +202,9 @@ def execute_extended_care_billing_transfer(
     elif result.action == "retransfer":
         message = f"{result.affected_child_count}名分の延長保育料金を再転送しました。"
     else:
-        message = f"{result.affected_child_count}名分の延長保育料金を請求へ転送しました。"
+        message = (
+            f"{result.affected_child_count}名分の延長保育料金を請求へ転送しました。"
+        )
     params = {"month": normalized_month, "message": message}
     return RedirectResponse(
         url=f"/extended-care-fees/billing-transfer?{urlencode(params)}",
@@ -286,7 +292,9 @@ def bulk_confirm_extended_care_charges(
     require_can_edit(current_user)
     target_month = (month or "").strip()
     if not re.fullmatch(r"\d{4}-\d{2}", target_month):
-        raise HTTPException(status_code=400, detail="対象月を YYYY-MM 形式で指定してください")
+        raise HTTPException(
+            status_code=400, detail="対象月を YYYY-MM 形式で指定してください"
+        )
     year_num, month_num = map(int, target_month.split("-"))
     month_start = date(year_num, month_num, 1)
     month_end = date(year_num, month_num, calendar.monthrange(year_num, month_num)[1])
@@ -304,13 +312,19 @@ def bulk_confirm_extended_care_charges(
         ExtendedCareCharge.final_amount > 0,
     )
     if cls_id is not None:
-        stmt = stmt.join(Child, ExtendedCareCharge.child_id == Child.id).where(Child.classroom_id == cls_id)
+        stmt = stmt.join(Child, ExtendedCareCharge.child_id == Child.id).where(
+            Child.classroom_id == cls_id
+        )
 
     charges = session.exec(stmt).all()
-    record_ids = [c.attendance_record_id for c in charges if c.attendance_record_id is not None]
+    record_ids = [
+        c.attendance_record_id for c in charges if c.attendance_record_id is not None
+    ]
     records_by_id: dict[int, AttendanceRecord] = {}
     if record_ids:
-        for rec in session.exec(select(AttendanceRecord).where(AttendanceRecord.id.in_(record_ids))).all():
+        for rec in session.exec(
+            select(AttendanceRecord).where(AttendanceRecord.id.in_(record_ids))
+        ).all():
             if rec.id is not None:
                 records_by_id[rec.id] = rec
 
@@ -322,7 +336,10 @@ def bulk_confirm_extended_care_charges(
             has_anomaly = (
                 record is None
                 or record.check_out_at is None
-                or record.check_out_at > datetime.combine(record.attendance_date + timedelta(days=1), time(3, 0))
+                or record.check_out_at
+                > datetime.combine(
+                    record.attendance_date + timedelta(days=1), time(3, 0)
+                )
                 or (charge.morning_extended_minutes > 0 and record.check_in_at is None)
             )
             if has_anomaly:
@@ -339,12 +356,24 @@ def bulk_confirm_extended_care_charges(
         commit_with_retry(session)
 
     if "application/json" in request.headers.get("accept", ""):
-        return {"confirmed_count": confirmed_count, "skipped_count": skipped_count, "month": target_month}
+        return {
+            "confirmed_count": confirmed_count,
+            "skipped_count": skipped_count,
+            "month": target_month,
+        }
 
-    safe_ret = return_url if return_url.startswith("/extended-care-fees") else "/extended-care-fees/"
+    safe_ret = (
+        return_url
+        if return_url.startswith("/extended-care-fees")
+        else "/extended-care-fees/"
+    )
     sep = "&" if "?" in safe_ret else "?"
-    msg = f"{confirmed_count}件を一括確認しました" + (f"（個別確認が必要: {skipped_count}件）" if skipped_count else "")
-    return RedirectResponse(url=f"{safe_ret}{sep}{urlencode({'message': msg})}", status_code=303)
+    msg = f"{confirmed_count}件を一括確認しました" + (
+        f"（個別確認が必要: {skipped_count}件）" if skipped_count else ""
+    )
+    return RedirectResponse(
+        url=f"{safe_ret}{sep}{urlencode({'message': msg})}", status_code=303
+    )
 
 
 @router.post("/{charge_id}/confirm")
@@ -492,7 +521,9 @@ def create_extended_care_fee_rule(
     if not errors:
         errors.extend(validate_fee_rule(session, **values))
     if errors:
-        return _settings_response(request, session, current_user, errors, _form_values_from_values(values))
+        return _settings_response(
+            request, session, current_user, errors, _form_values_from_values(values)
+        )
 
     session.add(ExtendedCareFeeRule(**values))
     commit_with_retry(session)
@@ -579,7 +610,10 @@ def update_extended_care_fee_rule(
     if not rule:
         raise HTTPException(status_code=404, detail="料金ルールが見つかりません")
     if rule.fee_bands_json is not None:
-        raise HTTPException(status_code=409, detail="時間帯別ルールは標準時間・短時間の専用枠から更新してください。")
+        raise HTTPException(
+            status_code=409,
+            detail="時間帯別ルールは標準時間・短時間の専用枠から更新してください。",
+        )
 
     values, errors = _parse_rule_form(
         name=name,
@@ -603,7 +637,14 @@ def update_extended_care_fee_rule(
     if not errors:
         errors.extend(validate_fee_rule(session, rule_id=rule_id, **values))
     if errors:
-        return _settings_response(request, session, current_user, errors, _form_values_from_values(values), editing_rule_id=rule_id)
+        return _settings_response(
+            request,
+            session,
+            current_user,
+            errors,
+            _form_values_from_values(values),
+            editing_rule_id=rule_id,
+        )
 
     for key, value in values.items():
         setattr(rule, key, value)
@@ -624,10 +665,17 @@ def update_extended_care_calculation_setting(
     enabled = _as_bool(category_aware)
     effective_date = _parse_date(category_aware_from)
     if enabled and effective_date is None:
-        raise HTTPException(status_code=400, detail="区分別計算の開始日を入力してください。")
-    setting = session.exec(
-        select(ExtendedCareCalculationSetting).order_by(ExtendedCareCalculationSetting.id)
-    ).first() or ExtendedCareCalculationSetting()
+        raise HTTPException(
+            status_code=400, detail="区分別計算の開始日を入力してください。"
+        )
+    setting = (
+        session.exec(
+            select(ExtendedCareCalculationSetting).order_by(
+                ExtendedCareCalculationSetting.id
+            )
+        ).first()
+        or ExtendedCareCalculationSetting()
+    )
     setting.mode = "category_aware" if enabled else "legacy"
     setting.category_aware_from = effective_date if enabled else None
     setting.updated_at = utc_now()
@@ -673,16 +721,21 @@ def _parse_rule_form(**raw_values) -> tuple[dict, list[str]]:
         "name": str(raw_values["name"]).strip(),
         "start_time": str(raw_values["start_time"]).strip(),
         "is_active": _as_bool(raw_values.get("is_active")),
-        "normal_start_time": str(raw_values.get("normal_start_time") or "").strip() or None,
+        "normal_start_time": str(raw_values.get("normal_start_time") or "").strip()
+        or None,
         "normal_end_time": str(raw_values.get("normal_end_time") or "").strip() or None,
         "morning_enabled": _as_bool(raw_values.get("morning_enabled")),
-        "evening_enabled": _as_bool(raw_values.get("evening_enabled")) if "evening_enabled" in raw_values else True,
+        "evening_enabled": _as_bool(raw_values.get("evening_enabled"))
+        if "evening_enabled" in raw_values
+        else True,
     }
     category_raw = str(raw_values.get("care_time_category") or "").strip()
     if category_raw == "legacy":
         category_raw = ""
     try:
-        values["care_time_category"] = CareTimeCategory(category_raw) if category_raw else None
+        values["care_time_category"] = (
+            CareTimeCategory(category_raw) if category_raw else None
+        )
     except ValueError:
         values["care_time_category"] = None
         errors.append("保育必要量が不正です。")
@@ -793,14 +846,20 @@ def _form_values_from_values(values: dict) -> dict:
     return {
         "name": values.get("name", ""),
         "effective_from": values.get("effective_from", local_today()).isoformat(),
-        "effective_to": values["effective_to"].isoformat() if values.get("effective_to") else "",
+        "effective_to": values["effective_to"].isoformat()
+        if values.get("effective_to")
+        else "",
         "start_time": values.get("start_time", "18:00"),
         "grace_minutes": str(values.get("grace_minutes", "")),
         "rounding_minutes": str(values.get("rounding_minutes", "")),
         "unit_price": str(values.get("unit_price", "")),
-        "daily_cap_amount": "" if values.get("daily_cap_amount") is None else str(values.get("daily_cap_amount")),
+        "daily_cap_amount": ""
+        if values.get("daily_cap_amount") is None
+        else str(values.get("daily_cap_amount")),
         "is_active": bool(values.get("is_active")),
-        "care_time_category": values.get("care_time_category").value if values.get("care_time_category") else "",
+        "care_time_category": values.get("care_time_category").value
+        if values.get("care_time_category")
+        else "",
         "normal_start_time": values.get("normal_start_time") or "",
         "normal_end_time": values.get("normal_end_time") or "",
         "morning_enabled": bool(values.get("morning_enabled")),

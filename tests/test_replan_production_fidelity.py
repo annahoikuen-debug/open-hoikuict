@@ -1,7 +1,9 @@
 """突発欠勤リアルタイム再計画 (Real-time Replan) の本番データ完全準拠・動作テスト。"""
 
 from datetime import date
+
 import pytest
+from shiftai.domain import CellState
 from sqlmodel import Session, select
 
 from database import engine
@@ -10,7 +12,6 @@ from models import (
     ChildStatus,
     User,
 )
-from shiftai.domain import CellState
 from shift_schedule.db_models import (
     ShiftFacilitySettings,
     ShiftPlanCells,
@@ -20,8 +21,8 @@ from shift_schedule.db_models import (
     ShiftSolveJobs,
     StaffContracts,
 )
-from shift_schedule.services.replan import execute_realtime_replan
 from shift_schedule.services.diff_review import apply_proposal
+from shift_schedule.services.replan import execute_realtime_replan
 
 
 @pytest.fixture
@@ -42,7 +43,9 @@ def replan_test_env():
             session.refresh(setting)
 
         # 2. 職員2名
-        u1 = session.exec(select(User).where(User.email == "replan_user1@example.com")).first()
+        u1 = session.exec(
+            select(User).where(User.email == "replan_user1@example.com")
+        ).first()
         if not u1:
             u1 = User(
                 email="replan_user1@example.com",
@@ -53,7 +56,9 @@ def replan_test_env():
             session.commit()
             session.refresh(u1)
 
-        u2 = session.exec(select(User).where(User.email == "replan_user2@example.com")).first()
+        u2 = session.exec(
+            select(User).where(User.email == "replan_user2@example.com")
+        ).first()
         if not u2:
             u2 = User(
                 email="replan_user2@example.com",
@@ -65,7 +70,9 @@ def replan_test_env():
             session.refresh(u2)
 
         # 契約
-        c1 = session.exec(select(StaffContracts).where(StaffContracts.staff_user_id == u1.id.hex)).first()
+        c1 = session.exec(
+            select(StaffContracts).where(StaffContracts.staff_user_id == u1.id.hex)
+        ).first()
         if not c1:
             c1 = StaffContracts(
                 staff_user_id=u1.id.hex,
@@ -77,7 +84,9 @@ def replan_test_env():
             )
             session.add(c1)
 
-        c2 = session.exec(select(StaffContracts).where(StaffContracts.staff_user_id == u2.id.hex)).first()
+        c2 = session.exec(
+            select(StaffContracts).where(StaffContracts.staff_user_id == u2.id.hex)
+        ).first()
         if not c2:
             c2 = StaffContracts(
                 staff_user_id=u2.id.hex,
@@ -91,7 +100,9 @@ def replan_test_env():
         session.commit()
 
         # 3. 園児1名
-        child = session.exec(select(Child).where(Child.first_name == "再計画児")).first()
+        child = session.exec(
+            select(Child).where(Child.first_name == "再計画児")
+        ).first()
         if not child:
             child = Child(
                 last_name="テスト",
@@ -119,7 +130,16 @@ def replan_test_env():
         session.refresh(plan)
 
         # 既存セル（u1 が出勤予定）
-        for slot in ["08:30", "09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "12:00"]:
+        for slot in [
+            "08:30",
+            "09:00",
+            "09:30",
+            "10:00",
+            "10:30",
+            "11:00",
+            "11:30",
+            "12:00",
+        ]:
             cell = ShiftPlanCells(
                 plan_id=plan.id,
                 staff_user_id=u1.id.hex,
@@ -134,19 +154,32 @@ def replan_test_env():
 
         # クリーンアップ
         from shift_schedule.db_models import ShiftViolations
-        violations = session.exec(select(ShiftViolations).where(ShiftViolations.plan_id == plan.id)).all()
+
+        violations = session.exec(
+            select(ShiftViolations).where(ShiftViolations.plan_id == plan.id)
+        ).all()
         for v in violations:
             session.delete(v)
-        cells = session.exec(select(ShiftPlanCells).where(ShiftPlanCells.plan_id == plan.id)).all()
+        cells = session.exec(
+            select(ShiftPlanCells).where(ShiftPlanCells.plan_id == plan.id)
+        ).all()
         for c in cells:
             session.delete(c)
-        proposals = session.exec(select(ShiftPlanProposals).where(ShiftPlanProposals.plan_id == plan.id)).all()
+        proposals = session.exec(
+            select(ShiftPlanProposals).where(ShiftPlanProposals.plan_id == plan.id)
+        ).all()
         for p in proposals:
             session.delete(p)
-        jobs = session.exec(select(ShiftSolveJobs).where(ShiftSolveJobs.plan_id == plan.id)).all()
+        jobs = session.exec(
+            select(ShiftSolveJobs).where(ShiftSolveJobs.plan_id == plan.id)
+        ).all()
         for j in jobs:
             session.delete(j)
-        audits = session.exec(select(ShiftPlanningAudits).where(ShiftPlanningAudits.target_plan_id == plan.id)).all()
+        audits = session.exec(
+            select(ShiftPlanningAudits).where(
+                ShiftPlanningAudits.target_plan_id == plan.id
+            )
+        ).all()
         for a in audits:
             session.delete(a)
         session.delete(plan)
@@ -175,19 +208,26 @@ def test_realtime_replan_execution_and_diff(replan_test_env):
 
         # 提案を取得して検証
         proposal = session.exec(
-            select(ShiftPlanProposals).where(ShiftPlanProposals.id == result["proposal_id"])
+            select(ShiftPlanProposals).where(
+                ShiftPlanProposals.id == result["proposal_id"]
+            )
         ).first()
         assert proposal is not None
         assert proposal.status == "pending"
 
         # 提案セル内で u1 が target_day に全スロット OFF になっていること
         import json
+
         cells_json = json.loads(proposal.proposal_cells)
         u1_cells_on_target_day = [
-            c for c in cells_json
-            if c["staff_user_id"] in (str(u1.id), u1.id.hex) and c["target_date"] == target_day.isoformat()
+            c
+            for c in cells_json
+            if c["staff_user_id"] in (str(u1.id), u1.id.hex)
+            and c["target_date"] == target_day.isoformat()
         ]
-        assert all(c["cell_state"] in ("OFF", "CellState.OFF") for c in u1_cells_on_target_day)
+        assert all(
+            c["cell_state"] in ("OFF", "CellState.OFF") for c in u1_cells_on_target_day
+        )
 
         # 監査ログが記録されていること
         audits = session.exec(

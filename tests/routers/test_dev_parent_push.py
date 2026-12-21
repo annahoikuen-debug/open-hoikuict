@@ -5,8 +5,9 @@ from unittest.mock import patch
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine
+from sqlmodel import Session, SQLModel, create_engine
 
+import routers.dev_parent_push as dev_parent_push_module
 from auth import Role, StaffUser
 from models import (
     NotificationDeliveryChannel,
@@ -22,9 +23,8 @@ from models import (
     ParentPushSubscription,
     ParentPushTransport,
 )
-from parent_push_subscription_service import endpoint_hash
 from parent_push_service import SAFE_PUSH_TITLE
-import routers.dev_parent_push as dev_parent_push_module
+from parent_push_subscription_service import endpoint_hash
 from testing_helpers import configure_test_environment
 
 
@@ -45,7 +45,9 @@ class DevParentPushDashboardTests(unittest.TestCase):
             with Session(self.engine) as session:
                 yield session
 
-        app.dependency_overrides[dev_parent_push_module.get_session] = override_get_session
+        app.dependency_overrides[dev_parent_push_module.get_session] = (
+            override_get_session
+        )
         self.app = app
         self.client = TestClient(app)
 

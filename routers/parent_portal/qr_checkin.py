@@ -51,8 +51,15 @@ def parent_board_check_in_page(
 
     current_parent_user = _get_parent_account(request, session)
     if not current_parent_user:
-        next_path = f"/parent-portal/board-check-in?t={quote(t, safe='')}" if t else "/parent-portal/board-check-in"
-        return RedirectResponse(url=f"/parent-portal/login?redirect={quote(next_path, safe='')}", status_code=303)
+        next_path = (
+            f"/parent-portal/board-check-in?t={quote(t, safe='')}"
+            if t
+            else "/parent-portal/board-check-in"
+        )
+        return RedirectResponse(
+            url=f"/parent-portal/login?redirect={quote(next_path, safe='')}",
+            status_code=303,
+        )
 
     error_message = ""
     punch_info = None
@@ -62,7 +69,9 @@ def parent_board_check_in_page(
             expected_version=get_board_qr_version(session),
             enabled=is_board_qr_enabled(session),
         )
-        punch_info = get_sibling_qr_punch_info(session, parent_account_id=current_parent_user.id)
+        punch_info = get_sibling_qr_punch_info(
+            session, parent_account_id=current_parent_user.id
+        )
     except ValueError as exc:
         error_message = str(exc)
 
@@ -112,7 +121,9 @@ async def parent_board_check_in_submit(
             expected_version=get_board_qr_version(session),
             enabled=is_board_qr_enabled(session),
         )
-        punch_info = get_sibling_qr_punch_info(session, parent_account_id=current_parent_user.id)
+        punch_info = get_sibling_qr_punch_info(
+            session, parent_account_id=current_parent_user.id
+        )
         allowed_ids = {int(c["child_id"]) for c in punch_info["children"]}
         selected_ids = []
         for raw_id in raw_child_ids:
@@ -138,7 +149,9 @@ async def parent_board_check_in_submit(
         session.commit()
         punched_count = len(records)
         completed = True
-        punch_info = get_sibling_qr_punch_info(session, parent_account_id=current_parent_user.id)
+        punch_info = get_sibling_qr_punch_info(
+            session, parent_account_id=current_parent_user.id
+        )
     except ValueError as exc:
         error_message = str(exc)
 

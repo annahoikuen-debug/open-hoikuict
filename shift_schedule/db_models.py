@@ -11,7 +11,7 @@ from datetime import date, datetime
 from typing import Any, Optional
 from uuid import UUID
 
-from sqlalchemy import CHAR, Column, ForeignKey, JSON, Text
+from sqlalchemy import CHAR, JSON, Column, ForeignKey, Text
 from sqlmodel import Field, SQLModel
 
 from models.organization import DEFAULT_FACILITY_ID
@@ -40,7 +40,9 @@ class ShiftDutyPatterns(SQLModel, table=True):
     __tablename__ = "shift_duty_patterns"
 
     id: Optional[int] = Field(default=None, primary_key=True)
-    setting_id: int = Field(default=1, foreign_key="shift_facility_settings.id", index=True)
+    setting_id: int = Field(
+        default=1, foreign_key="shift_facility_settings.id", index=True
+    )
     name: str = Field(max_length=64)
     symbol: str = Field(max_length=8)
     start_time: str = Field(max_length=5)
@@ -125,7 +127,9 @@ class StaffShiftUnavailability(SQLModel, table=True):
     start_time: Optional[str] = Field(default=None, max_length=5)
     end_time: Optional[str] = Field(default=None, max_length=5)
     kind: str = Field(max_length=16)  # 希望休 / 出勤不可 / 出勤希望 / 休み希望
-    status: str = Field(default="approved", max_length=16)  # pending / approved / rejected
+    status: str = Field(
+        default="approved", max_length=16
+    )  # pending / approved / rejected
     reason: Optional[str] = Field(default=None, max_length=255)
 
 
@@ -151,7 +155,9 @@ class ShiftPlans(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     facility_id: UUID = Field(default=DEFAULT_FACILITY_ID, index=True)
     target_month: str = Field(max_length=7, index=True)  # "YYYY-MM"
-    status: str = Field(default="draft", max_length=16)  # draft/generated/approved/archived
+    status: str = Field(
+        default="draft", max_length=16
+    )  # draft/generated/approved/archived
     staffing_standard_key: str = Field(default="fukuoka_city", max_length=64)
     lock_version: int = Field(default=1)
     input_fingerprint: Optional[str] = Field(default=None, max_length=64)
@@ -169,10 +175,14 @@ class ShiftPlanCells(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     plan_id: int = Field(foreign_key="shift_plans.id", index=True)
     facility_id: UUID = Field(default=DEFAULT_FACILITY_ID, index=True)
-    staff_user_id: Any = Field(sa_column=Column(CHAR(32), ForeignKey("users.id"), index=True))
+    staff_user_id: Any = Field(
+        sa_column=Column(CHAR(32), ForeignKey("users.id"), index=True)
+    )
     target_date: date = Field(index=True)
     slot_label: str = Field(max_length=32)
-    cell_state: str = Field(default="unspecified", max_length=32)  # specified / pinned / unspecified / WORK / BREAK / OFF
+    cell_state: str = Field(
+        default="unspecified", max_length=32
+    )  # specified / pinned / unspecified / WORK / BREAK / OFF
     is_pinned: bool = Field(default=False)
     pinned_by_user_id: Optional[int] = Field(default=None, index=True)
 
@@ -184,8 +194,12 @@ class ShiftSolveJobs(SQLModel, table=True):
 
     id: Optional[int] = Field(default=None, primary_key=True)
     plan_id: int = Field(foreign_key="shift_plans.id", index=True)
-    status: str = Field(default="queued", max_length=16)  # queued/running/succeeded/failed/cancelled
-    priority: int = Field(default=2, index=True)  # 1: URGENT_REPLAN, 2: INTERACTIVE, 3: BATCH
+    status: str = Field(
+        default="queued", max_length=16
+    )  # queued/running/succeeded/failed/cancelled
+    priority: int = Field(
+        default=2, index=True
+    )  # 1: URGENT_REPLAN, 2: INTERACTIVE, 3: BATCH
     requested_by_user_id: Optional[int] = Field(default=None, index=True)
     requested_at: datetime = Field(default_factory=utc_now)
     started_at: Optional[datetime] = Field(default=None)
@@ -248,7 +262,9 @@ class ShiftPlanProposals(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     plan_id: int = Field(foreign_key="shift_plans.id", index=True)
     job_id: int = Field(foreign_key="shift_solve_jobs.id", index=True)
-    status: str = Field(default="pending", max_length=16)  # pending / accepted / rejected
+    status: str = Field(
+        default="pending", max_length=16
+    )  # pending / accepted / rejected
     hard_score: int = Field(default=0)
     soft_score: float = Field(default=0.0)
     score_explanation: Optional[str] = Field(default=None, sa_column=Column(JSON))
@@ -287,12 +303,12 @@ class ShiftSuggestionActions(SQLModel, table=True):
     suggestion_id: str = Field(max_length=64, index=True)
     suggestion_type: str = Field(max_length=64, index=True)
     target_date: Optional[str] = Field(default=None, max_length=16, index=True)
-    action: str = Field(max_length=16, index=True)  # adopted / hold / rejected / resolved
+    action: str = Field(
+        max_length=16, index=True
+    )  # adopted / hold / rejected / resolved
     reason_code: Optional[str] = Field(default=None, max_length=64)
     reason_note: Optional[str] = Field(default=None, max_length=500)
     notified_staff_ids: Optional[Any] = Field(default=None, sa_column=Column(JSON))
     actor_user_id: Optional[str] = Field(default=None, max_length=64, index=True)
     actor_name: Optional[str] = Field(default=None, max_length=100)
     created_at: datetime = Field(default_factory=utc_now, index=True)
-
-

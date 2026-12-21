@@ -1,4 +1,5 @@
 """institutional_record_service の Python vs Rust 等価テスト。"""
+
 from __future__ import annotations
 
 import json
@@ -37,6 +38,7 @@ def _python_fiscal_year_for_date_iso(date_iso: str) -> int:
 
 # ---- fiscal_year ----
 
+
 @pytest.mark.parametrize(
     "date_iso",
     [
@@ -50,16 +52,21 @@ def _python_fiscal_year_for_date_iso(date_iso: str) -> int:
 )
 def test_fiscal_year_for_date_iso(core, date_iso):
     expected = _python_fiscal_year_for_date_iso(date_iso)
-    result = json.loads(core.plandocs_institutional_fiscal_year_json(json.dumps({"date_iso": date_iso})))
+    result = json.loads(
+        core.plandocs_institutional_fiscal_year_json(json.dumps({"date_iso": date_iso}))
+    )
     assert result["fiscal_year"] == expected
 
 
 def test_fiscal_year_for_date_iso_invalid(core):
     with pytest.raises(ValueError, match="VALIDATION:"):
-        core.plandocs_institutional_fiscal_year_json(json.dumps({"date_iso": "not-a-date"}))
+        core.plandocs_institutional_fiscal_year_json(
+            json.dumps({"date_iso": "not-a-date"})
+        )
 
 
 # ---- clean_required ----
+
 
 @pytest.mark.parametrize(
     "value,field_label,max_length",
@@ -70,7 +77,9 @@ def test_fiscal_year_for_date_iso_invalid(core):
     ],
 )
 def test_clean_required_valid(core, value, field_label, max_length):
-    expected = _python_clean_required(value, field_label=field_label, max_length=max_length)
+    expected = _python_clean_required(
+        value, field_label=field_label, max_length=max_length
+    )
     result = core.plandocs_institutional_clean_required(value, field_label, max_length)
     assert result == expected
 
@@ -87,6 +96,7 @@ def test_clean_required_too_long(core):
 
 # ---- clean_optional ----
 
+
 @pytest.mark.parametrize(
     "value,field_label,max_length,expected",
     [
@@ -98,8 +108,12 @@ def test_clean_required_too_long(core):
     ],
 )
 def test_clean_optional(core, value, field_label, max_length, expected):
-    py_expected = _python_clean_optional(value, field_label=field_label, max_length=max_length)
-    result = core.plandocs_institutional_clean_optional(value or "", field_label, max_length)
+    py_expected = _python_clean_optional(
+        value, field_label=field_label, max_length=max_length
+    )
+    result = core.plandocs_institutional_clean_optional(
+        value or "", field_label, max_length
+    )
     assert result == py_expected
 
 
@@ -110,6 +124,7 @@ def test_clean_optional_too_long(core):
 
 # ---- validate_record_fields ----
 
+
 def test_validate_record_fields_valid(core):
     payload = {
         "title": "テスト記録",
@@ -119,8 +134,12 @@ def test_validate_record_fields_valid(core):
         "revisit_condition": None,
         "fiscal_year": 2026,
     }
-    expected = _python_clean_required(payload["title"], field_label="タイトル", max_length=200)
-    result = json.loads(core.plandocs_institutional_validate_record_fields(json.dumps(payload)))
+    expected = _python_clean_required(
+        payload["title"], field_label="タイトル", max_length=200
+    )
+    result = json.loads(
+        core.plandocs_institutional_validate_record_fields(json.dumps(payload))
+    )
     assert result["title"] == expected
     assert result["fiscal_year"] == 2026
 
@@ -151,7 +170,9 @@ def test_validate_record_fields_fiscal_year_out_of_range(core):
         core.plandocs_institutional_validate_record_fields(json.dumps(payload))
 
 
-def test_service_falls_back_to_python_when_rust_returns_unparsable_json(core, monkeypatch):
+def test_service_falls_back_to_python_when_rust_returns_unparsable_json(
+    core, monkeypatch
+):
     """Rust の戻り値が壊れていても、内部エラー文を 400 として返さず Python 実装に戻る（REL07）。"""
     import institutional_record_service as svc
     from models import InstitutionalRecordOrigin
@@ -174,9 +195,12 @@ def test_service_falls_back_to_python_when_rust_returns_unparsable_json(core, mo
     assert got["fiscal_year"] == 2026
 
 
-def test_service_business_error_is_http_400_and_internal_error_is_not(core, monkeypatch):
-    import institutional_record_service as svc
+def test_service_business_error_is_http_400_and_internal_error_is_not(
+    core, monkeypatch
+):
     from fastapi import HTTPException
+
+    import institutional_record_service as svc
     from models import InstitutionalRecordOrigin
 
     with pytest.raises(HTTPException) as excinfo:

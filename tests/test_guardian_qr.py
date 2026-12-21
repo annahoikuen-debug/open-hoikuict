@@ -1,11 +1,18 @@
 """保護者登降園QRコードおよびキオスク兄弟打刻のテスト。"""
+
 from __future__ import annotations
 
 import unittest
 from datetime import date
+
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
 
+from guardian_qr_service import (
+    generate_parent_qr_svg,
+    generate_parent_qr_token,
+    verify_parent_qr_token,
+)
 from models import (
     AttendanceRecord,
     Child,
@@ -14,11 +21,6 @@ from models import (
     Family,
     ParentAccount,
     ParentChildLink,
-)
-from guardian_qr_service import (
-    generate_parent_qr_svg,
-    generate_parent_qr_token,
-    verify_parent_qr_token,
 )
 
 
@@ -80,10 +82,16 @@ class TestGuardianQRService(unittest.TestCase):
             session.add_all([self.child1, self.child2])
             session.flush()
 
-            session.add_all([
-                ParentChildLink(parent_account_id=self.parent.id, child_id=self.child1.id),
-                ParentChildLink(parent_account_id=self.parent.id, child_id=self.child2.id),
-            ])
+            session.add_all(
+                [
+                    ParentChildLink(
+                        parent_account_id=self.parent.id, child_id=self.child1.id
+                    ),
+                    ParentChildLink(
+                        parent_account_id=self.parent.id, child_id=self.child2.id
+                    ),
+                ]
+            )
             session.commit()
 
             self.child1_id = self.child1.id
@@ -133,10 +141,12 @@ class TestGuardianQRService(unittest.TestCase):
 
     def test_parent_portal_qr_code_endpoint(self):
         import os
+
         from fastapi.testclient import TestClient
-        from main import app
-        from database import get_session
+
         from auth import MOCK_PARENT_ACCOUNT_COOKIE
+        from database import get_session
+        from main import app
 
         old_mock_env = os.environ.get("HOIKUICT_ENABLE_MOCK_AUTH")
         os.environ["HOIKUICT_ENABLE_MOCK_AUTH"] = "1"
@@ -147,7 +157,9 @@ class TestGuardianQRService(unittest.TestCase):
 
         app.dependency_overrides[get_session] = _override_get_session
         try:
-            client = TestClient(app, cookies={MOCK_PARENT_ACCOUNT_COOKIE: str(self.parent_id)})
+            client = TestClient(
+                app, cookies={MOCK_PARENT_ACCOUNT_COOKIE: str(self.parent_id)}
+            )
             res = client.get("/parent-portal/qr-code.svg")
             self.assertEqual(res.status_code, 200)
             self.assertEqual(res.headers["content-type"], "image/svg+xml")
@@ -162,10 +174,11 @@ class TestGuardianQRService(unittest.TestCase):
 
     def test_kiosk_qr_scan_and_commit_endpoints(self):
         from fastapi.testclient import TestClient
-        from main import app
+
+        from csrf import CSRF_COOKIE_NAME, generate_csrf_token
         from database import get_session
         from kiosk_security import require_kiosk_access
-        from csrf import generate_csrf_token, CSRF_COOKIE_NAME
+        from main import app
 
         def _override_get_session():
             with Session(self.engine) as s:
@@ -215,12 +228,16 @@ class TestGuardianQRService(unittest.TestCase):
 
             # DBレコード検証（登園）
             with Session(self.engine) as session:
-                r1 = session.exec(select(AttendanceRecord).where(
-                    AttendanceRecord.child_id == self.child1_id,
-                )).first()
-                r2 = session.exec(select(AttendanceRecord).where(
-                    AttendanceRecord.child_id == self.child2_id,
-                )).first()
+                r1 = session.exec(
+                    select(AttendanceRecord).where(
+                        AttendanceRecord.child_id == self.child1_id,
+                    )
+                ).first()
+                r2 = session.exec(
+                    select(AttendanceRecord).where(
+                        AttendanceRecord.child_id == self.child2_id,
+                    )
+                ).first()
                 self.assertIsNotNone(r1)
                 self.assertIsNotNone(r2)
                 self.assertIsNotNone(r1.check_in_at)
@@ -246,9 +263,11 @@ class TestGuardianQRService(unittest.TestCase):
 
             # DBレコード検証（降園）
             with Session(self.engine) as session:
-                r1 = session.exec(select(AttendanceRecord).where(
-                    AttendanceRecord.child_id == self.child1_id,
-                )).first()
+                r1 = session.exec(
+                    select(AttendanceRecord).where(
+                        AttendanceRecord.child_id == self.child1_id,
+                    )
+                ).first()
                 self.assertIsNotNone(r1.check_out_at)
                 self.assertEqual(r1.actual_pickup_person, "母")
 
@@ -276,6 +295,3 @@ class TestGuardianQRService(unittest.TestCase):
         finally:
             app.dependency_overrides.pop(get_session, None)
             app.dependency_overrides.pop(require_kiosk_access, None)
-
-
-

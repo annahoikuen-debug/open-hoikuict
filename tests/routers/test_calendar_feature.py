@@ -1,17 +1,16 @@
-import unittest
 import json
 import re
+import unittest
+from datetime import datetime, timedelta, timezone
 from html import unescape
 from urllib.parse import parse_qs, urlsplit
-from datetime import datetime, timedelta, timezone
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
 import routers.calendar as calendar_module
-from testing_helpers import configure_test_environment
 from models import (
     Calendar,
     CalendarActivityKind,
@@ -27,16 +26,24 @@ from models import (
     Reminder,
     User,
 )
+from testing_helpers import configure_test_environment
 
 
 class CalendarFeatureTests(unittest.TestCase):
     def test_monthly_weekday_create_edit_roundtrip(self):
         from models import RecurrenceRule
+
         self._login(self.user_a_id)
-        form = {"calendar_id": str(self.a_personal_id), "title": "毎月の確認",
-                "timezone": "Asia/Tokyo", "start_value": "2026-09-08T09:00",
-                "end_value": "2026-09-08T10:00", "recurrence_mode": "monthly",
-                "recurrence_monthly_weekday": "2TU", "recurrence_count": "3"}
+        form = {
+            "calendar_id": str(self.a_personal_id),
+            "title": "毎月の確認",
+            "timezone": "Asia/Tokyo",
+            "start_value": "2026-09-08T09:00",
+            "end_value": "2026-09-08T10:00",
+            "recurrence_mode": "monthly",
+            "recurrence_monthly_weekday": "2TU",
+            "recurrence_count": "3",
+        }
         created = self.client.post("/events", data=form, follow_redirects=False)
         self.assertEqual(created.status_code, 303)
         with Session(self.engine) as session:
@@ -44,15 +51,27 @@ class CalendarFeatureTests(unittest.TestCase):
             event_id = event.id
             rule = session.get(RecurrenceRule, event.recurrence_rule_id)
             self.assertEqual(rule.by_weekday, "2TU")
-        page = self.client.get(f"/events/{event_id}/edit", params={"original_start_at": "2026-09-08T00:00:00+00:00"})
+        page = self.client.get(
+            f"/events/{event_id}/edit",
+            params={"original_start_at": "2026-09-08T00:00:00+00:00"},
+        )
         self.assertEqual(page.status_code, 200)
         self.assertRegex(page.text, r'value="2TU"\s+selected')
-        form.update(scope="all", title="曜日指定を編集", recurrence_monthly_weekday="-1TU", original_start_at="2026-09-08T00:00:00+00:00")
-        saved = self.client.post(f"/events/{event_id}", data=form, follow_redirects=False)
+        form.update(
+            scope="all",
+            title="曜日指定を編集",
+            recurrence_monthly_weekday="-1TU",
+            original_start_at="2026-09-08T00:00:00+00:00",
+        )
+        saved = self.client.post(
+            f"/events/{event_id}", data=form, follow_redirects=False
+        )
         self.assertEqual(saved.status_code, 303)
         with Session(self.engine) as session:
             event = session.get(Event, event_id)
-            self.assertEqual(session.get(RecurrenceRule, event.recurrence_rule_id).by_weekday, "-1TU")
+            self.assertEqual(
+                session.get(RecurrenceRule, event.recurrence_rule_id).by_weekday, "-1TU"
+            )
 
     def setUp(self):
         configure_test_environment()
@@ -71,7 +90,9 @@ class CalendarFeatureTests(unittest.TestCase):
             with Session(self.engine) as session:
                 yield session
 
-        self.app.dependency_overrides[calendar_module.get_session] = override_get_session
+        self.app.dependency_overrides[calendar_module.get_session] = (
+            override_get_session
+        )
         self.client = TestClient(self.app)
 
         with Session(self.engine) as session:
@@ -126,15 +147,67 @@ class CalendarFeatureTests(unittest.TestCase):
             session.add(self.user_a)
             session.add(self.user_b)
 
-            session.add(CalendarMember(calendar_id=self.a_personal.id, user_id=self.user_a.id, role=CalendarMemberRole.owner))
-            session.add(CalendarMember(calendar_id=self.b_personal.id, user_id=self.user_b.id, role=CalendarMemberRole.owner))
-            session.add(CalendarMember(calendar_id=self.shared_calendar.id, user_id=self.user_a.id, role=CalendarMemberRole.owner))
-            session.add(CalendarMember(calendar_id=self.shared_calendar.id, user_id=self.user_b.id, role=CalendarMemberRole.editor))
+            session.add(
+                CalendarMember(
+                    calendar_id=self.a_personal.id,
+                    user_id=self.user_a.id,
+                    role=CalendarMemberRole.owner,
+                )
+            )
+            session.add(
+                CalendarMember(
+                    calendar_id=self.b_personal.id,
+                    user_id=self.user_b.id,
+                    role=CalendarMemberRole.owner,
+                )
+            )
+            session.add(
+                CalendarMember(
+                    calendar_id=self.shared_calendar.id,
+                    user_id=self.user_a.id,
+                    role=CalendarMemberRole.owner,
+                )
+            )
+            session.add(
+                CalendarMember(
+                    calendar_id=self.shared_calendar.id,
+                    user_id=self.user_b.id,
+                    role=CalendarMemberRole.editor,
+                )
+            )
 
-            session.add(CalendarUserPreference(calendar_id=self.a_personal.id, user_id=self.user_a.id, is_visible=True, display_order=10))
-            session.add(CalendarUserPreference(calendar_id=self.shared_calendar.id, user_id=self.user_a.id, is_visible=True, display_order=30))
-            session.add(CalendarUserPreference(calendar_id=self.b_personal.id, user_id=self.user_b.id, is_visible=True, display_order=10))
-            session.add(CalendarUserPreference(calendar_id=self.shared_calendar.id, user_id=self.user_b.id, is_visible=True, display_order=30))
+            session.add(
+                CalendarUserPreference(
+                    calendar_id=self.a_personal.id,
+                    user_id=self.user_a.id,
+                    is_visible=True,
+                    display_order=10,
+                )
+            )
+            session.add(
+                CalendarUserPreference(
+                    calendar_id=self.shared_calendar.id,
+                    user_id=self.user_a.id,
+                    is_visible=True,
+                    display_order=30,
+                )
+            )
+            session.add(
+                CalendarUserPreference(
+                    calendar_id=self.b_personal.id,
+                    user_id=self.user_b.id,
+                    is_visible=True,
+                    display_order=10,
+                )
+            )
+            session.add(
+                CalendarUserPreference(
+                    calendar_id=self.shared_calendar.id,
+                    user_id=self.user_b.id,
+                    is_visible=True,
+                    display_order=30,
+                )
+            )
             session.commit()
             self.user_a_id = self.user_a.id
             self.user_b_id = self.user_b.id
@@ -180,10 +253,16 @@ class CalendarFeatureTests(unittest.TestCase):
         for route in ("/calendar", "/calendar/shell", "/calendar/view"):
             for mode in ("month", "week", "day"):
                 with self.subTest(route=route, mode=mode):
-                    response = self.client.get(route, params={"mode": mode, "date": "2026-09-14"})
+                    response = self.client.get(
+                        route, params={"mode": mode, "date": "2026-09-14"}
+                    )
                     self.assertEqual(response.status_code, 200)
                     ids = re.findall(r'\bid="([^"]+)"', response.text)
-                    self.assertEqual(len(ids), len(set(ids)), "HTMX targets must not be nested duplicates")
+                    self.assertEqual(
+                        len(ids),
+                        len(set(ids)),
+                        "HTMX targets must not be nested duplicates",
+                    )
                     self.assertEqual(ids.count("calendar-main"), 1)
 
     def test_event_modal_save_returns_one_main_and_sidebar_swap(self):
@@ -192,9 +271,13 @@ class CalendarFeatureTests(unittest.TestCase):
             "/events",
             headers={"HX-Request": "true", "HX-Target": "event-modal"},
             data={
-                "calendar_id": str(self.a_personal_id), "title": "画面更新の確認",
-                "timezone": "Asia/Tokyo", "start_value": "2026-09-14T09:00",
-                "end_value": "2026-09-14T10:00", "mode": "month", "anchor_date": "2026-09-14",
+                "calendar_id": str(self.a_personal_id),
+                "title": "画面更新の確認",
+                "timezone": "Asia/Tokyo",
+                "start_value": "2026-09-14T09:00",
+                "end_value": "2026-09-14T10:00",
+                "mode": "month",
+                "anchor_date": "2026-09-14",
             },
         )
         self.assertEqual(response.status_code, 200)
@@ -268,7 +351,9 @@ class CalendarFeatureTests(unittest.TestCase):
         self.assertEqual(response.status_code, 303)
 
         with Session(self.engine) as session:
-            calendar = session.exec(select(Calendar).where(Calendar.name == "行事共有カレンダー")).first()
+            calendar = session.exec(
+                select(Calendar).where(Calendar.name == "行事共有カレンダー")
+            ).first()
             members = session.exec(
                 select(CalendarMember).where(CalendarMember.calendar_id == calendar.id)
             ).all()
@@ -284,13 +369,21 @@ class CalendarFeatureTests(unittest.TestCase):
 
     def test_new_staff_receive_existing_shared_calendars_and_events(self):
         with Session(self.engine) as session:
-            new_staff = User(email="new-staff@example.test", display_name="新任職員", staff_role="can_edit")
+            new_staff = User(
+                email="new-staff@example.test",
+                display_name="新任職員",
+                staff_role="can_edit",
+            )
             session.add(new_staff)
-            session.add(Event(
-                calendar_id=self.shared_calendar_id, created_by_user_id=self.user_a_id,
-                title="全職員への連絡", start_at=datetime(2026, 9, 9, 0),
-                end_at=datetime(2026, 9, 9, 1),
-            ))
+            session.add(
+                Event(
+                    calendar_id=self.shared_calendar_id,
+                    created_by_user_id=self.user_a_id,
+                    title="全職員への連絡",
+                    start_at=datetime(2026, 9, 9, 0),
+                    end_at=datetime(2026, 9, 9, 1),
+                )
+            )
             session.commit()
             new_staff_id = new_staff.id
         self._login(new_staff_id)
@@ -300,20 +393,35 @@ class CalendarFeatureTests(unittest.TestCase):
             self.assertIn("全職員への連絡", response.text)
             self.assertNotIn("田中先生の個人カレンダー", response.text)
         with Session(self.engine) as session:
-            memberships = session.exec(select(CalendarMember).where(CalendarMember.user_id == new_staff_id)).all()
-            self.assertEqual([(m.calendar_id, m.role) for m in memberships], [(self.shared_calendar_id, CalendarMemberRole.editor)])
-            preference = session.exec(select(CalendarUserPreference).where(CalendarUserPreference.user_id == new_staff_id)).one()
+            memberships = session.exec(
+                select(CalendarMember).where(CalendarMember.user_id == new_staff_id)
+            ).all()
+            self.assertEqual(
+                [(m.calendar_id, m.role) for m in memberships],
+                [(self.shared_calendar_id, CalendarMemberRole.editor)],
+            )
+            preference = session.exec(
+                select(CalendarUserPreference).where(
+                    CalendarUserPreference.user_id == new_staff_id
+                )
+            ).one()
             self.assertTrue(preference.is_visible)
 
     def test_missing_membership_is_repaired_without_resetting_hidden_preference(self):
         with Session(self.engine) as session:
-            member = session.exec(select(CalendarMember).where(
-                CalendarMember.calendar_id == self.shared_calendar_id, CalendarMember.user_id == self.user_b_id,
-            )).one()
+            member = session.exec(
+                select(CalendarMember).where(
+                    CalendarMember.calendar_id == self.shared_calendar_id,
+                    CalendarMember.user_id == self.user_b_id,
+                )
+            ).one()
             session.delete(member)
-            preference = session.exec(select(CalendarUserPreference).where(
-                CalendarUserPreference.calendar_id == self.shared_calendar_id, CalendarUserPreference.user_id == self.user_b_id,
-            )).one()
+            preference = session.exec(
+                select(CalendarUserPreference).where(
+                    CalendarUserPreference.calendar_id == self.shared_calendar_id,
+                    CalendarUserPreference.user_id == self.user_b_id,
+                )
+            ).one()
             preference.is_visible = False
             preference.display_order = 77
             session.add(preference)
@@ -321,44 +429,76 @@ class CalendarFeatureTests(unittest.TestCase):
         self._login(self.user_b_id)
         self.assertEqual(self.client.get("/calendar").status_code, 200)
         with Session(self.engine) as session:
-            member = session.exec(select(CalendarMember).where(
-                CalendarMember.calendar_id == self.shared_calendar_id, CalendarMember.user_id == self.user_b_id,
-            )).one()
+            member = session.exec(
+                select(CalendarMember).where(
+                    CalendarMember.calendar_id == self.shared_calendar_id,
+                    CalendarMember.user_id == self.user_b_id,
+                )
+            ).one()
             self.assertEqual(member.role, CalendarMemberRole.editor)
-            preference = session.exec(select(CalendarUserPreference).where(
-                CalendarUserPreference.calendar_id == self.shared_calendar_id, CalendarUserPreference.user_id == self.user_b_id,
-            )).one()
+            preference = session.exec(
+                select(CalendarUserPreference).where(
+                    CalendarUserPreference.calendar_id == self.shared_calendar_id,
+                    CalendarUserPreference.user_id == self.user_b_id,
+                )
+            ).one()
             self.assertFalse(preference.is_visible)
             self.assertEqual(preference.display_order, 77)
 
     def test_new_read_only_staff_cannot_edit_shared_events(self):
         with Session(self.engine) as session:
-            viewer = User(email="new-viewer@example.test", display_name="閲覧職員", staff_role="view_only")
+            viewer = User(
+                email="new-viewer@example.test",
+                display_name="閲覧職員",
+                staff_role="view_only",
+            )
             session.add(viewer)
             session.commit()
             viewer_id = viewer.id
         self._login(viewer_id)
         self.assertEqual(self.client.get("/calendar").status_code, 200)
         with Session(self.engine) as session:
-            member = session.exec(select(CalendarMember).where(CalendarMember.user_id == viewer_id)).one()
+            member = session.exec(
+                select(CalendarMember).where(CalendarMember.user_id == viewer_id)
+            ).one()
             self.assertEqual(member.role, CalendarMemberRole.viewer)
-        response = self.client.post("/events", data={
-            "calendar_id": str(self.shared_calendar_id), "title": "登録不可",
-            "start_value": "2026-09-09T09:00", "end_value": "2026-09-09T10:00",
-        }, follow_redirects=False)
+        response = self.client.post(
+            "/events",
+            data={
+                "calendar_id": str(self.shared_calendar_id),
+                "title": "登録不可",
+                "start_value": "2026-09-09T09:00",
+                "end_value": "2026-09-09T10:00",
+            },
+            follow_redirects=False,
+        )
         self.assertEqual(response.status_code, 403)
 
     def test_shared_sync_excludes_inactive_users(self):
         with Session(self.engine) as session:
             users = [
-                User(email="inactive@example.test", display_name="無効職員", is_active=False),
-                User(email="inactive-later@example.test", display_name="無効職員2", staff_sort_order=200, is_active=False),
+                User(
+                    email="inactive@example.test",
+                    display_name="無効職員",
+                    is_active=False,
+                ),
+                User(
+                    email="inactive-later@example.test",
+                    display_name="無効職員2",
+                    staff_sort_order=200,
+                    is_active=False,
+                ),
             ]
             session.add_all(users)
             session.commit()
             for user in users:
                 calendar_module._sync_staff_shared_calendars(session, user)
-                self.assertEqual(session.exec(select(CalendarMember).where(CalendarMember.user_id == user.id)).all(), [])
+                self.assertEqual(
+                    session.exec(
+                        select(CalendarMember).where(CalendarMember.user_id == user.id)
+                    ).all(),
+                    [],
+                )
 
     def test_htmx_calendar_creation_updates_shell_and_new_event_form(self):
         self._login(self.user_a_id)
@@ -425,12 +565,16 @@ class CalendarFeatureTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 403)
         with Session(self.engine) as session:
-            created = session.exec(select(Calendar).where(Calendar.name == "佐藤先生の追加カレンダー")).first()
+            created = session.exec(
+                select(Calendar).where(Calendar.name == "佐藤先生の追加カレンダー")
+            ).first()
         self.assertIsNone(created)
 
     def test_event_creation_on_shared_calendar_creates_creator_only_jobs(self):
         self._login(self.user_a_id)
-        tomorrow_start = (datetime.now() + timedelta(days=1)).replace(hour=9, minute=0, second=0, microsecond=0)
+        tomorrow_start = (datetime.now() + timedelta(days=1)).replace(
+            hour=9, minute=0, second=0, microsecond=0
+        )
         tomorrow_end = tomorrow_start.replace(hour=10)
 
         response = self.client.post(
@@ -454,8 +598,14 @@ class CalendarFeatureTests(unittest.TestCase):
 
         with Session(self.engine) as session:
             event = session.exec(select(Event).where(Event.title == "全体会議")).first()
-            reminders = session.exec(select(Reminder).where(Reminder.event_id == event.id)).all()
-            jobs = session.exec(select(NotificationJob).where(NotificationJob.source_event_id == event.id)).all()
+            reminders = session.exec(
+                select(Reminder).where(Reminder.event_id == event.id)
+            ).all()
+            jobs = session.exec(
+                select(NotificationJob).where(
+                    NotificationJob.source_event_id == event.id
+                )
+            ).all()
 
         self.assertEqual(len(reminders), 2)
         self.assertEqual({item.user_id for item in reminders}, {self.user_a_id})
@@ -484,7 +634,9 @@ class CalendarFeatureTests(unittest.TestCase):
         self.assertEqual(response.status_code, 303)
         with Session(self.engine) as session:
             logs = session.exec(
-                select(CalendarActivityLog).where(CalendarActivityLog.calendar_id == self.shared_calendar_id)
+                select(CalendarActivityLog).where(
+                    CalendarActivityLog.calendar_id == self.shared_calendar_id
+                )
             ).all()
 
         self.assertEqual(len(logs), 1)
@@ -514,7 +666,9 @@ class CalendarFeatureTests(unittest.TestCase):
         self.assertEqual(response.status_code, 303)
         with Session(self.engine) as session:
             logs = session.exec(
-                select(CalendarActivityLog).where(CalendarActivityLog.calendar_id == self.a_personal_id)
+                select(CalendarActivityLog).where(
+                    CalendarActivityLog.calendar_id == self.a_personal_id
+                )
             ).all()
 
         self.assertEqual(logs, [])
@@ -622,7 +776,9 @@ class CalendarFeatureTests(unittest.TestCase):
         self.assertIn("予定あり", day_response.text)
         self.assertNotIn("外部に見せない内容", day_response.text)
 
-        search_response = self.client.get("/search/events?q=面談メモ&date_from=2026-04-13&date_to=2026-04-13")
+        search_response = self.client.get(
+            "/search/events?q=面談メモ&date_from=2026-04-13&date_to=2026-04-13"
+        )
         self.assertEqual(search_response.status_code, 200)
         self.assertIn("該当する予定はありません", search_response.text)
         self.assertNotIn("外部に見せない内容", search_response.text)
@@ -647,7 +803,9 @@ class CalendarFeatureTests(unittest.TestCase):
         )
         self.assertEqual(create_response.status_code, 303)
 
-        search_response = self.client.get("/search/events?q=園内研修&date=2026-04-14&date_from=2026-04-14&date_to=2026-04-14")
+        search_response = self.client.get(
+            "/search/events?q=園内研修&date=2026-04-14&date_from=2026-04-14&date_to=2026-04-14"
+        )
         self.assertEqual(search_response.status_code, 200)
         self.assertIn("検索結果", search_response.text)
         self.assertIn("閉じる", search_response.text)
@@ -660,46 +818,84 @@ class CalendarFeatureTests(unittest.TestCase):
             with self.subTest(all_day=all_day):
                 title = "繰り返し終日" if all_day else "繰り返し朝会"
                 form = {
-                    "calendar_id": str(self.a_personal_id), "title": title,
-                    "timezone": "Asia/Tokyo", "start_value": "2026-04-14T09:00",
-                    "end_value": "2026-04-14T10:00", "recurrence_mode": "daily",
-                    "recurrence_count": "3", "mode": "month", "anchor_date": "2026-04-14",
+                    "calendar_id": str(self.a_personal_id),
+                    "title": title,
+                    "timezone": "Asia/Tokyo",
+                    "start_value": "2026-04-14T09:00",
+                    "end_value": "2026-04-14T10:00",
+                    "recurrence_mode": "daily",
+                    "recurrence_count": "3",
+                    "mode": "month",
+                    "anchor_date": "2026-04-14",
                 }
                 if all_day:
                     form["is_all_day"] = "true"
                 created = self.client.post("/events", data=form, follow_redirects=False)
                 self.assertEqual(created.status_code, 303)
                 with Session(self.engine) as session:
-                    event = session.exec(select(Event).where(Event.title == title)).one()
-                pages = [f"/calendar?mode={mode}&date=2026-04-15" for mode in ("month", "week", "day")]
-                pages.append(f"/search/events?q={title}&date=2026-04-15&date_from=2026-04-14&date_to=2026-04-16")
+                    event = session.exec(
+                        select(Event).where(Event.title == title)
+                    ).one()
+                pages = [
+                    f"/calendar?mode={mode}&date=2026-04-15"
+                    for mode in ("month", "week", "day")
+                ]
+                pages.append(
+                    f"/search/events?q={title}&date=2026-04-15&date_from=2026-04-14&date_to=2026-04-16"
+                )
                 for page in pages:
                     rendered = self.client.get(page)
                     self.assertEqual(rendered.status_code, 200)
-                    links = [unescape(url) for url in re.findall(r'hx-get="([^"]+)"', rendered.text)
-                             if f"/events/{event.id}?" in url]
+                    links = [
+                        unescape(url)
+                        for url in re.findall(r'hx-get="([^"]+)"', rendered.text)
+                        if f"/events/{event.id}?" in url
+                    ]
                     self.assertTrue(links, page)
                     for link in links:
-                        original = parse_qs(urlsplit(link).query)["original_start_at"][0]
+                        original = parse_qs(urlsplit(link).query)["original_start_at"][
+                            0
+                        ]
                         self.assertNotIn(" ", original)
                         details = self.client.get(link)
                         self.assertEqual(details.status_code, 200, link)
-                        edit_links = [unescape(url) for url in re.findall(r'hx-get="([^"]+)"', details.text)
-                                      if f"/events/{event.id}/edit?" in url]
+                        edit_links = [
+                            unescape(url)
+                            for url in re.findall(r'hx-get="([^"]+)"', details.text)
+                            if f"/events/{event.id}/edit?" in url
+                        ]
                         self.assertEqual(len(edit_links), 1)
                         edit = self.client.get(edit_links[0])
                         self.assertEqual(edit.status_code, 200, edit_links[0])
                         self.assertIn('name="scope"', edit.text)
                 # Save the selected occurrence using the hidden field from the rendered form.
-                original = unescape(re.search(r'name="original_start_at" value="([^"]+)"', edit.text).group(1))
-                start_value = unescape(re.search(r'name="start_value" value="([^"]+)"', edit.text).group(1))
-                end_value = unescape(re.search(r'name="end_value" value="([^"]+)"', edit.text).group(1))
-                saved = self.client.post(f"/events/{event.id}", data={
-                    **form, "title": title + "変更", "scope": "one",
-                    "original_start_at": original, "start_value": start_value, "end_value": end_value,
-                }, follow_redirects=False)
+                original = unescape(
+                    re.search(
+                        r'name="original_start_at" value="([^"]+)"', edit.text
+                    ).group(1)
+                )
+                start_value = unescape(
+                    re.search(r'name="start_value" value="([^"]+)"', edit.text).group(1)
+                )
+                end_value = unescape(
+                    re.search(r'name="end_value" value="([^"]+)"', edit.text).group(1)
+                )
+                saved = self.client.post(
+                    f"/events/{event.id}",
+                    data={
+                        **form,
+                        "title": title + "変更",
+                        "scope": "one",
+                        "original_start_at": original,
+                        "start_value": start_value,
+                        "end_value": end_value,
+                    },
+                    follow_redirects=False,
+                )
                 self.assertEqual(saved.status_code, 303)
-                details = self.client.get(f"/events/{event.id}", params={"original_start_at": original})
+                details = self.client.get(
+                    f"/events/{event.id}", params={"original_start_at": original}
+                )
                 self.assertEqual(details.status_code, 200)
                 self.assertIn(title + "変更", details.text)
                 with Session(self.engine) as session:
@@ -768,7 +964,9 @@ class CalendarFeatureTests(unittest.TestCase):
         self.assertEqual(create_response.status_code, 303)
 
         with Session(self.engine) as session:
-            event = session.exec(select(Event).where(Event.title == "毎朝の確認")).first()
+            event = session.exec(
+                select(Event).where(Event.title == "毎朝の確認")
+            ).first()
             original_start_at = event.start_at.replace(tzinfo=timezone.utc).isoformat()
 
         delete_response = self.client.post(
@@ -801,7 +999,9 @@ class CalendarFeatureTests(unittest.TestCase):
         with Session(self.engine) as session:
             shared_calendar = session.get(Calendar, self.shared_calendar_id)
             logs = session.exec(
-                select(CalendarActivityLog).where(CalendarActivityLog.calendar_id == self.shared_calendar_id)
+                select(CalendarActivityLog).where(
+                    CalendarActivityLog.calendar_id == self.shared_calendar_id
+                )
             ).all()
 
         self.assertTrue(shared_calendar.is_archived)
@@ -809,7 +1009,9 @@ class CalendarFeatureTests(unittest.TestCase):
 
         archived_page = self.client.get("/calendar")
         self.assertEqual(archived_page.status_code, 200)
-        self.assertIn(f"/calendars/{self.shared_calendar_id}/restore", archived_page.text)
+        self.assertIn(
+            f"/calendars/{self.shared_calendar_id}/restore", archived_page.text
+        )
 
         restore_response = self.client.post(
             f"/calendars/{self.shared_calendar_id}/restore",
@@ -821,7 +1023,9 @@ class CalendarFeatureTests(unittest.TestCase):
         with Session(self.engine) as session:
             restored_calendar = session.get(Calendar, self.shared_calendar_id)
             logs = session.exec(
-                select(CalendarActivityLog).where(CalendarActivityLog.calendar_id == self.shared_calendar_id)
+                select(CalendarActivityLog).where(
+                    CalendarActivityLog.calendar_id == self.shared_calendar_id
+                )
             ).all()
 
         self.assertFalse(restored_calendar.is_archived)
@@ -855,7 +1059,9 @@ class CalendarFeatureTests(unittest.TestCase):
             personal_calendar = session.get(Calendar, self.b_personal_id)
             user_b = session.get(User, self.user_b_id)
             logs = session.exec(
-                select(CalendarActivityLog).where(CalendarActivityLog.calendar_id == self.b_personal_id)
+                select(CalendarActivityLog).where(
+                    CalendarActivityLog.calendar_id == self.b_personal_id
+                )
             ).all()
 
         self.assertTrue(personal_calendar.is_archived)
@@ -890,7 +1096,9 @@ class CalendarFeatureTests(unittest.TestCase):
         self.assertIn(f"/calendars/{self.a_personal_id}/archive", response.text)
         self.assertIn(f"/calendars/{self.shared_calendar_id}/archive", response.text)
 
-    def test_archived_calendar_is_hidden_from_visible_list_and_shown_in_archived_management(self):
+    def test_archived_calendar_is_hidden_from_visible_list_and_shown_in_archived_management(
+        self,
+    ):
         self._login(self.user_a_id)
         archive_response = self.client.post(
             f"/calendars/{self.shared_calendar_id}/archive",
@@ -902,7 +1110,9 @@ class CalendarFeatureTests(unittest.TestCase):
         response = self.client.get("/calendar")
 
         self.assertEqual(response.status_code, 200)
-        self.assertNotIn(f"/calendar/preferences/{self.shared_calendar_id}/visibility", response.text)
+        self.assertNotIn(
+            f"/calendar/preferences/{self.shared_calendar_id}/visibility", response.text
+        )
         self.assertIn(f"/calendars/{self.shared_calendar_id}/restore", response.text)
         self.assertIn(f"/calendars/{self.shared_calendar_id}/delete", response.text)
 
@@ -934,13 +1144,19 @@ class CalendarFeatureTests(unittest.TestCase):
         with Session(self.engine) as session:
             calendar = session.get(Calendar, self.shared_calendar_id)
             members = session.exec(
-                select(CalendarMember).where(CalendarMember.calendar_id == self.shared_calendar_id)
+                select(CalendarMember).where(
+                    CalendarMember.calendar_id == self.shared_calendar_id
+                )
             ).all()
             preferences = session.exec(
-                select(CalendarUserPreference).where(CalendarUserPreference.calendar_id == self.shared_calendar_id)
+                select(CalendarUserPreference).where(
+                    CalendarUserPreference.calendar_id == self.shared_calendar_id
+                )
             ).all()
             logs = session.exec(
-                select(CalendarActivityLog).where(CalendarActivityLog.calendar_id == self.shared_calendar_id)
+                select(CalendarActivityLog).where(
+                    CalendarActivityLog.calendar_id == self.shared_calendar_id
+                )
             ).all()
 
         self.assertIsNone(calendar)

@@ -4,6 +4,7 @@ Redis が利用可能な場合は Redis キューによるプロセス分離ワ�
 開発環境・テスト等で Redis が未起動の場合はインメモリスレッドプールで即座に実行する
 透過的ハイブリッド・ディスパッチャーを提供します。
 """
+
 from __future__ import annotations
 
 import logging
@@ -79,13 +80,23 @@ def enqueue_solve_job(job_id: int) -> str:
             client = get_redis_client()
             if client is not None:
                 client.rpush(SOLVE_QUEUE_KEY, str(job_id))
-                logger.info("求解ジョブ %d を Redis キュー (%s) に投入しました", job_id, SOLVE_QUEUE_KEY)
+                logger.info(
+                    "求解ジョブ %d を Redis キュー (%s) に投入しました",
+                    job_id,
+                    SOLVE_QUEUE_KEY,
+                )
                 return "redis"
         except Exception as exc:
-            logger.warning("Redis キュー投入に失敗したためインメモリにフォールバックします: %s", exc)
+            logger.warning(
+                "Redis キュー投入に失敗したためインメモリにフォールバックします: %s",
+                exc,
+            )
 
     # インメモリスレッドプールへフォールバック
-    from shift_schedule.services.solve_jobs import _solve_executor, process_next_solve_job
+    from shift_schedule.services.solve_jobs import (
+        _solve_executor,
+        process_next_solve_job,
+    )
 
     _solve_executor.submit(process_next_solve_job)
     logger.info("求解ジョブ %d をインメモリスレッドプールに投入しました", job_id)
@@ -117,4 +128,3 @@ def get_queue_length() -> int:
             except Exception:
                 return 0
     return 0
-

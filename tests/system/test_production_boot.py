@@ -8,6 +8,7 @@ SEC01: 本番環境では API 設計図 (/docs, /redoc, /openapi.json)、
 ``/healthz`` の ``version`` 情報、``/manual-guide-preview`` が
 非公開になることを検証する。
 """
+
 from __future__ import annotations
 
 import os
@@ -56,12 +57,12 @@ def test_production_boot_and_health_endpoints(tmp_path: Path) -> None:
             ready = client.get("/health/ready")
             assert ready.status_code == 200
             body = ready.json()
-            assert "checks" in body
-            assert "rust_core" in body["checks"]
-            assert set(body["checks"]["rust_core"].keys()) == {"status", "hoikuict_core", "nushift_core"}
+            assert body == {"status": "ready"}
 
 
-def test_production_hides_docs_openapi_version_and_manual_preview(tmp_path: Path) -> None:
+def test_production_hides_docs_openapi_version_and_manual_preview(
+    tmp_path: Path,
+) -> None:
     """本番環境 (SEC01) で公開情報が隠されること。
 
     - ``/docs`` ``/redoc`` ``/openapi.json`` → 404
@@ -73,9 +74,9 @@ def test_production_hides_docs_openapi_version_and_manual_preview(tmp_path: Path
 
     import importlib
 
-    import main
-
     from starlette.testclient import TestClient
+
+    import main
 
     with patch.dict(os.environ, _production_env(str(blocklist)), clear=False):
         # main.py はモジュール読み込み時に is_production() を評価するため再読み込みする

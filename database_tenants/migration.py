@@ -38,11 +38,11 @@ def ensure_tenant_template_initialized(force_recreate: bool = False) -> Path:
         return template_path
 
     # 全モデルをロードしてテーブル定義を登録
-    import models  # noqa: F401
     import child_records.models  # noqa: F401
+    import class_kiosk.models  # noqa: F401
+    import models  # noqa: F401
     import plan_docs.db_models  # noqa: F401
     import shift_schedule.db_models  # noqa: F401
-    import class_kiosk.models  # noqa: F401
 
     if template_path.exists():
         template_path.unlink()
@@ -59,16 +59,21 @@ def ensure_tenant_template_initialized(force_recreate: bool = False) -> Path:
 
         # 組み込みマイグレーションのテーブルを作成し、最新マイグレーション済みとして記録
         from database import _sqlite_migrations
+
         with engine.connect() as conn:
-            conn.execute(text(
-                "CREATE TABLE IF NOT EXISTS schema_migrations ("
-                "  migration_id TEXT PRIMARY KEY,"
-                "  applied_at TEXT DEFAULT (datetime('now'))"
-                ")"
-            ))
+            conn.execute(
+                text(
+                    "CREATE TABLE IF NOT EXISTS schema_migrations ("
+                    "  migration_id TEXT PRIMARY KEY,"
+                    "  applied_at TEXT DEFAULT (datetime('now'))"
+                    ")"
+                )
+            )
             for mid, _ in _sqlite_migrations():
                 conn.execute(
-                    text("INSERT OR IGNORE INTO schema_migrations (migration_id) VALUES (:mid)"),
+                    text(
+                        "INSERT OR IGNORE INTO schema_migrations (migration_id) VALUES (:mid)"
+                    ),
                     {"mid": mid},
                 )
             conn.commit()
@@ -80,7 +85,9 @@ def ensure_tenant_template_initialized(force_recreate: bool = False) -> Path:
     return template_path
 
 
-def provision_tenant_from_template(facility_id: UUID | str, target_dir: Optional[Path] = None) -> Path:
+def provision_tenant_from_template(
+    facility_id: UUID | str, target_dir: Optional[Path] = None
+) -> Path:
     """テンプレートDBをコピーし、指定施設IDの独立DBを瞬時にプロビジョニングする（所要時間: < 0.01秒）。"""
     template_path = ensure_tenant_template_initialized()
 
@@ -110,14 +117,19 @@ def migrate_single_tenant_db(db_path: Path) -> int:
     applied_count = 0
     try:
         with engine.connect() as conn:
-            conn.execute(text(
-                "CREATE TABLE IF NOT EXISTS schema_migrations ("
-                "  migration_id TEXT PRIMARY KEY,"
-                "  applied_at TEXT DEFAULT (datetime('now'))"
-                ")"
-            ))
+            conn.execute(
+                text(
+                    "CREATE TABLE IF NOT EXISTS schema_migrations ("
+                    "  migration_id TEXT PRIMARY KEY,"
+                    "  applied_at TEXT DEFAULT (datetime('now'))"
+                    ")"
+                )
+            )
             applied = set(
-                row[0] for row in conn.execute(text("SELECT migration_id FROM schema_migrations"))
+                row[0]
+                for row in conn.execute(
+                    text("SELECT migration_id FROM schema_migrations")
+                )
             )
             conn.commit()
 
@@ -135,13 +147,17 @@ def migrate_single_tenant_db(db_path: Path) -> int:
                             finally:
                                 _database.engine = prev_engine
                         conn.execute(
-                            text("INSERT INTO schema_migrations (migration_id) VALUES (:mid)"),
+                            text(
+                                "INSERT INTO schema_migrations (migration_id) VALUES (:mid)"
+                            ),
                             {"mid": mid},
                         )
                         conn.commit()
                         applied_count += 1
                     except Exception as exc:
-                        logger.error("Migration %s failed on %s: %s", mid, db_path.name, exc)
+                        logger.error(
+                            "Migration %s failed on %s: %s", mid, db_path.name, exc
+                        )
                         raise
     finally:
         engine.dispose()
@@ -165,7 +181,11 @@ def migrate_all_tenants_parallel(
     if not tenants_dir.exists():
         return 0, 0
 
-    db_paths = [p for p in tenants_dir.glob("*.db") if not p.name.endswith("-wal") and not p.name.endswith("-shm")]
+    db_paths = [
+        p
+        for p in tenants_dir.glob("*.db")
+        if not p.name.endswith("-wal") and not p.name.endswith("-shm")
+    ]
     if not db_paths:
         return 0, 0
 
@@ -174,5 +194,9 @@ def migrate_all_tenants_parallel(
         results = list(executor.map(migrate_single_tenant_db, db_paths))
         total_applied = sum(results)
 
-    logger.info("Migrated %d tenant DBs in parallel (applied %d migrations)", len(db_paths), total_applied)
+    logger.info(
+        "Migrated %d tenant DBs in parallel (applied %d migrations)",
+        len(db_paths),
+        total_applied,
+    )
     return len(db_paths), total_applied

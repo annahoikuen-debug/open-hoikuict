@@ -9,14 +9,15 @@ import logging
 import re
 from calendar import monthrange
 from datetime import date, datetime, time
-from typing import Optional, Tuple, List, Dict, Any
+from typing import Any, Dict, List, Optional, Tuple
+
+from sqlmodel import Session, select
 
 from auth_mail import send_auth_mail
 from common.csv_utils import sanitize_csv_cell
 from models.pims import PunchChild, PunchLog
-from sqlmodel import Session, select
-from time_utils import local_naive_now, local_today
 from rust_core_bridge import get_core as _get_rust_core
+from time_utils import local_naive_now, local_today
 
 logger = logging.getLogger(__name__)
 
@@ -98,7 +99,10 @@ def sync_core_children_if_empty(session: Session) -> int:
 
     try:
         from models.core import Child, ChildStatus
-        core_children = session.exec(select(Child).where(Child.status == ChildStatus.enrolled)).all()
+
+        core_children = session.exec(
+            select(Child).where(Child.status == ChildStatus.enrolled)
+        ).all()
         synced = 0
         for cc in core_children:
             c_name = cc.classroom.name if cc.classroom else "未設定"
@@ -109,7 +113,9 @@ def sync_core_children_if_empty(session: Session) -> int:
                 birth_date=cc.birth_date,
                 class_name=c_name,
                 family_id=str(cc.family_id) if cc.family_id else None,
-                parent_email=cc.guardians[0].email if cc.guardians and cc.guardians[0].email else None,
+                parent_email=cc.guardians[0].email
+                if cc.guardians and cc.guardians[0].email
+                else None,
                 sort_order=cc.id or 0,
                 is_active=True,
             )
@@ -132,6 +138,7 @@ def sync_core_child_to_pims(session: Session, child) -> Optional[PunchChild]:
         return None
 
     from models.core import ChildStatus
+
     c_id = str(child.id)
     p_child = session.get(PunchChild, c_id)
 
@@ -141,7 +148,7 @@ def sync_core_child_to_pims(session: Session, child) -> Optional[PunchChild]:
         if child.guardians and child.guardians[0].email
         else None
     )
-    is_active = (child.status == ChildStatus.enrolled)
+    is_active = child.status == ChildStatus.enrolled
 
     if p_child is None:
         p_child = PunchChild(
@@ -173,11 +180,14 @@ def sync_core_child_to_pims(session: Session, child) -> Optional[PunchChild]:
 
 def sync_all_core_children_to_pims(session: Session) -> dict[str, int]:
     """既存の全コア園児（Child）と PunchChild を突合・同期する。"""
-    from models.core import Child
     from sqlalchemy.orm import selectinload
 
+    from models.core import Child
+
     children = session.exec(
-        select(Child).options(selectinload(Child.classroom), selectinload(Child.guardians))
+        select(Child).options(
+            selectinload(Child.classroom), selectinload(Child.guardians)
+        )
     ).all()
 
     created = 0
@@ -205,6 +215,7 @@ def record_punch_log_for_core_child(
 ) -> Optional[PunchLog]:
     """Core の園児IDに対して PunchLog を記録する（PunchChild が未登録の場合は自動生成）。"""
     from models.core import Child
+
     c_id = str(child_id)
     p_child = session.get(PunchChild, c_id)
     if p_child is None:
@@ -236,9 +247,9 @@ def sync_punch_log_to_core_attendance(session: Session, punch_log: PunchLog) -> 
     except (ValueError, TypeError):
         return  # 数値IDでない園児はスキップ
 
-    from models.core import AttendanceRecord
-    from extended_care_fee_service import recalculate_attendance_charge
     from attendance_checks_service import sync_attendance_alarm
+    from extended_care_fee_service import recalculate_attendance_charge
+    from models.core import AttendanceRecord
     from pickup_plan_service import load_pickup_record
     from time_utils import utc_now
 
@@ -262,8 +273,9 @@ def sync_punch_log_to_core_attendance(session: Session, punch_log: PunchLog) -> 
             recalculate_attendance_charge(session, record)
             session.add(record)
 
-    sync_attendance_alarm(session, child_id=cid, target_date=day, record=record, now=audit_now)
-
+    sync_attendance_alarm(
+        session, child_id=cid, target_date=day, record=record, now=audit_now
+    )
 
 
 def get_all_active_children(session: Session) -> List[PunchChild]:
@@ -297,7 +309,9 @@ def find_siblings(session: Session, child: PunchChild) -> List[PunchChild]:
     return session.exec(statement).all()
 
 
-def get_daily_child_states(session: Session, target_date: Optional[date] = None) -> Dict[str, Dict[str, Any]]:
+def get_daily_child_states(
+    session: Session, target_date: Optional[date] = None
+) -> Dict[str, Dict[str, Any]]:
     """当日の打刻トランザクションログから全園児のリアルタイム出欠ステータスを動的に算出する。
 
     戻り値辞書構造:
@@ -442,7 +456,9 @@ def record_punch(
 
     # メール通知
     if send_email and punched_children:
-        send_punch_notification_email(punched_children, punch_type, punched_at, absence_reason)
+        send_punch_notification_email(
+            punched_children, punch_type, punched_at, absence_reason
+        )
 
     names = "・".join([c.name for c in punched_children])
     msg = f"{names} さんの【{punch_type}】を記録しました。"
@@ -508,11 +524,13 @@ def send_punch_notification_email(
         if punch_type == "欠席" and absence_reason:
             lines.append(f"欠席理由: {absence_reason}")
 
-        lines.extend([
-            f"対象児童: {child_names}",
-            "",
-            "※本メールにお心当たりがない場合は、園までご連絡ください。",
-        ])
+        lines.extend(
+            [
+                f"対象児童: {child_names}",
+                "",
+                "※本メールにお心当たりがない場合は、園までご連絡ください。",
+            ]
+        )
         body = "\n".join(lines)
 
         try:
@@ -538,7 +556,9 @@ def import_codmon_csv(session: Session, file_content: bytes) -> Dict[str, Any]:
             continue
 
     if text is None:
-        raise ValueError("ファイルの文字コードを判別できませんでした (UTF-8またはShift_JISに対応しています)。")
+        raise ValueError(
+            "ファイルの文字コードを判別できませんでした (UTF-8またはShift_JISに対応しています)。"
+        )
 
     # CSVパース
     reader = csv.reader(io.StringIO(text))
@@ -555,7 +575,17 @@ def import_codmon_csv(session: Session, file_content: bytes) -> Dict[str, Any]:
     if not header:
         raise ValueError("CSVファイルが空です。")
 
-    expected_cols = ["名前", "名前(かな)", "生年月日", "ベンダCD", "予備", "日付", "欠席理由", "登園時刻", "退園時刻"]
+    expected_cols = [
+        "名前",
+        "名前(かな)",
+        "生年月日",
+        "ベンダCD",
+        "予備",
+        "日付",
+        "欠席理由",
+        "登園時刻",
+        "退園時刻",
+    ]
     # ヘッダーに主要カラムが含まれているか確認
     if not all(col in header for col in ["名前", "日付"]):
         raise ValueError(
@@ -584,17 +614,49 @@ def import_codmon_csv(session: Session, file_content: bytes) -> Dict[str, Any]:
     auto_id_seq = len(all_children) + 1
 
     for row in rows:
-        name_val = row[col_idx["名前"]] if "名前" in col_idx and col_idx["名前"] < len(row) else ""
+        name_val = (
+            row[col_idx["名前"]]
+            if "名前" in col_idx and col_idx["名前"] < len(row)
+            else ""
+        )
         if not name_val:
             continue
 
-        kana_val = row[col_idx["名前(かな)"]] if "名前(かな)" in col_idx and col_idx["名前(かな)"] < len(row) else ""
-        birth_val = row[col_idx["生年月日"]] if "生年月日" in col_idx and col_idx["生年月日"] < len(row) else ""
-        vender_val = row[col_idx["ベンダCD"]] if "ベンダCD" in col_idx and col_idx["ベンダCD"] < len(row) else ""
-        date_val = row[col_idx["日付"]] if "日付" in col_idx and col_idx["日付"] < len(row) else ""
-        absence_val = row[col_idx["欠席理由"]] if "欠席理由" in col_idx and col_idx["欠席理由"] < len(row) else ""
-        check_in_val = row[col_idx["登園時刻"]] if "登園時刻" in col_idx and col_idx["登園時刻"] < len(row) else ""
-        check_out_val = row[col_idx["退園時刻"]] if "退園時刻" in col_idx and col_idx["退園時刻"] < len(row) else ""
+        kana_val = (
+            row[col_idx["名前(かな)"]]
+            if "名前(かな)" in col_idx and col_idx["名前(かな)"] < len(row)
+            else ""
+        )
+        birth_val = (
+            row[col_idx["生年月日"]]
+            if "生年月日" in col_idx and col_idx["生年月日"] < len(row)
+            else ""
+        )
+        vender_val = (
+            row[col_idx["ベンダCD"]]
+            if "ベンダCD" in col_idx and col_idx["ベンダCD"] < len(row)
+            else ""
+        )
+        date_val = (
+            row[col_idx["日付"]]
+            if "日付" in col_idx and col_idx["日付"] < len(row)
+            else ""
+        )
+        absence_val = (
+            row[col_idx["欠席理由"]]
+            if "欠席理由" in col_idx and col_idx["欠席理由"] < len(row)
+            else ""
+        )
+        check_in_val = (
+            row[col_idx["登園時刻"]]
+            if "登園時刻" in col_idx and col_idx["登園時刻"] < len(row)
+            else ""
+        )
+        check_out_val = (
+            row[col_idx["退園時刻"]]
+            if "退園時刻" in col_idx and col_idx["退園時刻"] < len(row)
+            else ""
+        )
 
         norm_name = normalize_name(name_val)
         target_child = child_by_norm_name.get(norm_name)
@@ -616,7 +678,11 @@ def import_codmon_csv(session: Session, file_content: bytes) -> Dict[str, Any]:
                 updated_children_count += 1
         else:
             # 未登録児童: 新規マスタレコードとして作成
-            cid = vender_val.strip() if vender_val and vender_val.strip() and vender_val.strip() != "nan" else f"C{auto_id_seq:04d}"
+            cid = (
+                vender_val.strip()
+                if vender_val and vender_val.strip() and vender_val.strip() != "nan"
+                else f"C{auto_id_seq:04d}"
+            )
             # 既存IDと被らないように調整
             if session.get(PunchChild, cid):
                 cid = f"C{auto_id_seq:04d}"
@@ -644,7 +710,9 @@ def import_codmon_csv(session: Session, file_content: bytes) -> Dict[str, Any]:
         # 実績ログ反映
         parsed_in = parse_time_str(check_in_val)
         parsed_out = parse_time_str(check_out_val)
-        clean_absence = absence_val.strip() if absence_val and absence_val != "nan" else ""
+        clean_absence = (
+            absence_val.strip() if absence_val and absence_val != "nan" else ""
+        )
 
         # 登園時刻
         if parsed_in:
@@ -704,7 +772,9 @@ def import_codmon_csv(session: Session, file_content: bytes) -> Dict[str, Any]:
     }
 
 
-def export_pims_csv(session: Session, year: int, month: int) -> Tuple[bytes, List[Dict[str, Any]]]:
+def export_pims_csv(
+    session: Session, year: int, month: int
+) -> Tuple[bytes, List[Dict[str, Any]]]:
     """ピムス公式9列CSVを生成し、降園抜けの自動補完（18:00）を行う。
 
     出力仕様:
@@ -762,21 +832,37 @@ def export_pims_csv(session: Session, year: int, month: int) -> Tuple[bytes, Lis
                                 out_log = l
                         elif l.punch_type == "欠席":
                             abs_log = l
-                    daily_inputs.append({
-                        "date": cur_date.strftime("%Y/%m/%d"),
-                        "check_in": in_log.punched_at.strftime("%H:%M") if in_log else None,
-                        "check_out": out_log.punched_at.strftime("%H:%M") if out_log else None,
-                        "absence_reason": abs_log.absence_reason if abs_log else None,
-                    })
-                rust_children.append({
-                    "child_id": str(child.child_id),
-                    "name": child.name,
-                    "kana": child.kana or "",
-                    "birth_date": child.birth_date.strftime("%Y/%m/%d") if child.birth_date else None,
-                    "daily_logs": daily_inputs,
-                })
+                    daily_inputs.append(
+                        {
+                            "date": cur_date.strftime("%Y/%m/%d"),
+                            "check_in": in_log.punched_at.strftime("%H:%M")
+                            if in_log
+                            else None,
+                            "check_out": out_log.punched_at.strftime("%H:%M")
+                            if out_log
+                            else None,
+                            "absence_reason": abs_log.absence_reason
+                            if abs_log
+                            else None,
+                        }
+                    )
+                rust_children.append(
+                    {
+                        "child_id": str(child.child_id),
+                        "name": child.name,
+                        "kana": child.kana or "",
+                        "birth_date": child.birth_date.strftime("%Y/%m/%d")
+                        if child.birth_date
+                        else None,
+                        "daily_logs": daily_inputs,
+                    }
+                )
             payload = {"year": year, "month": month, "children": rust_children}
-            out = json.loads(core.pims_build_monthly_export_json(json.dumps(payload, ensure_ascii=False)))
+            out = json.loads(
+                core.pims_build_monthly_export_json(
+                    json.dumps(payload, ensure_ascii=False)
+                )
+            )
             return base64.b64decode(out["csv_bytes_b64"]), out["missing_checkouts"]
         except Exception:
             pass  # Python フォールバックへ
@@ -785,7 +871,17 @@ def export_pims_csv(session: Session, year: int, month: int) -> Tuple[bytes, Lis
     output_rows: List[List[str]] = []
 
     # ヘッダー行
-    header = ["氏名", "氏名カナ", "生年月日", "未使用", "未使用", "日付", "欠席理由", "登園時刻", "降園時刻"]
+    header = [
+        "氏名",
+        "氏名カナ",
+        "生年月日",
+        "未使用",
+        "未使用",
+        "日付",
+        "欠席理由",
+        "登園時刻",
+        "降園時刻",
+    ]
     output_rows.append(header)
 
     for child in children:
@@ -816,18 +912,24 @@ def export_pims_csv(session: Session, year: int, month: int) -> Tuple[bytes, Lis
 
             in_time_str = in_log.punched_at.strftime("%H:%M") if in_log else ""
             out_time_str = out_log.punched_at.strftime("%H:%M") if out_log else ""
-            reason_str = abs_log.absence_reason if abs_log and abs_log.absence_reason in VALID_ABSENCE_REASONS else ""
+            reason_str = (
+                abs_log.absence_reason
+                if abs_log and abs_log.absence_reason in VALID_ABSENCE_REASONS
+                else ""
+            )
 
             # F-11: 降園抜け自動検知＆「18:00」自動補完
             if in_time_str and not out_time_str:
                 out_time_str = "18:00"
-                missing_checkouts.append({
-                    "date": date_str,
-                    "child_name": clean_name,
-                    "check_in_time": in_time_str,
-                    "auto_checkout_time": "18:00",
-                    "status": "自動補完",
-                })
+                missing_checkouts.append(
+                    {
+                        "date": date_str,
+                        "child_name": clean_name,
+                        "check_in_time": in_time_str,
+                        "auto_checkout_time": "18:00",
+                        "status": "自動補完",
+                    }
+                )
 
             # 排他制御ルール: 登降園時刻のいずれかが入っている場合、欠席理由は必ず空欄にする
             if in_time_str or out_time_str:
@@ -835,15 +937,15 @@ def export_pims_csv(session: Session, year: int, month: int) -> Tuple[bytes, Lis
 
             # 9列構成
             row = [
-                sanitize_csv_cell(clean_name),      # 1. 氏名
-                sanitize_csv_cell(clean_kana),      # 2. 氏名カナ
-                birth_str,       # 3. 生年月日
-                "",              # 4. 未使用
-                "",              # 5. 未使用
-                date_str,        # 6. 日付
-                sanitize_csv_cell(reason_str),      # 7. 欠席理由
-                in_time_str,     # 8. 登園時刻
-                out_time_str,    # 9. 降園時刻
+                sanitize_csv_cell(clean_name),  # 1. 氏名
+                sanitize_csv_cell(clean_kana),  # 2. 氏名カナ
+                birth_str,  # 3. 生年月日
+                "",  # 4. 未使用
+                "",  # 5. 未使用
+                date_str,  # 6. 日付
+                sanitize_csv_cell(reason_str),  # 7. 欠席理由
+                in_time_str,  # 8. 登園時刻
+                out_time_str,  # 9. 降園時刻
             ]
             output_rows.append(row)
 
@@ -857,7 +959,9 @@ def export_pims_csv(session: Session, year: int, month: int) -> Tuple[bytes, Lis
     return csv_bytes, missing_checkouts
 
 
-def export_missing_checkouts_csv(missing_list: List[Dict[str, Any]], year: int, month: int) -> bytes:
+def export_missing_checkouts_csv(
+    missing_list: List[Dict[str, Any]], year: int, month: int
+) -> bytes:
     """降園打刻忘れ一覧CSVを生成する (BOM付きUTF-8, CRLF)。
 
     カラム定義: 日付, 児童名, 登園時刻, 補完降園時刻, 状態
@@ -876,14 +980,15 @@ def export_missing_checkouts_csv(missing_list: List[Dict[str, Any]], year: int, 
     writer.writerow(["日付", "児童名", "登園時刻", "補完降園時刻", "状態"])
 
     for item in missing_list:
-        writer.writerow([
-            item["date"],
-            sanitize_csv_cell(item["child_name"]),
-            item["check_in_time"],
-            item["auto_checkout_time"],
-            sanitize_csv_cell(item["status"]),
-        ])
+        writer.writerow(
+            [
+                item["date"],
+                sanitize_csv_cell(item["child_name"]),
+                item["check_in_time"],
+                item["auto_checkout_time"],
+                sanitize_csv_cell(item["status"]),
+            ]
+        )
 
     csv_text = buffer.getvalue()
     return codecs.BOM_UTF8 + csv_text.encode("utf-8")
-

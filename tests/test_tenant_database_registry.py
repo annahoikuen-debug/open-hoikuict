@@ -5,14 +5,15 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 from uuid import uuid4
+
 import pytest
 from sqlalchemy import text
 from sqlmodel import Session, select
 
-from database_tenants.registry import TenantEngineRegistry
 from database_tenants.migration import (
     provision_tenant_from_template,
 )
+from database_tenants.registry import TenantEngineRegistry
 from models.core import Child, Classroom
 from time_utils import local_today
 
@@ -92,7 +93,9 @@ def test_tenant_provisioning_and_isolation():
 
         with Session(engine_b) as session_b:
             children_b = session_b.exec(select(Child)).all()
-            assert len(children_b) == 0, "園Bには園Aのデータが一切漏洩・混入してはならない"
+            assert len(children_b) == 0, (
+                "園Bには園Aのデータが一切漏洩・混入してはならない"
+            )
 
         registry.close_all()
 

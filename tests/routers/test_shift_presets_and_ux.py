@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from shiftai.local_rules import get_standard
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
@@ -12,7 +13,6 @@ from shift_schedule.contracts import PlanStatus, StaffingStandardKey
 from shift_schedule.db_models import ShiftPlans
 from shift_schedule.routers.plans_edit import router as plans_edit_router
 from shift_schedule.store import ShiftRepositoryDep, SqlModelShiftRepository
-from shiftai.local_rules import get_standard
 
 
 @pytest.mark.parametrize(
@@ -52,7 +52,9 @@ def test_plans_edit_cell_json_quick_paint(monkeypatch):
 
         app = FastAPI()
         app.include_router(plans_edit_router)
-        app.dependency_overrides[ShiftRepositoryDep] = lambda: SqlModelShiftRepository(session)
+        app.dependency_overrides[ShiftRepositoryDep] = lambda: SqlModelShiftRepository(
+            session
+        )
         app.dependency_overrides[get_current_staff_user] = lambda: StaffUser(
             role=Role.ADMIN,
             name="園長",

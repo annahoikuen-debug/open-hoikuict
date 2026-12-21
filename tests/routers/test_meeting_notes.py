@@ -1,19 +1,19 @@
 import base64
-import unittest
 import os
+import unittest
 from unittest.mock import patch
 from uuid import UUID
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from starlette.websockets import WebSocketDisconnect
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
+from starlette.websockets import WebSocketDisconnect
 
-from auth import Role, StaffUser
 import auth as auth_module
-from models import MeetingNote
 import routers.meeting_notes as meeting_notes_module
+from auth import Role, StaffUser
+from models import MeetingNote
 from testing_helpers import authenticate_mock_staff
 
 
@@ -38,8 +38,12 @@ class MeetingNoteRouterTests(unittest.TestCase):
         def override_get_current_staff_user():
             return self.current_user
 
-        self.app.dependency_overrides[meeting_notes_module.get_session] = override_get_session
-        self.app.dependency_overrides[meeting_notes_module.get_current_staff_user] = override_get_current_staff_user
+        self.app.dependency_overrides[meeting_notes_module.get_session] = (
+            override_get_session
+        )
+        self.app.dependency_overrides[meeting_notes_module.get_current_staff_user] = (
+            override_get_current_staff_user
+        )
         self.client = TestClient(self.app)
         authenticate_mock_staff(self.client)
         auth_module.configure_auth_backends_from_environment()
@@ -84,34 +88,61 @@ class MeetingNoteRouterTests(unittest.TestCase):
 
         content_response = self.client.get(f"/meeting-notes/api/{note.id}/content")
         self.assertEqual(content_response.status_code, 200)
-        self.assertEqual(content_response.json()["content_base64"], base64.b64encode(sample_state).decode("utf-8"))
+        self.assertEqual(
+            content_response.json()["content_base64"],
+            base64.b64encode(sample_state).decode("utf-8"),
+        )
 
     def test_stale_autosave_cannot_overwrite_newer_saved_content(self):
-        created = self.client.post('/meeting-notes/', follow_redirects=False)
-        note_id = int(created.headers['location'].rsplit('/', 1)[1])
-        revision = self.client.get(f'/meeting-notes/api/{note_id}/content').json()['revision']
-        first = self.client.post(f'/meeting-notes/api/{note_id}/save', json={
-            'editor_version': 2,
-            'title': '先に保存', 'content_base64': 'AQID', 'plain_text': '新しい本文', 'base_revision': revision,
-        })
+        created = self.client.post("/meeting-notes/", follow_redirects=False)
+        note_id = int(created.headers["location"].rsplit("/", 1)[1])
+        revision = self.client.get(f"/meeting-notes/api/{note_id}/content").json()[
+            "revision"
+        ]
+        first = self.client.post(
+            f"/meeting-notes/api/{note_id}/save",
+            json={
+                "editor_version": 2,
+                "title": "先に保存",
+                "content_base64": "AQID",
+                "plain_text": "新しい本文",
+                "base_revision": revision,
+            },
+        )
         self.assertEqual(first.status_code, 200)
-        stale = self.client.post(f'/meeting-notes/api/{note_id}/save', json={
-            'editor_version': 2,
-            'title': '古い画面', 'content_base64': 'BAUG', 'plain_text': '古い本文', 'base_revision': revision,
-        })
+        stale = self.client.post(
+            f"/meeting-notes/api/{note_id}/save",
+            json={
+                "editor_version": 2,
+                "title": "古い画面",
+                "content_base64": "BAUG",
+                "plain_text": "古い本文",
+                "base_revision": revision,
+            },
+        )
         self.assertEqual(stale.status_code, 409)
-        self.assertEqual(stale.json()['content_base64'], 'AQID')
-        self.assertEqual(stale.json()['revision'], first.json()['revision'])
+        self.assertEqual(stale.json()["content_base64"], "AQID")
+        self.assertEqual(stale.json()["revision"], first.json()["revision"])
         with Session(self.engine) as session:
             note = session.get(MeetingNote, note_id)
-            self.assertEqual(note.title, '先に保存')
-            self.assertEqual(note.search_text, '新しい本文')
-        retried = self.client.post(f'/meeting-notes/api/{note_id}/save', json={
-            'editor_version': 2,
-            'title': '統合して保存', 'content_base64': 'BwgJ', 'base_revision': stale.json()['revision'],
-        })
+            self.assertEqual(note.title, "先に保存")
+            self.assertEqual(note.search_text, "新しい本文")
+        retried = self.client.post(
+            f"/meeting-notes/api/{note_id}/save",
+            json={
+                "editor_version": 2,
+                "title": "統合して保存",
+                "content_base64": "BwgJ",
+                "base_revision": stale.json()["revision"],
+            },
+        )
         self.assertEqual(retried.status_code, 200)
-        self.assertEqual(self.client.get(f'/meeting-notes/api/{note_id}/content').json()['content_base64'], 'BwgJ')
+        self.assertEqual(
+            self.client.get(f"/meeting-notes/api/{note_id}/content").json()[
+                "content_base64"
+            ],
+            "BwgJ",
+        )
 
     def test_view_only_user_cannot_create_or_save_meeting_note(self):
         self.current_user = StaffUser(role=Role.VIEW_ONLY, name="閲覧担当")
@@ -146,7 +177,10 @@ class MeetingNoteRouterTests(unittest.TestCase):
             session.add(note)
             session.commit()
             note_id = note.id
-        response = self.client.post(f"/meeting-notes/{note_id}/export/docx", json={"title": "表示中のタイトル", "ops": [{"insert": "出力本文\n"}]})
+        response = self.client.post(
+            f"/meeting-notes/{note_id}/export/docx",
+            json={"title": "表示中のタイトル", "ops": [{"insert": "出力本文\n"}]},
+        )
         self.assertEqual(response.status_code, 200)
         self.assertIn("wordprocessingml", response.headers["content-type"])
         self.assertEqual(response.headers["cache-control"], "no-store")
@@ -154,7 +188,9 @@ class MeetingNoteRouterTests(unittest.TestCase):
             note = session.get(MeetingNote, note_id)
             self.assertEqual(note.title, "保存済みの議事録")
             self.assertEqual(note.search_text, "保存済み本文")
-        missing = self.client.post("/meeting-notes/999999/export/md", json={"title": "存在しない", "ops": []})
+        missing = self.client.post(
+            "/meeting-notes/999999/export/md", json={"title": "存在しない", "ops": []}
+        )
         self.assertEqual(missing.status_code, 404)
 
     def test_editable_note_has_persistent_image_size_controls(self):
@@ -224,8 +260,12 @@ class MeetingNoteRouterTests(unittest.TestCase):
                 user_id=UUID("00000000-0000-0000-0000-000000000002"),
                 name="別ブラウザー職員",
             )
-            with self.client.websocket_connect(f"/meeting-notes/ws/{note_id}?editor_version=2") as ws_one:
-                with second_browser.websocket_connect(f"/meeting-notes/ws/{note_id}?editor_version=2") as ws_two:
+            with self.client.websocket_connect(
+                f"/meeting-notes/ws/{note_id}?editor_version=2"
+            ) as ws_one:
+                with second_browser.websocket_connect(
+                    f"/meeting-notes/ws/{note_id}?editor_version=2"
+                ) as ws_two:
                     payload = b"\x00\x01\x02sync"
                     ws_one.send_bytes(payload)
                     self.assertEqual(ws_two.receive_bytes(), payload)
@@ -244,7 +284,9 @@ class MeetingNoteRouterTests(unittest.TestCase):
                 pass
 
         authenticate_mock_staff(self.client)
-        with patch.dict(os.environ, {"HOIKUICT_ALLOWED_ORIGINS": "https://allowed.example"}):
+        with patch.dict(
+            os.environ, {"HOIKUICT_ALLOWED_ORIGINS": "https://allowed.example"}
+        ):
             with self.assertRaises(WebSocketDisconnect):
                 with self.client.websocket_connect(
                     f"/meeting-notes/ws/{note_id}",

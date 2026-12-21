@@ -1,4 +1,5 @@
 """Transparent PyO3 bridge to `hoikuict_core` with safe Python fallback."""
+
 from __future__ import annotations
 
 import json
@@ -55,13 +56,17 @@ def call_str_fn(fn_name: str, payload: Any) -> str:
     Rust 側 ``VALIDATION: ...`` は ``ValueError`` に変換する。
     """
     if _rust_core is None:
-        raise RuntimeError("hoikuict_core is not available; use Python fallback instead")
+        raise RuntimeError(
+            "hoikuict_core is not available; use Python fallback instead"
+        )
     fn = getattr(_rust_core, fn_name, None)
     if fn is None:
         raise AttributeError(f"hoikuict_core has no function named {fn_name!r}")
     raw = fn(_to_json_str(payload))
     if not isinstance(raw, str):
-        raise TypeError(f"{fn_name} は文字列を返すはずです（実際: {type(raw).__name__}）")
+        raise TypeError(
+            f"{fn_name} は文字列を返すはずです（実際: {type(raw).__name__}）"
+        )
     if raw.startswith("VALIDATION:"):
         raise ValueError(raw)
     return raw
@@ -75,7 +80,9 @@ def call_json_fn(fn_name: str, payload: Any) -> Any:
     - 戻り値が JSON 文字列のときはデシリアライズして返す（失敗時は生の値）。
     """
     if _rust_core is None:
-        raise RuntimeError("hoikuict_core is not available; use Python fallback instead")
+        raise RuntimeError(
+            "hoikuict_core is not available; use Python fallback instead"
+        )
     fn = getattr(_rust_core, fn_name, None)
     if fn is None:
         raise AttributeError(f"hoikuict_core has no function named {fn_name!r}")

@@ -1,10 +1,12 @@
 """Exercise normal family workflows through the routes after list-only archiving."""
 
-from datetime import date
 import html
 import re
+from datetime import date
 
 import pytest
+import test_guardian_account_sync as guardian_tests
+import test_parent_enrollment as intake_tests
 from sqlmodel import Session, select
 
 from data_transfer_service import (
@@ -22,8 +24,6 @@ from models import (
     ParentRegistrationRequest,
 )
 from parent_notification_service import notify_attendance_confirmation_needed
-import test_guardian_account_sync as guardian_tests
-import test_parent_enrollment as intake_tests
 
 
 @pytest.fixture

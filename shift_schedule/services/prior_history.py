@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Sequence
+
 from sqlmodel import Session, col, select
 
 from models import User
+
 from ..db_models import ShiftPlanCells, ShiftPlans
 
 
@@ -60,4 +62,3 @@ def get_prior_month_duty_streaks(
         streaks[sid_str] = streak
 
     return streaks
-

@@ -5,8 +5,10 @@ from datetime import date, datetime
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
+import routers.billing as billing_module
+import routers.extended_care_fees as extended_care_fees_module
 from auth import Role, StaffUser
 from extended_care_billing_transfer_service import (
     ExtendedCareBillingTransferError,
@@ -34,8 +36,6 @@ from models import (
     Family,
     FeeItem,
 )
-import routers.billing as billing_module
-import routers.extended_care_fees as extended_care_fees_module
 
 
 class ExtendedCareBillingTransferTests(unittest.TestCase):
@@ -66,9 +66,9 @@ class ExtendedCareBillingTransferTests(unittest.TestCase):
 
         for module in (extended_care_fees_module, billing_module):
             self.app.dependency_overrides[module.get_session] = override_get_session
-            self.app.dependency_overrides[
-                module.get_current_staff_user
-            ] = override_get_current_staff_user
+            self.app.dependency_overrides[module.get_current_staff_user] = (
+                override_get_current_staff_user
+            )
         self.client = TestClient(self.app)
 
         with Session(self.engine) as session:
@@ -129,7 +129,9 @@ class ExtendedCareBillingTransferTests(unittest.TestCase):
             record = AttendanceRecord(
                 child_id=self.child_id,
                 attendance_date=target_date,
-                check_in_at=datetime.combine(target_date, datetime.min.time()).replace(hour=9),
+                check_in_at=datetime.combine(target_date, datetime.min.time()).replace(
+                    hour=9
+                ),
                 check_out_at=checkout,
             )
             session.add(record)
@@ -176,9 +178,7 @@ class ExtendedCareBillingTransferTests(unittest.TestCase):
             self.assertEqual(session.exec(select(BillingChargeLine)).all(), [])
 
     def test_transfer_aggregates_locks_and_is_idempotent(self):
-        charge_a = self._create_charge(
-            date(2026, 3, 2), datetime(2026, 3, 2, 18, 6)
-        )
+        charge_a = self._create_charge(date(2026, 3, 2), datetime(2026, 3, 2, 18, 6))
         charge_b = self._create_charge(
             date(2026, 3, 3), datetime(2026, 3, 3, 18, 21), adjustment=50
         )
@@ -194,8 +194,13 @@ class ExtendedCareBillingTransferTests(unittest.TestCase):
             self.assertEqual(len(lines), 1)
             self.assertEqual(lines[0].amount, 350)
             self.assertTrue(lines[0].is_locked)
-            self.assertEqual(lines[0].source_type, BillingChargeSourceType.extension_auto)
-            self.assertEqual(lines[0].source_reference, f"extended-care:{self.cycle_id}:{self.child_id}")
+            self.assertEqual(
+                lines[0].source_type, BillingChargeSourceType.extension_auto
+            )
+            self.assertEqual(
+                lines[0].source_reference,
+                f"extended-care:{self.cycle_id}:{self.child_id}",
+            )
             for charge_id, amount in ((charge_a, 100), (charge_b, 250)):
                 charge = session.get(ExtendedCareCharge, charge_id)
                 self.assertEqual(charge.billing_charge_line_id, lines[0].id)
@@ -205,9 +210,7 @@ class ExtendedCareBillingTransferTests(unittest.TestCase):
             logs = session.exec(select(ExtendedCareBillingTransferLog)).all()
             self.assertEqual([log.action for log in logs], ["transfer"])
 
-        response = self.client.get(
-            f"/billing/cycles/{self.cycle_id}/child-charges"
-        )
+        response = self.client.get(f"/billing/cycles/{self.cycle_id}/child-charges")
         self.assertEqual(response.status_code, 200)
         self.assertIn("自動転送・ロック", response.text)
         self.assertIn("延長保育から自動転送", response.text)
@@ -252,12 +255,16 @@ class ExtendedCareBillingTransferTests(unittest.TestCase):
                 self.assertIsNone(charge.billing_charge_line_id)
                 self.assertIsNone(charge.transferred_amount)
             logs = session.exec(select(ExtendedCareBillingTransferLog)).all()
-            self.assertEqual([log.action for log in logs], ["transfer", "retransfer", "revert"])
+            self.assertEqual(
+                [log.action for log in logs], ["transfer", "retransfer", "revert"]
+            )
 
     def test_route_permissions_for_transfer_and_settings(self):
         self.current_user = StaffUser(role=Role.VIEW_ONLY, name="閲覧担当")
         self.assertEqual(
-            self.client.get("/extended-care-fees/billing-transfer?month=2026-03").status_code,
+            self.client.get(
+                "/extended-care-fees/billing-transfer?month=2026-03"
+            ).status_code,
             403,
         )
         self.assertEqual(
@@ -290,9 +297,7 @@ class ExtendedCareBillingTransferTests(unittest.TestCase):
         self.assertEqual(response.status_code, 303)
 
     def test_manual_conflict_has_correction_button_and_returns_to_preview(self):
-        self._create_charge(
-            date(2026, 3, 2), datetime(2026, 3, 2, 18, 6)
-        )
+        self._create_charge(date(2026, 3, 2), datetime(2026, 3, 2, 18, 6))
         with Session(self.engine) as session:
             child = session.get(Child, self.child_id)
             previous_family = Family(family_name="旧田中家")
@@ -322,31 +327,29 @@ class ExtendedCareBillingTransferTests(unittest.TestCase):
             session.flush()
             session.add_all(
                 [
-                BillingChargeLine(
-                    billing_claim_id=claim.id,
-                    fee_item_id=fee_item.id,
-                    child_id=self.child_id,
-                    source_type=BillingChargeSourceType.manual,
-                    description="延長保育料（月額）",
-                    amount=400,
-                    unit_price=400,
-                ),
-                BillingChargeLine(
-                    billing_claim_id=previous_claim.id,
-                    fee_item_id=fee_item.id,
-                    child_id=self.child_id,
-                    source_type=BillingChargeSourceType.manual,
-                    description="延長保育料（旧家族請求）",
-                    amount=200,
-                    unit_price=200,
-                ),
+                    BillingChargeLine(
+                        billing_claim_id=claim.id,
+                        fee_item_id=fee_item.id,
+                        child_id=self.child_id,
+                        source_type=BillingChargeSourceType.manual,
+                        description="延長保育料（月額）",
+                        amount=400,
+                        unit_price=400,
+                    ),
+                    BillingChargeLine(
+                        billing_claim_id=previous_claim.id,
+                        fee_item_id=fee_item.id,
+                        child_id=self.child_id,
+                        source_type=BillingChargeSourceType.manual,
+                        description="延長保育料（旧家族請求）",
+                        amount=200,
+                        unit_price=200,
+                    ),
                 ]
             )
             session.commit()
 
-        preview = self.client.get(
-            "/extended-care-fees/billing-transfer?month=2026-03"
-        )
+        preview = self.client.get("/extended-care-fees/billing-transfer?month=2026-03")
         self.assertEqual(preview.status_code, 200)
         self.assertIn("競合手入力を削除", preview.text)
         self.assertIn("請求入力を開く", preview.text)

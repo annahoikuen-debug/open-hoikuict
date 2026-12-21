@@ -6,13 +6,14 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import inspect
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
+import routers.institutional_records as records_router
 from auth import Role, StaffUser
 from institutional_record_service import (
+    add_link,
     add_review,
     add_series_member,
-    add_link,
     change_record_visibility,
     create_event_series,
     create_highlight,
@@ -41,22 +42,20 @@ from models import (
     InstitutionalRecord,
     InstitutionalRecordLink,
     InstitutionalRecordOrigin,
-    InstitutionalRecordRevision,
     InstitutionalRecordReview,
+    InstitutionalRecordRevision,
     InstitutionalRecordSeriesLink,
     InstitutionalRecordStatus,
     InstitutionalRecordVisibility,
-    RecordLinkTargetType,
+    MeetingNote,
     RecordHighlight,
     RecordHighlightComment,
+    RecordLinkTargetType,
     RecordReviewDecision,
     RecordRevisionKind,
-    MeetingNote,
     User,
 )
-import routers.institutional_records as records_router
 from testing_helpers import authenticate_mock_staff
-
 
 EDITOR_ID = UUID("00000000-0000-0000-0000-000000000101")
 ADMIN_ID = UUID("00000000-0000-0000-0000-000000000102")
@@ -329,7 +328,8 @@ class InstitutionalRecordServiceTests(unittest.TestCase):
             source_links = session.exec(
                 select(InstitutionalRecordLink).where(
                     InstitutionalRecordLink.record_id == record_id,
-                    InstitutionalRecordLink.target_type == RecordLinkTargetType.meeting_note,
+                    InstitutionalRecordLink.target_type
+                    == RecordLinkTargetType.meeting_note,
                 )
             ).all()
             series_links = session.exec(
@@ -476,7 +476,9 @@ class InstitutionalRecordServiceTests(unittest.TestCase):
                 before_fiscal_year=2026,
             )
             self.assertEqual([item.record.id for item in views], [record_id])
-            self.assertEqual([item.id for item in past_highlights], [active_highlight_id])
+            self.assertEqual(
+                [item.id for item in past_highlights], [active_highlight_id]
+            )
 
             review = add_review(
                 session,
@@ -496,7 +498,9 @@ class InstitutionalRecordServiceTests(unittest.TestCase):
             )
             session.commit()
             self.assertEqual(review.id, duplicate.id)
-            self.assertIsNotNone(session.get(InstitutionalRecord, record_id).review_due_on)
+            self.assertIsNotNone(
+                session.get(InstitutionalRecord, record_id).review_due_on
+            )
             self.assertEqual(
                 len(session.exec(select(InstitutionalRecordReview)).all()),
                 1,
@@ -623,7 +627,9 @@ class InstitutionalRecordRouterTests(unittest.TestCase):
         self.assertIn("避難経路の確認", detail.text)
         self.assertIn("監査で経路表示", detail.text)
         with Session(self.engine) as session:
-            self.assertEqual(len(session.exec(select(InstitutionalRecordLink)).all()), 0)
+            self.assertEqual(
+                len(session.exec(select(InstitutionalRecordLink)).all()), 0
+            )
 
     def test_view_only_staff_cannot_create(self):
         authenticate_mock_staff(self.client, role=Role.VIEW_ONLY, user_id=EDITOR_ID)

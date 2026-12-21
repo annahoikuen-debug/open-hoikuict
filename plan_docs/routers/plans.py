@@ -1,10 +1,8 @@
 from __future__ import annotations
 
-from ..services.monthly_access import require_monthly_edit, classroom_id_for_ref
-
 import calendar
-from datetime import date, timedelta
 import re
+from datetime import date, timedelta
 from typing import Annotated, Literal
 from urllib.parse import quote, urlencode
 
@@ -12,18 +10,17 @@ from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from sqlmodel import select
 
-from ..auth_adapter import CurrentUser, require_can_edit, require_classroom_access
-from ..auth_adapter import DEFAULT_CLASSROOM_REFS
+from time_utils import local_today
+
+from ..auth_adapter import (
+    DEFAULT_CLASSROOM_REFS,
+    CurrentUser,
+    require_can_edit,
+    require_classroom_access,
+)
 from ..contracts import AGE_CLASS_OPTIONS, DocumentStatus, DocumentType
 from ..db_models import PlanDocumentRow
 from ..services.continuity import iso_week_monday, previous_business_day, previous_month
-from ..services.generators import (
-    generate_annual_plan,
-    generate_monthly_plan,
-    generate_simple_daily_plan,
-    generate_weekly_plan,
-    week_start_date_from_target_week,
-)
 from ..services.daily_examples import (
     DailyExampleCorpusError,
     corpus_metadata,
@@ -35,15 +32,23 @@ from ..services.daily_reflections import (
     reflection_state_label,
     reflections_by_document_id,
 )
+from ..services.generators import (
+    generate_annual_plan,
+    generate_monthly_plan,
+    generate_simple_daily_plan,
+    generate_weekly_plan,
+    week_start_date_from_target_week,
+)
+from ..services.monthly_access import classroom_id_for_ref, require_monthly_edit
 from ..store import DocumentRepositoryDep, SqlModelDocumentRepository
 from ..templating import render_template
-from time_utils import local_today
-
 
 router = APIRouter(tags=["plans"])
 
 
-def _annual_documents_for_user(user: CurrentUser, repository: SqlModelDocumentRepository):
+def _annual_documents_for_user(
+    user: CurrentUser, repository: SqlModelDocumentRepository
+):
     classroom_refs = None if user.is_admin else user.classroom_refs
     return repository.list(
         nursery_ref=user.nursery_ref,
@@ -67,17 +72,47 @@ def _documents_for_user(
         document_type=document_type,
     )
     if classroom_ref:
-        documents = [document for document in documents if document.classroom_ref == classroom_ref]
-    documents = [document for document in documents if document.status != DocumentStatus.ARCHIVED]
+        documents = [
+            document
+            for document in documents
+            if document.classroom_ref == classroom_ref
+        ]
+    documents = [
+        document for document in documents if document.status != DocumentStatus.ARCHIVED
+    ]
     return documents[:limit]
 
 
-def _monthly_documents_for_user(user: CurrentUser, repository: SqlModelDocumentRepository, *, classroom_ref: str | None = None, limit: int = 8):
-    return _documents_for_user(user, repository, DocumentType.MONTHLY_PLAN, classroom_ref=classroom_ref, limit=limit)
+def _monthly_documents_for_user(
+    user: CurrentUser,
+    repository: SqlModelDocumentRepository,
+    *,
+    classroom_ref: str | None = None,
+    limit: int = 8,
+):
+    return _documents_for_user(
+        user,
+        repository,
+        DocumentType.MONTHLY_PLAN,
+        classroom_ref=classroom_ref,
+        limit=limit,
+    )
 
 
-def _weekly_documents_for_user(user: CurrentUser, repository: SqlModelDocumentRepository, *, classroom_ref: str | None = None, limit: int = 8):
-    return _documents_for_user(user, repository, DocumentType.WEEKLY_PLAN, classroom_ref=classroom_ref, limit=limit)
+def _weekly_documents_for_user(
+    user: CurrentUser,
+    repository: SqlModelDocumentRepository,
+    *,
+    classroom_ref: str | None = None,
+    limit: int = 8,
+):
+    return _documents_for_user(
+        user,
+        repository,
+        DocumentType.WEEKLY_PLAN,
+        classroom_ref=classroom_ref,
+        limit=limit,
+    )
 
 
 def _resolve_parent_document_id(
@@ -197,15 +232,23 @@ def daily_plan_calendar(
                     entries.append(
                         {
                             "classroom_ref": classroom,
-                            "activity": _daily_activity_text(document) if document else "未作成",
+                            "activity": _daily_activity_text(document)
+                            if document
+                            else "未作成",
                             "is_created": document is not None,
                             "plan_review_label": (
                                 document.status_label
-                                if document and document.daily_revision_phase in {"editing", "pending", "reapproved"}
+                                if document
+                                and document.daily_revision_phase
+                                in {"editing", "pending", "reapproved"}
                                 else ""
                             ),
-                            "reflection_state": reflection_state(reflection) if document else "",
-                            "reflection_label": reflection_state_label(reflection) if document else "",
+                            "reflection_state": reflection_state(reflection)
+                            if document
+                            else "",
+                            "reflection_label": reflection_state_label(reflection)
+                            if document
+                            else "",
                             "url": (
                                 f"/plans/documents/{document.id}"
                                 if document
@@ -234,11 +277,13 @@ def daily_plan_calendar(
             month_last = date(selected_year + 1, 1, 1) - timedelta(days=1)
         else:
             month_last = date(selected_year, selected_month + 1, 1) - timedelta(days=1)
-        weekly_rows = repository.session.exec(select(PlanDocumentRow).where(
-            PlanDocumentRow.document_type == DocumentType.WEEKLY_PLAN.value,
-            PlanDocumentRow.nursery_ref == user.nursery_ref,
-            PlanDocumentRow.classroom_ref == selected_classroom_ref,
-        )).all()
+        weekly_rows = repository.session.exec(
+            select(PlanDocumentRow).where(
+                PlanDocumentRow.document_type == DocumentType.WEEKLY_PLAN.value,
+                PlanDocumentRow.nursery_ref == user.nursery_ref,
+                PlanDocumentRow.classroom_ref == selected_classroom_ref,
+            )
+        ).all()
         for w in weekly_rows:
             if w.status == DocumentStatus.ARCHIVED.value or not w.week_start_date:
                 continue
@@ -284,7 +329,9 @@ def new_annual_plan(request: Request, user: CurrentUser):
         request,
         "annual_plans/form.html",
         user=user,
-        default_classroom_ref=user.classroom_refs[0] if user.classroom_refs else DEFAULT_CLASSROOM_REFS[0],
+        default_classroom_ref=user.classroom_refs[0]
+        if user.classroom_refs
+        else DEFAULT_CLASSROOM_REFS[0],
     )
 
 
@@ -311,7 +358,13 @@ def create_annual_plan(
     term_4_note: Annotated[str, Form()] = "",
 ):
     require_can_edit(user, request)
-    selected_classroom_ref = classroom_ref or class_name or (user.classroom_refs[0] if user.classroom_refs else DEFAULT_CLASSROOM_REFS[0])
+    selected_classroom_ref = (
+        classroom_ref
+        or class_name
+        or (
+            user.classroom_refs[0] if user.classroom_refs else DEFAULT_CLASSROOM_REFS[0]
+        )
+    )
     selected_class_name = class_name or selected_classroom_ref
     require_classroom_access(user, selected_classroom_ref)
     document = generate_annual_plan(
@@ -350,7 +403,9 @@ def new_monthly_plan(
     default_classroom_ref = (
         classroom_ref
         if classroom_ref in user.classroom_refs
-        else (user.classroom_refs[0] if user.classroom_refs else DEFAULT_CLASSROOM_REFS[0])
+        else (
+            user.classroom_refs[0] if user.classroom_refs else DEFAULT_CLASSROOM_REFS[0]
+        )
     )
     previous_reflection = ""
     previous_month_source = ""
@@ -360,15 +415,20 @@ def new_monthly_plan(
         except ValueError:
             prev = None
         if prev:
-            monthly_rows = repository.session.exec(select(PlanDocumentRow).where(
-                PlanDocumentRow.document_type == DocumentType.MONTHLY_PLAN.value,
-                PlanDocumentRow.nursery_ref == user.nursery_ref,
-                PlanDocumentRow.classroom_ref == default_classroom_ref,
-                PlanDocumentRow.target_month == prev,
-            )).all()
+            monthly_rows = repository.session.exec(
+                select(PlanDocumentRow).where(
+                    PlanDocumentRow.document_type == DocumentType.MONTHLY_PLAN.value,
+                    PlanDocumentRow.nursery_ref == user.nursery_ref,
+                    PlanDocumentRow.classroom_ref == default_classroom_ref,
+                    PlanDocumentRow.target_month == prev,
+                )
+            ).all()
             prev_monthly_doc = None
             for candidate in monthly_rows:
-                if candidate.status != DocumentStatus.ARCHIVED.value and candidate.sections:
+                if (
+                    candidate.status != DocumentStatus.ARCHIVED.value
+                    and candidate.sections
+                ):
                     prev_monthly_doc = candidate
                     break
             if prev_monthly_doc:
@@ -411,10 +471,21 @@ def create_monthly_plan(
     class_notes: Annotated[str, Form()] = "",
 ):
     require_can_edit(user, request)
-    selected_classroom_ref = classroom_ref or class_name or (user.classroom_refs[0] if user.classroom_refs else DEFAULT_CLASSROOM_REFS[0])
+    selected_classroom_ref = (
+        classroom_ref
+        or class_name
+        or (
+            user.classroom_refs[0] if user.classroom_refs else DEFAULT_CLASSROOM_REFS[0]
+        )
+    )
     selected_class_name = class_name or selected_classroom_ref
     require_classroom_access(user, selected_classroom_ref)
-    require_monthly_edit(repository.session, user, classroom_id_for_ref(repository.session, selected_classroom_ref), target_month)
+    require_monthly_edit(
+        repository.session,
+        user,
+        classroom_id_for_ref(repository.session, selected_classroom_ref),
+        target_month,
+    )
     document = generate_monthly_plan(
         {
             "target_month": target_month,
@@ -446,7 +517,9 @@ def new_weekly_plan(
     default_classroom_ref = (
         classroom_ref
         if classroom_ref in user.classroom_refs
-        else (user.classroom_refs[0] if user.classroom_refs else DEFAULT_CLASSROOM_REFS[0])
+        else (
+            user.classroom_refs[0] if user.classroom_refs else DEFAULT_CLASSROOM_REFS[0]
+        )
     )
     previous_week_reflection = ""
     previous_week_source = ""
@@ -458,22 +531,31 @@ def new_weekly_plan(
         if week_start:
             prev_monday = week_start - timedelta(weeks=1)
             prev_week_start = prev_monday.isoformat()
-            weekly_rows = repository.session.exec(select(PlanDocumentRow).where(
-                PlanDocumentRow.document_type == DocumentType.WEEKLY_PLAN.value,
-                PlanDocumentRow.nursery_ref == user.nursery_ref,
-                PlanDocumentRow.classroom_ref == default_classroom_ref,
-                PlanDocumentRow.week_start_date == prev_week_start,
-            )).all()
+            weekly_rows = repository.session.exec(
+                select(PlanDocumentRow).where(
+                    PlanDocumentRow.document_type == DocumentType.WEEKLY_PLAN.value,
+                    PlanDocumentRow.nursery_ref == user.nursery_ref,
+                    PlanDocumentRow.classroom_ref == default_classroom_ref,
+                    PlanDocumentRow.week_start_date == prev_week_start,
+                )
+            ).all()
             prev_weekly_doc = None
             for candidate in weekly_rows:
-                if candidate.status != DocumentStatus.ARCHIVED.value and candidate.sections:
+                if (
+                    candidate.status != DocumentStatus.ARCHIVED.value
+                    and candidate.sections
+                ):
                     prev_weekly_doc = candidate
                     break
             if prev_weekly_doc:
                 for section in prev_weekly_doc.sections:
                     if section.get("section_key") == "weekly_reflection_viewpoint":
                         previous_week_reflection = section.get("body", "") or ""
-                        previous_week_source = prev_weekly_doc.title or prev_weekly_doc.week_start_date or ""
+                        previous_week_source = (
+                            prev_weekly_doc.title
+                            or prev_weekly_doc.week_start_date
+                            or ""
+                        )
                         break
     form_values = {
         "target_week": target_week,
@@ -487,7 +569,9 @@ def new_weekly_plan(
         user=user,
         default_classroom_ref=default_classroom_ref,
         age_class_options=AGE_CLASS_OPTIONS,
-        monthly_documents=_monthly_documents_for_user(user, repository, classroom_ref=default_classroom_ref),
+        monthly_documents=_monthly_documents_for_user(
+            user, repository, classroom_ref=default_classroom_ref
+        ),
         errors=[],
         form_values=form_values,
     )
@@ -513,7 +597,9 @@ def create_weekly_plan(
     include_saturday: Annotated[str, Form()] = "",
 ):
     require_can_edit(user, request)
-    selected_classroom_ref = classroom_ref or (user.classroom_refs[0] if user.classroom_refs else DEFAULT_CLASSROOM_REFS[0])
+    selected_classroom_ref = classroom_ref or (
+        user.classroom_refs[0] if user.classroom_refs else DEFAULT_CLASSROOM_REFS[0]
+    )
     require_classroom_access(user, selected_classroom_ref)
     selected_class_name = selected_classroom_ref
     errors: list[str] = []
@@ -557,7 +643,9 @@ def create_weekly_plan(
             user=user,
             default_classroom_ref=selected_classroom_ref,
             age_class_options=AGE_CLASS_OPTIONS,
-            monthly_documents=_monthly_documents_for_user(user, repository, classroom_ref=selected_classroom_ref),
+            monthly_documents=_monthly_documents_for_user(
+                user, repository, classroom_ref=selected_classroom_ref
+            ),
             errors=errors,
             form_values=values,
         )
@@ -589,7 +677,9 @@ def new_daily_plan(
     default_classroom_ref = (
         classroom_ref
         if classroom_ref in user.classroom_refs
-        else (user.classroom_refs[0] if user.classroom_refs else DEFAULT_CLASSROOM_REFS[0])
+        else (
+            user.classroom_refs[0] if user.classroom_refs else DEFAULT_CLASSROOM_REFS[0]
+        )
     )
     inferred_month = None
     if target_date:
@@ -597,15 +687,23 @@ def new_daily_plan(
             inferred_month = date.fromisoformat(target_date).month
         except ValueError:
             inferred_month = None
-    selected_month = None if month == "" else (
-        month
-        if month is not None and 1 <= month <= 12
-        else (inferred_month or local_today().month)
+    selected_month = (
+        None
+        if month == ""
+        else (
+            month
+            if month is not None and 1 <= month <= 12
+            else (inferred_month or local_today().month)
+        )
     )
-    selected_age_class = "" if age_class == "" else (
-        age_class
-        if age_class in AGE_CLASS_OPTIONS
-        else _age_class_from_classroom_ref(default_classroom_ref)
+    selected_age_class = (
+        ""
+        if age_class == ""
+        else (
+            age_class
+            if age_class in AGE_CLASS_OPTIONS
+            else _age_class_from_classroom_ref(default_classroom_ref)
+        )
     )
     weekly_prefill_rows: list[dict[str, str]] = []
     weekly_parent_id: int | None = None
@@ -617,16 +715,23 @@ def new_daily_plan(
             target_d = None
         if target_d and 0 <= target_d.weekday() <= 4:
             monday = iso_week_monday(target_d)
-            weekday_key = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"][target_d.weekday()]
-            weekly_rows = repository.session.exec(select(PlanDocumentRow).where(
-                PlanDocumentRow.document_type == DocumentType.WEEKLY_PLAN.value,
-                PlanDocumentRow.nursery_ref == user.nursery_ref,
-                PlanDocumentRow.classroom_ref == classroom_ref,
-                PlanDocumentRow.week_start_date == monday.isoformat(),
-            )).all()
+            weekday_key = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"][
+                target_d.weekday()
+            ]
+            weekly_rows = repository.session.exec(
+                select(PlanDocumentRow).where(
+                    PlanDocumentRow.document_type == DocumentType.WEEKLY_PLAN.value,
+                    PlanDocumentRow.nursery_ref == user.nursery_ref,
+                    PlanDocumentRow.classroom_ref == classroom_ref,
+                    PlanDocumentRow.week_start_date == monday.isoformat(),
+                )
+            ).all()
             weekly_doc = None
             for candidate in weekly_rows:
-                if candidate.status != DocumentStatus.ARCHIVED.value and candidate.schedule:
+                if (
+                    candidate.status != DocumentStatus.ARCHIVED.value
+                    and candidate.schedule
+                ):
                     weekly_doc = candidate
                     break
             if weekly_doc and weekly_doc.schedule:
@@ -634,19 +739,29 @@ def new_daily_plan(
                     if row.get("row_key") != weekday_key:
                         continue
                     cells = row.get("cells", {})
-                    activity = (cells.get("activity") or {}).get("body", "") if isinstance(cells.get("activity"), dict) else ""
-                    support = (cells.get("support") or {}).get("body", "") if isinstance(cells.get("support"), dict) else ""
+                    activity = (
+                        (cells.get("activity") or {}).get("body", "")
+                        if isinstance(cells.get("activity"), dict)
+                        else ""
+                    )
+                    support = (
+                        (cells.get("support") or {}).get("body", "")
+                        if isinstance(cells.get("support"), dict)
+                        else ""
+                    )
                     if activity or support:
                         weekly_parent_id = int(weekly_doc.id or 0)
                         weekly_source_ref = f"weekly.document:{weekly_doc.id}"
-                        weekly_prefill_rows = [{
-                            "row_key": "row_1",
-                            "time_label": "",
-                            "activity_name": activity,
-                            "child_state": "",
-                            "support": support,
-                            "considerations": "",
-                        }]
+                        weekly_prefill_rows = [
+                            {
+                                "row_key": "row_1",
+                                "time_label": "",
+                                "activity_name": activity,
+                                "child_state": "",
+                                "support": support,
+                                "considerations": "",
+                            }
+                        ]
                         break
     previous_day_reflection = ""
     previous_day_date = ""
@@ -657,19 +772,23 @@ def new_daily_plan(
             target_d = None
         if target_d:
             prev_business = previous_business_day(target_d)
-            prev_daily_rows = repository.session.exec(select(PlanDocumentRow).where(
-                PlanDocumentRow.document_type == DocumentType.DAILY_PLAN.value,
-                PlanDocumentRow.nursery_ref == user.nursery_ref,
-                PlanDocumentRow.classroom_ref == classroom_ref,
-                PlanDocumentRow.target_date == prev_business.isoformat(),
-            )).all()
+            prev_daily_rows = repository.session.exec(
+                select(PlanDocumentRow).where(
+                    PlanDocumentRow.document_type == DocumentType.DAILY_PLAN.value,
+                    PlanDocumentRow.nursery_ref == user.nursery_ref,
+                    PlanDocumentRow.classroom_ref == classroom_ref,
+                    PlanDocumentRow.target_date == prev_business.isoformat(),
+                )
+            ).all()
             prev_daily_doc = None
             for candidate in prev_daily_rows:
                 if candidate.status != DocumentStatus.ARCHIVED.value:
                     prev_daily_doc = candidate
                     break
             if prev_daily_doc:
-                refl_map = reflections_by_document_id(repository.session, [int(prev_daily_doc.id or 0)])
+                refl_map = reflections_by_document_id(
+                    repository.session, [int(prev_daily_doc.id or 0)]
+                )
                 refl_rows = list(refl_map.values())
                 submitted = [r for r in refl_rows if r.status == "submitted"]
                 if submitted:
@@ -692,7 +811,9 @@ def new_daily_plan(
     values = {
         "target_date": target_date,
         "classroom_ref": default_classroom_ref,
-        "age_class": selected_example.age_class if selected_example else (
+        "age_class": selected_example.age_class
+        if selected_example
+        else (
             selected_age_class or _age_class_from_classroom_ref(default_classroom_ref)
         ),
         "daily_aims": "\n".join(selected_example.aims) if selected_example else "",
@@ -715,7 +836,8 @@ def new_daily_plan(
             for block in selected_example.activity_blocks
         ]
         if selected_example
-        else weekly_prefill_rows or [
+        else weekly_prefill_rows
+        or [
             {
                 "row_key": "row_1",
                 "time_label": "",
@@ -777,7 +899,9 @@ def create_daily_plan(
     search_query: Annotated[str, Form()] = "",
 ):
     require_can_edit(user, request)
-    selected_classroom_ref = classroom_ref or (user.classroom_refs[0] if user.classroom_refs else DEFAULT_CLASSROOM_REFS[0])
+    selected_classroom_ref = classroom_ref or (
+        user.classroom_refs[0] if user.classroom_refs else DEFAULT_CLASSROOM_REFS[0]
+    )
     require_classroom_access(user, selected_classroom_ref)
     selected_class_name = selected_classroom_ref
     errors: list[str] = []
@@ -844,7 +968,16 @@ def create_daily_plan(
         for index in range(row_count)
     ]
     if not any(
-        any(str(row[key]).strip() for key in ("time_label", "activity_name", "child_state", "support", "considerations"))
+        any(
+            str(row[key]).strip()
+            for key in (
+                "time_label",
+                "activity_name",
+                "child_state",
+                "support",
+                "considerations",
+            )
+        )
         for row in timeline_rows
     ):
         errors.append("1日の流れを1行以上入力してください。")
@@ -862,8 +995,12 @@ def create_daily_plan(
         daily_aims=daily_aims,
         daily_content=daily_content,
         example_id=selected_example.id if selected_example else "",
-        example_source_ref=(selected_example.source_ref if selected_example else example_source_ref),
-        parent_document_id=str(resolved_parent_id) if resolved_parent_id is not None else "",
+        example_source_ref=(
+            selected_example.source_ref if selected_example else example_source_ref
+        ),
+        parent_document_id=str(resolved_parent_id)
+        if resolved_parent_id is not None
+        else "",
         weekly_source_ref=weekly_source_ref or "",
     )
     values["timeline_rows"] = timeline_rows or [
@@ -887,8 +1024,12 @@ def create_daily_plan(
             errors=errors,
             form_values=values,
             examples=[],
-            selected_age_class=search_age_class if search_age_class in AGE_CLASS_OPTIONS else "",
-            selected_month=int(search_month) if search_month.isdecimal() and 1 <= int(search_month) <= 12 else None,
+            selected_age_class=search_age_class
+            if search_age_class in AGE_CLASS_OPTIONS
+            else "",
+            selected_month=int(search_month)
+            if search_month.isdecimal() and 1 <= int(search_month) <= 12
+            else None,
             search_query=search_query,
             corpus_info={},
             corpus_error="",
@@ -897,7 +1038,9 @@ def create_daily_plan(
         {
             **values,
             "class_name": selected_class_name,
-            "parent_document_id": str(resolved_parent_id) if resolved_parent_id is not None else "",
+            "parent_document_id": str(resolved_parent_id)
+            if resolved_parent_id is not None
+            else "",
             "weekly_source_ref": weekly_source_ref or "",
         },
         user,
@@ -924,12 +1067,14 @@ def bulk_daily_from_weekly(
     except ValueError:
         raise HTTPException(status_code=400, detail="対象週の形式が不正です。")
 
-    weekly_rows = repository.session.exec(select(PlanDocumentRow).where(
-        PlanDocumentRow.document_type == DocumentType.WEEKLY_PLAN.value,
-        PlanDocumentRow.nursery_ref == user.nursery_ref,
-        PlanDocumentRow.classroom_ref == classroom_ref,
-        PlanDocumentRow.week_start_date == week_start.isoformat(),
-    )).all()
+    weekly_rows = repository.session.exec(
+        select(PlanDocumentRow).where(
+            PlanDocumentRow.document_type == DocumentType.WEEKLY_PLAN.value,
+            PlanDocumentRow.nursery_ref == user.nursery_ref,
+            PlanDocumentRow.classroom_ref == classroom_ref,
+            PlanDocumentRow.week_start_date == week_start.isoformat(),
+        )
+    ).all()
     weekly_doc = None
     for candidate in weekly_rows:
         if candidate.status != DocumentStatus.ARCHIVED.value and candidate.schedule:
@@ -951,39 +1096,48 @@ def bulk_daily_from_weekly(
         if offset is None:
             continue
         target_d = week_start + timedelta(days=offset)
-        existing = repository.session.exec(select(PlanDocumentRow).where(
-            PlanDocumentRow.document_type == DocumentType.DAILY_PLAN.value,
-            PlanDocumentRow.nursery_ref == user.nursery_ref,
-            PlanDocumentRow.classroom_ref == classroom_ref,
-            PlanDocumentRow.target_date == target_d.isoformat(),
-        )).first()
+        existing = repository.session.exec(
+            select(PlanDocumentRow).where(
+                PlanDocumentRow.document_type == DocumentType.DAILY_PLAN.value,
+                PlanDocumentRow.nursery_ref == user.nursery_ref,
+                PlanDocumentRow.classroom_ref == classroom_ref,
+                PlanDocumentRow.target_date == target_d.isoformat(),
+            )
+        ).first()
         if existing is not None:
             skipped += 1
             continue
         cells = row.get("cells", {})
         activity_cell = cells.get("activity")
         support_cell = cells.get("support")
-        activity = activity_cell.get("body", "") if isinstance(activity_cell, dict) else ""
+        activity = (
+            activity_cell.get("body", "") if isinstance(activity_cell, dict) else ""
+        )
         support = support_cell.get("body", "") if isinstance(support_cell, dict) else ""
-        timeline_rows = [{
-            "row_key": f"row_{row_key}",
-            "time_label": "",
-            "activity_name": activity,
-            "child_state": "",
-            "support": support,
-            "considerations": "",
-        }]
+        timeline_rows = [
+            {
+                "row_key": f"row_{row_key}",
+                "time_label": "",
+                "activity_name": activity,
+                "child_state": "",
+                "support": support,
+                "considerations": "",
+            }
+        ]
         try:
-            document = generate_simple_daily_plan({
-                "target_date": target_d.isoformat(),
-                "classroom_ref": classroom_ref,
-                "age_class": age_class,
-                "owner_name": user.name,
-                "timeline_rows": timeline_rows,
-                "parent_document_id": weekly_parent_id,
-                "weekly_source_ref": weekly_source_ref,
-                "class_name": weekly_doc.classroom_ref,
-            }, user)
+            document = generate_simple_daily_plan(
+                {
+                    "target_date": target_d.isoformat(),
+                    "classroom_ref": classroom_ref,
+                    "age_class": age_class,
+                    "owner_name": user.name,
+                    "timeline_rows": timeline_rows,
+                    "parent_document_id": weekly_parent_id,
+                    "weekly_source_ref": weekly_source_ref,
+                    "class_name": weekly_doc.classroom_ref,
+                },
+                user,
+            )
             repository.create(document)
             created += 1
         except Exception:

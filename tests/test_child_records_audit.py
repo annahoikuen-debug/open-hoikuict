@@ -18,7 +18,9 @@ def test_child_records_export_audit_event() -> None:
     """職員が児童観察記録をエクスポートした際に監査ログが記録されること。"""
     with tempfile.TemporaryDirectory() as tmpdir:
         log_path = os.path.join(tmpdir, "audit.jsonl")
-        logger = AuditLogger(name="hoikuict.audit.test.child_records_export", log_file=log_path)
+        logger = AuditLogger(
+            name="hoikuict.audit.test.child_records_export", log_file=log_path
+        )
 
         try:
             event = logger.record(

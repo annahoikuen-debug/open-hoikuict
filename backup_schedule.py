@@ -10,7 +10,6 @@ from uuid import uuid4
 
 from backup_jobs import backup_control_dir
 
-
 BACKUP_SCHEDULE_SCHEMA_VERSION = 1
 MAX_SCHEDULE_FILE_BYTES = 64 * 1024
 JST = timezone(timedelta(hours=9), name="JST")
@@ -188,6 +187,5 @@ def due_schedule_slot(
     if current < scheduled_at:
         return None
     return (
-        f"{validated['frequency']}:{current.date().isoformat()}:"
-        f"{validated['run_time']}"
+        f"{validated['frequency']}:{current.date().isoformat()}:{validated['run_time']}"
     )

@@ -72,7 +72,9 @@ class ParentWebPushTransportTests(unittest.TestCase):
         self.assertEqual(call["content_encoding"], "aes128gcm")
         self.assertEqual(call["timeout"], 10)
         self.assertEqual(call["vapid_claims"], {"sub": "mailto:developer@example.com"})
-        self.assertEqual(call["subscription_info"]["endpoint"], self.subscription.endpoint)
+        self.assertEqual(
+            call["subscription_info"]["endpoint"], self.subscription.endpoint
+        )
         self.assertEqual(call["subscription_info"]["keys"]["p256dh"], "private-p256dh")
         self.assertEqual(json.loads(call["data"]), self.payload)
 
@@ -106,8 +108,14 @@ class ParentWebPushTransportTests(unittest.TestCase):
             404: (ParentPushDeliveryAttemptResult.terminal_failed, "subscription_gone"),
             410: (ParentPushDeliveryAttemptResult.terminal_failed, "subscription_gone"),
             429: (ParentPushDeliveryAttemptResult.retryable_failed, "rate_limited"),
-            500: (ParentPushDeliveryAttemptResult.retryable_failed, "provider_unavailable"),
-            503: (ParentPushDeliveryAttemptResult.retryable_failed, "provider_unavailable"),
+            500: (
+                ParentPushDeliveryAttemptResult.retryable_failed,
+                "provider_unavailable",
+            ),
+            503: (
+                ParentPushDeliveryAttemptResult.retryable_failed,
+                "provider_unavailable",
+            ),
             400: (ParentPushDeliveryAttemptResult.terminal_failed, "provider_rejected"),
             401: (ParentPushDeliveryAttemptResult.terminal_failed, "vapid_auth_failed"),
             403: (ParentPushDeliveryAttemptResult.terminal_failed, "vapid_auth_failed"),

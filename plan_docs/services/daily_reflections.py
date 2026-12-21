@@ -13,7 +13,6 @@ from ..contracts import DocumentStatus, DocumentType
 from ..db_models import PlanDailyReflectionRow
 from ..models import PlanDocument
 
-
 REFLECTION_STATUS_DRAFT = "draft"
 REFLECTION_STATUS_SUBMITTED = "submitted"
 DEFAULT_REMINDER_TIME = time(16, 30)
@@ -138,7 +137,8 @@ def list_reflection_reminders(
             or document.document_type != DocumentType.DAILY_PLAN
             or document.status == DocumentStatus.ARCHIVED
             or not document.target_date
-            or reflection_state(reflections.get(document.id)) == REFLECTION_STATUS_SUBMITTED
+            or reflection_state(reflections.get(document.id))
+            == REFLECTION_STATUS_SUBMITTED
         ):
             continue
         try:

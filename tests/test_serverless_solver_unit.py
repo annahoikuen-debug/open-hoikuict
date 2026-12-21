@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import unittest
 from datetime import date
+
 from fastapi.testclient import TestClient
 
 from serverless_solver.main import app
@@ -94,7 +95,12 @@ class TestServerlessSolverUnit(unittest.TestCase):
             ],
             "pinned_assignments": {
                 "S01": {
-                    "2026-11-02": {"code": "早", "start": "07:00", "end": "16:00", "is_pinned": True}
+                    "2026-11-02": {
+                        "code": "早",
+                        "start": "07:00",
+                        "end": "16:00",
+                        "is_pinned": True,
+                    }
                 }
             },
             "options": {
@@ -107,7 +113,9 @@ class TestServerlessSolverUnit(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
 
         result = resp.json()
-        self.assertIn(result["status"], ("OPTIMAL", "FEASIBLE", "FEASIBLE_WITH_SHORTFALL"))
+        self.assertIn(
+            result["status"], ("OPTIMAL", "FEASIBLE", "FEASIBLE_WITH_SHORTFALL")
+        )
         self.assertGreater(result["elapsed_sec"], 0.0)
         self.assertIn("schedule_matrix", result)
         self.assertIn("S01", result["schedule_matrix"])
@@ -115,7 +123,9 @@ class TestServerlessSolverUnit(unittest.TestCase):
         # ピン留めされたS01の11月2日が保護されているか
         s01_nov2 = result["schedule_matrix"]["S01"].get("2026-11-02")
         self.assertIsNotNone(s01_nov2)
-        self.assertTrue(s01_nov2.get("is_pinned", False) or s01_nov2.get("code") == "早")
+        self.assertTrue(
+            s01_nov2.get("is_pinned", False) or s01_nov2.get("code") == "早"
+        )
 
         # コンプライアンスレポートが含まれているか
         self.assertIn("compliance_report", result)
@@ -139,7 +149,9 @@ class TestServerlessSolverUnit(unittest.TestCase):
                 del os.environ["HOIKUICT_SERVERLESS_SOLVER_URL"]
 
             import importlib
+
             import shift_schedule.services.serverless_client as sc
+
             importlib.reload(sc)
 
             self.assertFalse(sc.is_serverless_configured())
@@ -159,7 +171,9 @@ class TestServerlessSolverUnit(unittest.TestCase):
     def test_serverless_solver_bearer_auth_and_error_redaction(self):
         import os
         from unittest.mock import patch
+
         from fastapi.testclient import TestClient
+
         from serverless_solver.main import app as solver_app
 
         payload = {
@@ -169,17 +183,35 @@ class TestServerlessSolverUnit(unittest.TestCase):
         }
         client = TestClient(solver_app)
 
-        with patch.dict(os.environ, {"HOIKUICT_ENV": "production", "HOIKUICT_SERVERLESS_SOLVER_TOKEN": ""}):
+        with patch.dict(
+            os.environ,
+            {"HOIKUICT_ENV": "production", "HOIKUICT_SERVERLESS_SOLVER_TOKEN": ""},
+        ):
             resp_503 = client.post("/api/v1/solve", json=payload)
             self.assertEqual(resp_503.status_code, 503)
 
-        with patch.dict(os.environ, {"HOIKUICT_ENV": "production", "HOIKUICT_SERVERLESS_SOLVER_TOKEN": "solver-secret"}):
-            self.assertEqual(client.post("/api/v1/solve", json=payload).status_code, 401)
+        with patch.dict(
+            os.environ,
+            {
+                "HOIKUICT_ENV": "production",
+                "HOIKUICT_SERVERLESS_SOLVER_TOKEN": "solver-secret",
+            },
+        ):
             self.assertEqual(
-                client.post("/api/v1/solve", json=payload, headers={"Authorization": "Bearer wrong"}).status_code,
+                client.post("/api/v1/solve", json=payload).status_code, 401
+            )
+            self.assertEqual(
+                client.post(
+                    "/api/v1/solve",
+                    json=payload,
+                    headers={"Authorization": "Bearer wrong"},
+                ).status_code,
                 401,
             )
-            with patch("serverless_solver.main.execute_solve", side_effect=RuntimeError("internal_solver_secret_trace")):
+            with patch(
+                "serverless_solver.main.execute_solve",
+                side_effect=RuntimeError("internal_solver_secret_trace"),
+            ):
                 resp_500 = client.post(
                     "/api/v1/solve",
                     json=payload,
@@ -190,7 +222,9 @@ class TestServerlessSolverUnit(unittest.TestCase):
 
     def test_serverless_adapter_forwards_children_and_cell_slots(self):
         from unittest.mock import patch
+
         from shiftai.domain import AgeClass, CellState
+
         from serverless_solver.adapter import execute_solve
         from serverless_solver.schema import ChildPlanSchema, ShiftSolveRequest
 
@@ -234,7 +268,10 @@ class TestServerlessSolverUnit(unittest.TestCase):
                 overconstrained_shortfalls=[],
             )
 
-        with patch("serverless_solver.adapter.solve_monthly_hierarchical", side_effect=fake_solve_monthly_hierarchical):
+        with patch(
+            "serverless_solver.adapter.solve_monthly_hierarchical",
+            side_effect=fake_solve_monthly_hierarchical,
+        ):
             resp = execute_solve(req)
 
         self.assertEqual(resp.status, "OPTIMAL")

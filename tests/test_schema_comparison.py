@@ -7,6 +7,7 @@ create_db_and_tables（create_all + db_migrations/sqlite_legacy.py 全適用）�
   ALTER TABLE ADD COLUMN されるが、現行の User モデル定義（SQLModel.metadata）には存在しない。
   そのため migrated DB 側の extra カラムとして既知扱いとする（missing 側は常に差分 0 を要求）。
 """
+
 from __future__ import annotations
 
 import os
@@ -45,7 +46,9 @@ def test_sqlite_legacy_migrations_match_sqlmodel_metadata(
         fresh_engine.dispose()
 
     # 2. 隔離された一時 DB に対して create_db_and_tables + sqlite_legacy 再適用（冪等性含む）を実行
-    migrated_engine = create_engine(f"sqlite:///{(tmp_path / 'migrated.db').as_posix()}")
+    migrated_engine = create_engine(
+        f"sqlite:///{(tmp_path / 'migrated.db').as_posix()}"
+    )
     monkeypatch.setattr(database, "engine", migrated_engine)
     try:
         database.create_db_and_tables()
@@ -57,7 +60,9 @@ def test_sqlite_legacy_migrations_match_sqlmodel_metadata(
 
         missing_tables = set(expected_tables) - actual_table_names
         extra_tables = actual_table_names - set(expected_tables)
-        assert not missing_tables, f"DB に不足しているテーブル: {sorted(missing_tables)}"
+        assert not missing_tables, (
+            f"DB に不足しているテーブル: {sorted(missing_tables)}"
+        )
         assert not extra_tables, f"DB に余分なテーブル: {sorted(extra_tables)}"
 
         all_diffs: list[str] = []

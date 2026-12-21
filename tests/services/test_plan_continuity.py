@@ -1,4 +1,5 @@
 """plan_docs.services.continuity の純関数ユニットテスト。DB接続不要。"""
+
 from __future__ import annotations
 
 import unittest

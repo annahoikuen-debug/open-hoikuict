@@ -77,8 +77,13 @@ graph TD
   ```python
   def require_can_edit(user=None):
       if user is not None:
-          if not (getattr(user, "is_admin", False) or getattr(user, "role", None) in {Role.ADMIN, Role.CAN_EDIT, "admin", "can_edit"}):
+          if not (
+              getattr(user, "is_admin", False)
+              or getattr(user, "role", None)
+              in {Role.ADMIN, Role.CAN_EDIT, "admin", "can_edit"}
+          ):
               from fastapi import HTTPException
+
               raise HTTPException(status_code=403, detail="編集権限がありません")
           return user
       return DependsPlaceholder()
@@ -90,9 +95,11 @@ graph TD
   import pytest
   from fastapi import HTTPException
 
+
   def test_require_can_edit_accepts_user_and_permits_editor():
       user = StaffUser(role=Role.CAN_EDIT)
       assert require_can_edit(user) == user
+
 
   def test_require_can_edit_raises_403_for_view_only():
       user = StaffUser(role=Role.VIEW_ONLY)
@@ -135,8 +142,13 @@ graph TD
   `test_child_records.py` 内の日付指定を、`date.today()` または `time_utils.local_today()` を基準とした相対日付に置換する。
   ```python
   from time_utils import local_today
+
   today = local_today()
-  period_start = today.replace(month=4, day=1) if today.month >= 4 else today.replace(year=today.year - 1, month=4, day=1)
+  period_start = (
+      today.replace(month=4, day=1)
+      if today.month >= 4
+      else today.replace(year=today.year - 1, month=4, day=1)
+  )
   period_end = period_start + timedelta(days=90)
   ```
 - **検証コマンド**:
@@ -164,12 +176,17 @@ graph TD
 - **実装コード**:
   ```python
   """Verification test for CBC solver availability."""
+
   import pytest
   from pulp import PULP_CBC_CMD, LpMaximize, LpProblem, LpVariable
 
+
   def test_cbc_solver_is_available():
       solver = PULP_CBC_CMD(msg=False)
-      assert solver.available(), "CBC ソルバーがシステムにインストールされていません (coinor-cbc)"
+      assert solver.available(), (
+          "CBC ソルバーがシステムにインストールされていません (coinor-cbc)"
+      )
+
 
   def test_cbc_solver_solves_simple_milp():
       prob = LpProblem("test_simple", LpMaximize)
@@ -198,8 +215,10 @@ graph TD
 - **実装コード**:
   ```python
   """Contract tests for child record custom fields."""
+
   import uuid
   from child_records.settings import new_custom_field_key
+
 
   def test_new_custom_field_key_returns_prefixed_uuid4():
       key = new_custom_field_key()
@@ -229,9 +248,12 @@ graph TD
   # tests/test_child_record_custom_fields.py
   from child_records.settings import update_custom_field_definitions
 
+
   def test_update_preserves_existing_keys_when_label_renamed():
       existing = [{"key": "cf_abc", "label": "アレルギー特記事項", "field_type": "text"}]
-      incoming = [{"key": "cf_abc", "label": "アレルギー・配慮事項", "field_type": "text"}]
+      incoming = [
+          {"key": "cf_abc", "label": "アレルギー・配慮事項", "field_type": "text"}
+      ]
       updated = update_custom_field_definitions(existing, incoming)
       assert len(updated) == 1
       assert updated[0]["key"] == "cf_abc"
@@ -269,10 +291,16 @@ graph TD
   `POST /child-records/settings` に `expected_version` のバリデーションを追加。
   ```python
   from common.optimistic_lock import claim_lock, ConcurrentUpdateError
+
   try:
-      claim_lock(session, ChildRecordSettingVersion, "id", current_setting.id, expected_version)
+      claim_lock(
+          session, ChildRecordSettingVersion, "id", current_setting.id, expected_version
+      )
   except ConcurrentUpdateError:
-      raise HTTPException(status_code=409, detail="他の職員が先に設定を更新しました。画面を再読み込みしてください。")
+      raise HTTPException(
+          status_code=409,
+          detail="他の職員が先に設定を更新しました。画面を再読み込みしてください。",
+      )
   ```
 - **テスト追加**: `tests/test_child_record_custom_fields.py` に `test_settings_save_concurrent_update_returns_409` を追加。
 - **検証コマンド**:
@@ -326,8 +354,10 @@ graph TD
 - **実装コード**:
   ```python
   """Test solve jobs timeout and error handling."""
+
   from shift_schedule.services.solve_jobs import run_solve_job
   from shift_schedule.contracts import PlanStatus
+
 
   def test_solve_job_records_failure_on_solver_error(session, test_plan):
       # 不正な入力データで求解を実行し、安全に FAILED ステータスになるか検証
@@ -378,7 +408,9 @@ graph TD
 - **実装コード**:
   ```python
   """Test gap detector for attendance changes."""
+
   from shift_schedule.services.gap_detector import detect_staffing_gaps
+
 
   def test_gap_detector_detects_understaffed_slots():
       # 16:00-18:00 に園児が急増し保育士が1名不足するシナリオ
@@ -401,16 +433,22 @@ graph TD
 - **実装コード**:
   ```python
   """Test shift schedule exports compliance."""
+
+
   def test_csv_export_has_utf8_bom_and_disclaimer(client, approved_plan_id):
       resp = client.get(f"/shifts/plans/{approved_plan_id}/export.csv")
       assert resp.status_code == 200
       assert resp.content.startswith(b"\xef\xbb\xbf")
       assert "免責事項" in resp.text
 
+
   def test_excel_export_contains_disclaimer_row(client, approved_plan_id):
       resp = client.get(f"/shifts/plans/{approved_plan_id}/export.xlsx")
       assert resp.status_code == 200
-      assert resp.headers["content-type"] == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      assert (
+          resp.headers["content-type"]
+          == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      )
   ```
 - **検証コマンド**:
   ```bash
@@ -472,6 +510,8 @@ graph TD
   def test_non_admin_cannot_update_facility_settings(client):
       # 一般職員でPOST → 403 Forbidden
       ...
+
+
   def test_admin_updates_facility_settings_with_csrf(client):
       # 管理者でCSRFトークン付きPOST → 303 Redirect & 値更新
       ...
@@ -552,6 +592,8 @@ graph TD
 - **実装コード**:
   ```python
   """E2E test: paid leave application to shift solver OFF assignment."""
+
+
   def test_paid_leave_results_in_off_slot_in_generated_shift(client, session):
       # 1. 有給申請＆承認
       # 2. 対象週のシフト自動計算を実行
@@ -579,7 +621,12 @@ graph TD
     ```python
     from auth import get_current_staff_user
     from fastapi import Depends
-    router = APIRouter(prefix="/shifts", tags=["shift_schedule"], dependencies=[Depends(get_current_staff_user)])
+
+    router = APIRouter(
+        prefix="/shifts",
+        tags=["shift_schedule"],
+        dependencies=[Depends(get_current_staff_user)],
+    )
     ```
   - 承認エンドポイント `/shifts/plans/{id}/approve` はさらに `require_live_admin(session, current_user)` を追加し、園長のみ承認可能にする。
   - セル編集 `/shifts/plans/{id}/cells` は `can_manage_shifts` 権限をチェック。
@@ -629,6 +676,7 @@ graph TD
   ```python
   # 修正前
   from .services.gap_detector import detect_day_gap
+
   # 修正後
   from ..services.gap_detector import detect_day_gap
   ```

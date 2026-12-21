@@ -18,7 +18,6 @@ from models import (
 )
 from time_utils import local_naive_now
 
-
 JST = timezone(timedelta(hours=9), name="JST")
 
 
@@ -86,7 +85,9 @@ PROFILE_GROUPS = [
 ]
 
 FIELD_LABELS = {
-    key: f"{group['title']} {label}" if str(group["title"]).startswith("保護者") else label
+    key: f"{group['title']} {label}"
+    if str(group["title"]).startswith("保護者")
+    else label
     for group in PROFILE_GROUPS
     for key, label in group["fields"]
 }
@@ -128,7 +129,9 @@ def _utc_storage_to_local_wall_clock(value: datetime) -> datetime:
     return value.astimezone(JST).replace(tzinfo=None)
 
 
-def build_allergy_records_snapshot(session: Session, child_id: int) -> list[dict[str, Any]]:
+def build_allergy_records_snapshot(
+    session: Session, child_id: int
+) -> list[dict[str, Any]]:
     session.flush()
     allergies = session.exec(
         select(ChildAllergy)
@@ -143,16 +146,22 @@ def build_allergy_records_snapshot(session: Session, child_id: int) -> list[dict
             "severity": allergy.severity.label,
             "symptoms": _text(allergy.symptoms),
             "diagnosis_confirmed": "あり" if allergy.diagnosis_confirmed else "なし",
-            "diagnosis_date": allergy.diagnosis_date.isoformat() if allergy.diagnosis_date else "",
+            "diagnosis_date": allergy.diagnosis_date.isoformat()
+            if allergy.diagnosis_date
+            else "",
             "treating_doctor": _text(allergy.treating_doctor),
             "removal_required": "必要" if allergy.removal_required else "不要",
             "substitute_food": _text(allergy.substitute_food),
             "action_plan": _text(allergy.action_plan),
             "source_document": _text(allergy.source_document),
             "source_document_date": (
-                allergy.source_document_date.isoformat() if allergy.source_document_date else ""
+                allergy.source_document_date.isoformat()
+                if allergy.source_document_date
+                else ""
             ),
-            "valid_until": allergy.valid_until.isoformat() if allergy.valid_until else "",
+            "valid_until": allergy.valid_until.isoformat()
+            if allergy.valid_until
+            else "",
             "is_active": "有効" if allergy.is_active else "解除",
             "notes": _text(allergy.notes),
         }
@@ -214,7 +223,11 @@ def build_allergy_record_changes(
 
         old_status = _text(previous.get("is_active"))
         new_status = _text(current.get("is_active"))
-        name = current.get("allergen_name") or previous.get("allergen_name") or "アレルギー"
+        name = (
+            current.get("allergen_name")
+            or previous.get("allergen_name")
+            or "アレルギー"
+        )
         if old_status == "有効" and new_status == "解除":
             event = "deactivated"
             title = f"{name}を解除"
@@ -268,10 +281,16 @@ def build_child_profile_snapshot(session: Session, child: Child) -> dict[str, st
             ):
                 family_data[f"g{index}_{key}"] = _text(guardian.get(key))
 
-    classroom = session.get(Classroom, child.classroom_id) if child.classroom_id else None
+    classroom = (
+        session.get(Classroom, child.classroom_id) if child.classroom_id else None
+    )
     extra_data = child.extra_data if isinstance(child.extra_data, dict) else {}
     allergies = extra_data.get("allergy", [])
-    allergy_text = ", ".join(_text(item) for item in allergies) if isinstance(allergies, list) else _text(allergies)
+    allergy_text = (
+        ", ".join(_text(item) for item in allergies)
+        if isinstance(allergies, list)
+        else _text(allergies)
+    )
 
     snapshot = {
         "last_name": _text(child.last_name),
@@ -281,8 +300,12 @@ def build_child_profile_snapshot(session: Session, child: Child) -> dict[str, st
         "birth_date": child.birth_date.isoformat() if child.birth_date else "",
         "sex": child.sex.label,
         "photo_id": child.photo_id or "",
-        "enrollment_date": child.enrollment_date.isoformat() if child.enrollment_date else "",
-        "withdrawal_date": child.withdrawal_date.isoformat() if child.withdrawal_date else "",
+        "enrollment_date": child.enrollment_date.isoformat()
+        if child.enrollment_date
+        else "",
+        "withdrawal_date": child.withdrawal_date.isoformat()
+        if child.withdrawal_date
+        else "",
         "status": child.status.label,
         "classroom": classroom.name if classroom else "未設定",
         "allergy": allergy_text,
@@ -324,7 +347,9 @@ def build_profile_changes(
     return changes
 
 
-def latest_child_profile_history(session: Session, child_id: int) -> Optional[ChildProfileHistory]:
+def latest_child_profile_history(
+    session: Session, child_id: int
+) -> Optional[ChildProfileHistory]:
     return session.exec(
         select(ChildProfileHistory)
         .where(ChildProfileHistory.child_id == child_id)
@@ -547,7 +572,8 @@ def annotate_legacy_parent_request_histories(session: Session, child_id: int) ->
     requests = session.exec(
         select(ChildProfileChangeRequest).where(
             ChildProfileChangeRequest.child_id == child_id,
-            ChildProfileChangeRequest.status == ChildProfileChangeRequestStatus.approved,
+            ChildProfileChangeRequest.status
+            == ChildProfileChangeRequestStatus.approved,
             ChildProfileChangeRequest.reviewed_at.is_not(None),
         )
     ).all()
@@ -562,7 +588,10 @@ def annotate_legacy_parent_request_histories(session: Session, child_id: int) ->
         for history in candidates:
             if history.id in used_history_ids:
                 continue
-            if change_request.reviewed_by and history.actor_name != change_request.reviewed_by:
+            if (
+                change_request.reviewed_by
+                and history.actor_name != change_request.reviewed_by
+            ):
                 continue
             history_keys = set((history.changes or {}).keys())
             if not request_keys.intersection(history_keys):

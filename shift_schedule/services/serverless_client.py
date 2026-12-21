@@ -26,13 +26,19 @@ from serverless_solver.schema import (
 logger = logging.getLogger("shift_schedule.serverless_client")
 
 # サーバーレスソルバーのURL（未設定時はローカルフォールバック）
-SERVERLESS_SOLVER_URL = os.getenv("HOIKUICT_SERVERLESS_SOLVER_URL", "").strip().rstrip("/")
+SERVERLESS_SOLVER_URL = (
+    os.getenv("HOIKUICT_SERVERLESS_SOLVER_URL", "").strip().rstrip("/")
+)
 SERVERLESS_SOLVER_TIMEOUT = int(os.getenv("HOIKUICT_SERVERLESS_SOLVER_TIMEOUT", "45"))
 
 
 def get_serverless_solver_url() -> str:
     """サーバーレスソルバーのURLを動的に取得する。"""
-    return os.getenv("HOIKUICT_SERVERLESS_SOLVER_URL", SERVERLESS_SOLVER_URL).strip().rstrip("/")
+    return (
+        os.getenv("HOIKUICT_SERVERLESS_SOLVER_URL", SERVERLESS_SOLVER_URL)
+        .strip()
+        .rstrip("/")
+    )
 
 
 def _auth_headers() -> dict[str, str]:
@@ -72,7 +78,9 @@ def check_serverless_health() -> bool:
 def call_serverless_solve(request: ShiftSolveRequest) -> Optional[ShiftSolveResponse]:
     """サーバーレスAPIへ求解を委譲する。通信失敗時はNoneを返す（上位でフォールバック可能にする）。"""
     if not is_serverless_configured():
-        logger.info("サーバーレスURL未設定のため、ローカル内蔵ソルバーへフォールバックします。")
+        logger.info(
+            "サーバーレスURL未設定のため、ローカル内蔵ソルバーへフォールバックします。"
+        )
         return None
 
     endpoint = f"{get_serverless_solver_url()}/api/v1/solve"
@@ -100,7 +108,9 @@ def call_serverless_solve(request: ShiftSolveRequest) -> Optional[ShiftSolveResp
         )
         return None
     except requests.Timeout:
-        logger.error("サーバーレスAPIタイムアウト (%d秒超過)", SERVERLESS_SOLVER_TIMEOUT)
+        logger.error(
+            "サーバーレスAPIタイムアウト (%d秒超過)", SERVERLESS_SOLVER_TIMEOUT
+        )
         return None
     except Exception as exc:
         logger.error("サーバーレスAPI接続例外: %s", exc)
@@ -129,16 +139,24 @@ def execute_via_serverless_if_available(
             sid = str(s.staff_id)
             c = context.contracts.get(sid)
             p = context.preferences.get(sid)
-            unavail_dates = [u.day.isoformat() for u in getattr(p, "unavailable", ())] if p else []
+            unavail_dates = (
+                [u.day.isoformat() for u in getattr(p, "unavailable", ())] if p else []
+            )
 
             staff_list.append(
                 StaffItemSchema(
                     staff_id=sid,
                     name=s.name,
-                    employment_type=getattr(getattr(c, "employment_type", None), "name", "FULL_TIME"),
+                    employment_type=getattr(
+                        getattr(c, "employment_type", None), "name", "FULL_TIME"
+                    ),
                     is_qualified=any("保育士" in str(r) for r in s.roles),
-                    weekly_contract_hours=float(getattr(c, "weekly_hours", 40.0) if c else 40.0),
-                    max_consecutive_days=int(getattr(c, "max_consecutive_days", 5) if c else 5),
+                    weekly_contract_hours=float(
+                        getattr(c, "weekly_hours", 40.0) if c else 40.0
+                    ),
+                    max_consecutive_days=int(
+                        getattr(c, "max_consecutive_days", 5) if c else 5
+                    ),
                     unavailable_dates=unavail_dates,
                 )
             )
@@ -156,10 +174,16 @@ def execute_via_serverless_if_available(
                 ChildPlanSchema(
                     child_id=str(ch.child_id),
                     name=str(getattr(ch, "name", ch.child_id)),
-                    day=ch.day.isoformat() if hasattr(ch.day, "isoformat") else str(ch.day),
+                    day=ch.day.isoformat()
+                    if hasattr(ch.day, "isoformat")
+                    else str(ch.day),
                     age_class=str(age_cls),
-                    arrive=arrive_t.strftime("%H:%M") if arrive_t is not None and hasattr(arrive_t, "strftime") else "08:30",
-                    depart=depart_t.strftime("%H:%M") if depart_t is not None and hasattr(depart_t, "strftime") else "16:30",
+                    arrive=arrive_t.strftime("%H:%M")
+                    if arrive_t is not None and hasattr(arrive_t, "strftime")
+                    else "08:30",
+                    depart=depart_t.strftime("%H:%M")
+                    if depart_t is not None and hasattr(depart_t, "strftime")
+                    else "16:30",
                     is_short_time=bool(getattr(ch, "is_short_time", False)),
                     absent=bool(getattr(ch, "absent", False)),
                     uses_early_care=bool(getattr(ch, "uses_early_care", False)),
@@ -187,8 +211,12 @@ def execute_via_serverless_if_available(
                 opening_time=context.facility_settings.day_open.strftime("%H:%M"),
                 closing_time=context.facility_settings.day_close.strftime("%H:%M"),
                 granularity_min=context.facility_settings.granularity_min,
-                closed_days=[d.isoformat() for d in context.facility_settings.closed_days],
-                holiday_dates=[d.isoformat() for d in context.facility_settings.holiday_dates],
+                closed_days=[
+                    d.isoformat() for d in context.facility_settings.closed_days
+                ],
+                holiday_dates=[
+                    d.isoformat() for d in context.facility_settings.holiday_dates
+                ],
             ),
             children=children_list,
             staff_list=staff_list,
@@ -239,5 +267,7 @@ def execute_via_serverless_if_available(
         )
 
     except Exception as exc:
-        logger.exception("サーバーレス連携中に例外発生。ローカルフォールバックします: %s", exc)
+        logger.exception(
+            "サーバーレス連携中に例外発生。ローカルフォールバックします: %s", exc
+        )
         return None

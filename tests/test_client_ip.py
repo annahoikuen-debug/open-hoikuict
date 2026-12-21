@@ -9,7 +9,9 @@ from rate_limiter import RateLimiter, client_ip
 from security_config import validate_runtime_security
 
 
-def _dummy_request(client_host: str = "127.0.0.1", headers: dict[str, str] | None = None) -> Request:
+def _dummy_request(
+    client_host: str = "127.0.0.1", headers: dict[str, str] | None = None
+) -> Request:
     raw_headers = []
     if headers:
         for k, v in headers.items():

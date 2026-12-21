@@ -1,17 +1,17 @@
 from __future__ import annotations
 
-from datetime import date, datetime
 import unittest
+from datetime import date, datetime
 from uuid import UUID
 
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine
+from sqlmodel import Session, SQLModel, create_engine
 
+import models  # noqa: F401
 from auth import Role, StaffUser, get_current_staff_user
 from database import get_session
 from main import app
-import models  # noqa: F401
 from models.core import Child, ChildStatus, Classroom, ParentAccount
 from models.notice import Notice, NoticePriority, NoticeStatus
 
@@ -86,7 +86,9 @@ class TestStaffSearch(unittest.TestCase):
             session.commit()
 
         # 園児検索
-        res = self.client.get("/staff/search?q=山田", headers={"Accept": "application/json"})
+        res = self.client.get(
+            "/staff/search?q=山田", headers={"Accept": "application/json"}
+        )
         self.assertEqual(res.status_code, 200)
         data = res.json()
         self.assertGreaterEqual(data["counts"]["child"], 1)
@@ -95,11 +97,15 @@ class TestStaffSearch(unittest.TestCase):
         self.assertIn("ばら組", data["results"]["child"][0]["subtitle"])
 
         # お知らせ検索
-        res_notice = self.client.get("/staff/search?q=遠足", headers={"Accept": "application/json"})
+        res_notice = self.client.get(
+            "/staff/search?q=遠足", headers={"Accept": "application/json"}
+        )
         self.assertEqual(res_notice.status_code, 200)
         notice_data = res_notice.json()
         self.assertGreaterEqual(notice_data["counts"]["notice"], 1)
-        self.assertEqual(notice_data["results"]["notice"][0]["title"], "秋の遠足のご案内")
+        self.assertEqual(
+            notice_data["results"]["notice"][0]["title"], "秋の遠足のご案内"
+        )
 
     def test_search_html_view(self):
         """HTML画面が正常にレンダリングされること。"""

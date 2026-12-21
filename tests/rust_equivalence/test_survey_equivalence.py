@@ -32,9 +32,7 @@ def core(rust_core):
 
 
 def test_survey_effective_status_key_draft(core):
-    got = json.loads(
-        core.survey_evaluate_status_json("draft", None, None, None)
-    )
+    got = json.loads(core.survey_evaluate_status_json("draft", None, None, None))
     assert got == "draft"
 
 
@@ -56,18 +54,16 @@ def test_validate_survey_definition_japanese_255_chars(core):
         "opens_at": None,
         "closes_at": None,
     }
-    got = json.loads(core.survey_validate_definition_json(json.dumps(payload, ensure_ascii=False)))
-    assert got["errors"] == []
     got = json.loads(
-        core.survey_evaluate_status_json("draft", None, None, None)
+        core.survey_validate_definition_json(json.dumps(payload, ensure_ascii=False))
     )
+    assert got["errors"] == []
+    got = json.loads(core.survey_evaluate_status_json("draft", None, None, None))
     assert got == "draft"
 
 
 def test_survey_effective_status_key_closed(core):
-    got = json.loads(
-        core.survey_evaluate_status_json("closed", None, None, None)
-    )
+    got = json.loads(core.survey_evaluate_status_json("closed", None, None, None))
     assert got == "closed"
 
 
@@ -118,29 +114,25 @@ def test_closes_soon_outside_3_days(core):
 
 def test_survey_matches_parent_targets_all(core):
     targets = '[{"target_type":"all","target_value":null}]'
-    assert json.loads(
-        core.survey_matches_parent_targets_json(targets, "", "")
-    ) is True
+    assert json.loads(core.survey_matches_parent_targets_json(targets, "", "")) is True
 
 
 def test_survey_matches_parent_targets_classroom(core):
     targets = '[{"target_type":"classroom","target_value":"5"}]'
-    assert json.loads(
-        core.survey_matches_parent_targets_json(targets, "", "5")
-    ) is True
-    assert json.loads(
-        core.survey_matches_parent_targets_json(targets, "", "3")
-    ) is False
+    assert json.loads(core.survey_matches_parent_targets_json(targets, "", "5")) is True
+    assert (
+        json.loads(core.survey_matches_parent_targets_json(targets, "", "3")) is False
+    )
 
 
 def test_survey_matches_parent_targets_child(core):
     targets = '[{"target_type":"child","target_value":"10"}]'
-    assert json.loads(
-        core.survey_matches_parent_targets_json(targets, "10", "")
-    ) is True
-    assert json.loads(
-        core.survey_matches_parent_targets_json(targets, "11", "")
-    ) is False
+    assert (
+        json.loads(core.survey_matches_parent_targets_json(targets, "10", "")) is True
+    )
+    assert (
+        json.loads(core.survey_matches_parent_targets_json(targets, "11", "")) is False
+    )
 
 
 # ============================================================================
@@ -188,8 +180,18 @@ def test_validate_survey_definition_no_questions(core):
 
 def test_normalize_question_specs(core):
     specs = [
-        {"label": "  名前  ", "question_type": "text_short", "is_required": True, "options": []},
-        {"label": "", "question_type": "text_long", "is_required": False, "options": []},
+        {
+            "label": "  名前  ",
+            "question_type": "text_short",
+            "is_required": True,
+            "options": [],
+        },
+        {
+            "label": "",
+            "question_type": "text_long",
+            "is_required": False,
+            "options": [],
+        },
     ]
     got = json.loads(core.survey_normalize_questions_json(json.dumps(specs)))
     assert len(got) == 1
@@ -203,7 +205,9 @@ def test_normalize_question_specs(core):
 
 
 def test_sanitize_csv_header_label(core):
-    assert core.survey_sanitize_csv_header("  名前（フルネーム）  ") == "名前_フルネーム"
+    assert (
+        core.survey_sanitize_csv_header("  名前（フルネーム）  ") == "名前_フルネーム"
+    )
     assert core.survey_sanitize_csv_header("") == "question"
     assert core.survey_sanitize_csv_header("   ") == "question"
     long_label = "a" * 50

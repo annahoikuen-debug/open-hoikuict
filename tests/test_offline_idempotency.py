@@ -93,7 +93,9 @@ def test_同一idempotency_keyによる登園打刻の冪等性(client: TestClie
                 AttendanceRecord.attendance_date == dt.date.today(),
             )
         ).all()
-        assert len(records) == 1, f"打刻レコードが重複登録されています: {len(records)} 件"
+        assert len(records) == 1, (
+            f"打刻レコードが重複登録されています: {len(records)} 件"
+        )
         assert records[0].idempotency_key == idempotency_key
         assert records[0].check_in_at is not None
         assert records[0].check_out_at is None

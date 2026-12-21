@@ -6,6 +6,7 @@
 - 参照ヘルパは勝手に ``commit()`` しない
 - 料金・請求に影響しうる値は変更履歴（``FacilitySettingsHistory``）を残す
 """
+
 from __future__ import annotations
 
 import json
@@ -20,14 +21,62 @@ from time_utils import utc_now
 TIME_RE = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 
 AVAILABLE_SIMPLE_TILES = [
-    {"key": "attendance_checks", "label": "出欠確認", "icon": "📝", "url": "/attendance-checks/", "desc": "朝の点呼・目視確認・HUD"},
-    {"key": "attendance", "label": "登降園管理", "icon": "🕒", "url": "/attendance/", "desc": "園児の登園・降園打刻"},
-    {"key": "daily_contacts", "label": "日次連絡", "icon": "📖", "url": "/daily-contacts/", "desc": "保護者連絡・返信作成"},
-    {"key": "health", "label": "健康・午睡", "icon": "🌡️", "url": "/nap-checks", "desc": "検温・SIDS午睡チェック"},
-    {"key": "notices", "label": "お知らせ", "icon": "📢", "url": "/notices/", "desc": "保護者向け連絡・掲示"},
-    {"key": "plans", "label": "指導計画", "icon": "📋", "url": "/plans/", "desc": "月案・週案・日案作成"},
-    {"key": "calendar", "label": "カレンダー", "icon": "📅", "url": "/calendar", "desc": "行事予定・シフト確認"},
-    {"key": "staff_rooms", "label": "職員ルーム", "icon": "💬", "url": "/staff-rooms/", "desc": "園内掲示板・情報共有"},
+    {
+        "key": "attendance_checks",
+        "label": "出欠確認",
+        "icon": "📝",
+        "url": "/attendance-checks/",
+        "desc": "朝の点呼・目視確認・HUD",
+    },
+    {
+        "key": "attendance",
+        "label": "登降園管理",
+        "icon": "🕒",
+        "url": "/attendance/",
+        "desc": "園児の登園・降園打刻",
+    },
+    {
+        "key": "daily_contacts",
+        "label": "日次連絡",
+        "icon": "📖",
+        "url": "/daily-contacts/",
+        "desc": "保護者連絡・返信作成",
+    },
+    {
+        "key": "health",
+        "label": "健康・午睡",
+        "icon": "🌡️",
+        "url": "/nap-checks",
+        "desc": "検温・SIDS午睡チェック",
+    },
+    {
+        "key": "notices",
+        "label": "お知らせ",
+        "icon": "📢",
+        "url": "/notices/",
+        "desc": "保護者向け連絡・掲示",
+    },
+    {
+        "key": "plans",
+        "label": "指導計画",
+        "icon": "📋",
+        "url": "/plans/",
+        "desc": "月案・週案・日案作成",
+    },
+    {
+        "key": "calendar",
+        "label": "カレンダー",
+        "icon": "📅",
+        "url": "/calendar",
+        "desc": "行事予定・シフト確認",
+    },
+    {
+        "key": "staff_rooms",
+        "label": "職員ルーム",
+        "icon": "💬",
+        "url": "/staff-rooms/",
+        "desc": "園内掲示板・情報共有",
+    },
 ]
 
 DEFAULT_SIMPLE_TILES = [
@@ -58,7 +107,9 @@ DEFAULTS = dict(
 
 def get_facility_settings(session: Session) -> FacilitySettings:
     """設定行を取得。無ければ既定値の行を返す（commitはしない）。"""
-    settings = session.exec(select(FacilitySettings).where(FacilitySettings.id == 1)).first()
+    settings = session.exec(
+        select(FacilitySettings).where(FacilitySettings.id == 1)
+    ).first()
     if settings is None:
         settings = FacilitySettings(id=1, **DEFAULTS)
     return settings
@@ -98,14 +149,16 @@ def record_change_history(
         old_value = previous.get(field, "")
         if old_value == new_value:
             continue
-        session.add(FacilitySettingsHistory(
-            field_name=field,
-            old_value=old_value,
-            new_value=new_value,
-            changed_by_name=actor_name,
-            changed_by_user_id=actor_user_id,
-            changed_at=now,
-        ))
+        session.add(
+            FacilitySettingsHistory(
+                field_name=field,
+                old_value=old_value,
+                new_value=new_value,
+                changed_by_name=actor_name,
+                changed_by_user_id=actor_user_id,
+                changed_at=now,
+            )
+        )
 
 
 def latest_pickup_time(session: Session) -> str:
@@ -205,4 +258,3 @@ def get_board_qr_version(session: Session) -> int:
     """現在有効な掲示板QRコードの世代番号を返す。"""
     settings = get_facility_settings(session)
     return int(getattr(settings, "board_qr_version", 1) or 1)
-

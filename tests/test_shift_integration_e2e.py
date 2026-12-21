@@ -8,23 +8,28 @@ _run_solve_sync を実行し、
 (c) 休園日にセルが生成されない
 を検証する。
 """
+
 from datetime import date
 from uuid import uuid4
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
-from database import engine, create_db_and_tables
+from database import create_db_and_tables, engine
 from main import app
 
 
 @pytest.fixture
 def client():
-    from testing_helpers import authenticate_mock_staff
     from auth import Role
+    from testing_helpers import authenticate_mock_staff
+
     c = TestClient(app, base_url="https://testserver")
     authenticate_mock_staff(c, role=Role.ADMIN)
     return c
+
+
 from models import (
     AttendanceVerification,
     AttendanceVerificationStatus,
@@ -167,6 +172,7 @@ def test_phase1_shift_solve_organic_inputs_e2e():
 
         # シフト計画作成
         from shift_schedule.db_models import ShiftSolveJobs
+
         plan = ShiftPlans(
             target_month="2026-11",
             status=PlanStatus.DRAFT.value,
@@ -196,7 +202,10 @@ def test_phase1_shift_solve_organic_inputs_e2e():
         # (a) ジョブ成功
         updated_plan = session.get(ShiftPlans, plan_id)
         assert updated_plan is not None
-        assert updated_plan.status in (PlanStatus.GENERATED.value, PlanStatus.DRAFT.value)
+        assert updated_plan.status in (
+            PlanStatus.GENERATED.value,
+            PlanStatus.DRAFT.value,
+        )
 
         cells = session.exec(
             select(ShiftPlanCells).where(ShiftPlanCells.plan_id == plan_id)
@@ -204,7 +213,13 @@ def test_phase1_shift_solve_organic_inputs_e2e():
         assert len(cells) > 0
 
         # (c) 休園日(11/3)にセルが生成されない、もしくは OFF になる
-        closed_cells = [c for c in cells if c.target_date == closed_date and c.slot_label != "OFF" and c.cell_state != "OFF"]
+        closed_cells = [
+            c
+            for c in cells
+            if c.target_date == closed_date
+            and c.slot_label != "OFF"
+            and c.cell_state != "OFF"
+        ]
         assert len(closed_cells) == 0
 
 
@@ -382,7 +397,9 @@ def test_approval_workflow_gates(client):
 
         # BLOCKER 解消
         with Session(engine) as session:
-            v_row = session.exec(select(ShiftViolations).where(ShiftViolations.plan_id == plan_id)).first()
+            v_row = session.exec(
+                select(ShiftViolations).where(ShiftViolations.plan_id == plan_id)
+            ).first()
             session.delete(v_row)
             session.commit()
 
@@ -482,6 +499,7 @@ def test_phase3_staff_master_and_csv_import(client):
 
         # bridge.build_staff_member が正常に構築できることを確認
         from shift_schedule.bridge import build_staff_member
+
         with Session(engine) as session:
             refreshed_user = session.get(User, uid)
             sm = build_staff_member(session, refreshed_user)
@@ -516,7 +534,9 @@ def test_phase4_shift_requests_workflow_and_nav(client):
         session.add(user)
         session.commit()
 
-    staff_principal = StaffUser(role=Role.CAN_EDIT, name="希望休テスト職員", user_id=uid)
+    staff_principal = StaffUser(
+        role=Role.CAN_EDIT, name="希望休テスト職員", user_id=uid
+    )
     client.app.dependency_overrides[get_current_staff_user] = lambda: staff_principal
     try:
         # (5) ナビゲーションリンク確認
@@ -532,8 +552,11 @@ def test_phase4_shift_requests_workflow_and_nav(client):
         csrf_token = client.cookies.get("csrf_token") or ""
         # 当月28日は今日より前になることがあるため、来月28日を対象にする
         _today = date.today()
-        target_date = date(_today.year + (1 if _today.month == 12 else 0),
-                           1 if _today.month == 12 else _today.month + 1, 28)
+        target_date = date(
+            _today.year + (1 if _today.month == 12 else 0),
+            1 if _today.month == 12 else _today.month + 1,
+            28,
+        )
         resp_apply = client.post(
             "/staff/shift-requests",
             data={
@@ -547,7 +570,9 @@ def test_phase4_shift_requests_workflow_and_nav(client):
 
         with Session(engine) as session:
             unavail = session.exec(
-                select(StaffShiftUnavailability).where(StaffShiftUnavailability.staff_user_id == uid.hex)
+                select(StaffShiftUnavailability).where(
+                    StaffShiftUnavailability.staff_user_id == uid.hex
+                )
             ).first()
             assert unavail is not None
             assert unavail.status == "pending"
@@ -573,7 +598,9 @@ def test_phase4_shift_requests_workflow_and_nav(client):
         # (3) 園長・管理者による承認
         # (3) 園長・管理者による承認 & 管理者向けナビゲーション導線確認
         admin_principal = StaffUser(role=Role.ADMIN, name="園長", user_id=uuid4())
-        client.app.dependency_overrides[get_current_staff_user] = lambda: admin_principal
+        client.app.dependency_overrides[get_current_staff_user] = lambda: (
+            admin_principal
+        )
 
         resp_admin_nav = client.get("/children")
         assert "/shifts/staff" in resp_admin_nav.text
@@ -608,10 +635,15 @@ def test_phase5_nushift_csv_export(client):
     (2) 園児 CSV、職員 CSV、希望休 CSV の各エンドポイント検証
     (3) ZIP アーカイブ一括出力の検証
     """
-    import zipfile
     import io
+    import zipfile
+
     from auth import Role, StaffUser, get_current_staff_user
-    from shift_schedule.services.nushift_export import CHILDREN_HEADERS, STAFF_HEADERS, PREFERENCES_HEADERS
+    from shift_schedule.services.nushift_export import (
+        CHILDREN_HEADERS,
+        PREFERENCES_HEADERS,
+        STAFF_HEADERS,
+    )
 
     create_db_and_tables()
     admin_principal = StaffUser(role=Role.ADMIN, name="園長", user_id=uuid4())
@@ -703,10 +735,3 @@ def test_phase3_shift_requests_smart_ui_elements(client):
         assert 'id="time-meter-badge"' in html
     finally:
         client.app.dependency_overrides.pop(get_current_staff_user, None)
-
-
-
-
-
-
-

@@ -32,16 +32,24 @@ from template_utils import create_templates
 templates = create_templates()
 
 
-def _display_change_details(change_request: ChildProfileChangeRequest, child: Optional[Child]) -> dict:
+def _display_change_details(
+    change_request: ChildProfileChangeRequest, child: Optional[Child]
+) -> dict:
     details = change_request.change_details or {}
-    if isinstance(details, dict) and details and all(
-        isinstance(detail, dict) and {"label", "old", "new"}.issubset(detail)
-        for detail in details.values()
+    if (
+        isinstance(details, dict)
+        and details
+        and all(
+            isinstance(detail, dict) and {"label", "old", "new"}.issubset(detail)
+            for detail in details.values()
+        )
     ):
         return details
 
     if child:
-        payload = resolve_child_profile_change_payload(child, change_request.request_data)
+        payload = resolve_child_profile_change_payload(
+            child, change_request.request_data
+        )
         if payload:
             resolved_details = build_child_profile_change_details(child, payload)
             if resolved_details:
@@ -58,7 +66,9 @@ def _display_change_details(change_request: ChildProfileChangeRequest, child: Op
     return {}
 
 
-def _parse_status_filter(raw_status: Optional[str]) -> Optional[ChildProfileChangeRequestStatus]:
+def _parse_status_filter(
+    raw_status: Optional[str],
+) -> Optional[ChildProfileChangeRequestStatus]:
     if not raw_status or raw_status == "all":
         return None
     try:
@@ -67,13 +77,17 @@ def _parse_status_filter(raw_status: Optional[str]) -> Optional[ChildProfileChan
         return ChildProfileChangeRequestStatus.pending
 
 
-def _load_change_request(session: Session, request_id: int) -> ChildProfileChangeRequest:
+def _load_change_request(
+    session: Session, request_id: int
+) -> ChildProfileChangeRequest:
     change_request = session.exec(
         select(ChildProfileChangeRequest)
         .options(
             selectinload(ChildProfileChangeRequest.child).selectinload(Child.guardians),
             selectinload(ChildProfileChangeRequest.child).selectinload(Child.classroom),
-            selectinload(ChildProfileChangeRequest.child).selectinload(Child.family).selectinload(Family.children),
+            selectinload(ChildProfileChangeRequest.child)
+            .selectinload(Child.family)
+            .selectinload(Family.children),
             selectinload(ChildProfileChangeRequest.parent_account),
         )
         .where(ChildProfileChangeRequest.id == request_id)
@@ -98,7 +112,9 @@ def child_change_request_list(
         select(ChildProfileChangeRequest)
         .options(
             selectinload(ChildProfileChangeRequest.child).selectinload(Child.classroom),
-            selectinload(ChildProfileChangeRequest.child).selectinload(Child.family).selectinload(Family.children),
+            selectinload(ChildProfileChangeRequest.child)
+            .selectinload(Child.family)
+            .selectinload(Family.children),
             selectinload(ChildProfileChangeRequest.parent_account),
         )
         .order_by(ChildProfileChangeRequest.submitted_at.desc())
@@ -147,9 +163,13 @@ def child_change_request_detail(
     display_change_details = _display_change_details(change_request, child)
     approvable_details = {}
     if child:
-        approval_payload = resolve_child_profile_change_payload(child, change_request.request_data)
+        approval_payload = resolve_child_profile_change_payload(
+            child, change_request.request_data
+        )
         if approval_payload:
-            approvable_details = build_child_profile_change_details(child, approval_payload)
+            approvable_details = build_child_profile_change_details(
+                child, approval_payload
+            )
     notice_message = {
         "approved": "変更申請を承認し、園児情報へ反映しました。",
         "rejected": "変更申請を差し戻しました。",
@@ -182,7 +202,9 @@ def approve_child_change_request(
     require_child_record_manager(current_user)
     change_request = _load_change_request(session, request_id)
     if change_request.status != ChildProfileChangeRequestStatus.pending:
-        return RedirectResponse(url=f"/child-change-requests/{request_id}", status_code=303)
+        return RedirectResponse(
+            url=f"/child-change-requests/{request_id}", status_code=303
+        )
 
     child = session.exec(
         select(Child)
@@ -244,7 +266,9 @@ def approve_child_change_request(
     )
     session.commit()
 
-    return RedirectResponse(url=f"/child-change-requests/{request_id}?notice=approved", status_code=303)
+    return RedirectResponse(
+        url=f"/child-change-requests/{request_id}?notice=approved", status_code=303
+    )
 
 
 @router.post("/{request_id}/reject")
@@ -257,7 +281,9 @@ def reject_child_change_request(
     require_child_record_manager(current_user)
     change_request = _load_change_request(session, request_id)
     if change_request.status != ChildProfileChangeRequestStatus.pending:
-        return RedirectResponse(url=f"/child-change-requests/{request_id}", status_code=303)
+        return RedirectResponse(
+            url=f"/child-change-requests/{request_id}", status_code=303
+        )
 
     change_request.status = ChildProfileChangeRequestStatus.rejected
     change_request.review_note = (review_note or "").strip() or None
@@ -267,4 +293,6 @@ def reject_child_change_request(
     session.add(change_request)
     session.commit()
 
-    return RedirectResponse(url=f"/child-change-requests/{request_id}?notice=rejected", status_code=303)
+    return RedirectResponse(
+        url=f"/child-change-requests/{request_id}?notice=rejected", status_code=303
+    )

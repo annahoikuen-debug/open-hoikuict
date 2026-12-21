@@ -7,6 +7,7 @@ Redis キューから求解ジョブ・重帳票生成ジョブを取り出し�
 起動方法:
     python worker.py
 """
+
 from __future__ import annotations
 
 import logging
@@ -25,7 +26,9 @@ _running = True
 def _signal_handler(signum, frame):
     global _running
     del signum, frame
-    logger.info("シャットダウンシグナルを受信しました。処理中のジョブ完了を待機して終了します...")
+    logger.info(
+        "シャットダウンシグナルを受信しました。処理中のジョブ完了を待機して終了します..."
+    )
     _running = False
 
 
@@ -33,8 +36,8 @@ def run_worker():
     signal.signal(signal.SIGINT, _signal_handler)
     signal.signal(signal.SIGTERM, _signal_handler)
 
-    from tasks.queue import dequeue_solve_job, is_redis_available
     from shift_schedule.services.solve_jobs import process_next_solve_job
+    from tasks.queue import dequeue_solve_job, is_redis_available
 
     logger.info("open-hoikuict バックグラウンドワーカーを起動しました。")
     if not is_redis_available(force_check=True):
@@ -50,7 +53,9 @@ def run_worker():
                 idle_count = 0
                 logger.info("ジョブ %d を受信しました。求解処理を開始します...", job_id)
                 success = process_next_solve_job()
-                logger.info("ジョブ %d の処理が完了しました（成功: %s）", job_id, success)
+                logger.info(
+                    "ジョブ %d の処理が完了しました（成功: %s）", job_id, success
+                )
             else:
                 idle_count += 1
                 if idle_count % 30 == 0:

@@ -2,6 +2,7 @@
 
 Prometheus メトリクスおよび Kubernetes / クラウドコンテナ向け Liveness / Readiness プローブを提供します。
 """
+
 from __future__ import annotations
 
 import hmac
@@ -29,7 +30,7 @@ router = APIRouter(tags=["monitoring"])
 @router.get("/health/live")
 def liveness_probe() -> Dict[str, Any]:
     """コンテナ・プロセスの生存確認 (Liveness Probe).
-    
+
     プロセスがハングアップせずリクエストに応答できることを保証します。
     """
     return {
@@ -41,7 +42,7 @@ def liveness_probe() -> Dict[str, Any]:
 @router.get("/health/ready")
 def readiness_probe() -> JSONResponse:
     """サービス提供準備状況の確認 (Readiness Probe).
-    
+
     DB 接続、ストレージ書き込み、タスクキューの健全性を検証し、
     トラフィックを受け入れ可能か判定します。
     """
@@ -61,9 +62,13 @@ def readiness_probe() -> JSONResponse:
 
     # 2. ストレージ書き込み検証（実データ保存先を優先）
     try:
-        storage_root = (os.getenv("HOIKUICT_STORAGE_ROOT") or "storage").strip() or "storage"
+        storage_root = (
+            os.getenv("HOIKUICT_STORAGE_ROOT") or "storage"
+        ).strip() or "storage"
         os.makedirs(storage_root, exist_ok=True)
-        with tempfile.NamedTemporaryFile(dir=storage_root, prefix=".ready-", delete=True) as tf:
+        with tempfile.NamedTemporaryFile(
+            dir=storage_root, prefix=".ready-", delete=True
+        ) as tf:
             tf.write(b"health_check")
             tf.flush()
         checks["storage"] = {"status": "ok"}
@@ -89,17 +94,28 @@ def readiness_probe() -> JSONResponse:
     from rust_core_bridge import HOIKUICT_CORE_AVAILABLE
 
     try:
-        from vendor.nushift.shiftai.rust_bridge import RUST_CORE_AVAILABLE as NUSHIFT_CORE_AVAILABLE
+        from vendor.nushift.shiftai.rust_bridge import (
+            RUST_CORE_AVAILABLE as NUSHIFT_CORE_AVAILABLE,
+        )
     except Exception:
         NUSHIFT_CORE_AVAILABLE = False
 
     checks["rust_core"] = {
-        "status": "ok" if (HOIKUICT_CORE_AVAILABLE and NUSHIFT_CORE_AVAILABLE) else "fallback",
+        "status": "ok"
+        if (HOIKUICT_CORE_AVAILABLE and NUSHIFT_CORE_AVAILABLE)
+        else "fallback",
         "hoikuict_core": "loaded" if HOIKUICT_CORE_AVAILABLE else "fallback",
         "nushift_core": "loaded" if NUSHIFT_CORE_AVAILABLE else "fallback",
     }
 
-    http_status = status.HTTP_200_OK if is_healthy else status.HTTP_503_SERVICE_UNAVAILABLE
+    http_status = (
+        status.HTTP_200_OK if is_healthy else status.HTTP_503_SERVICE_UNAVAILABLE
+    )
+    if is_production():
+        return JSONResponse(
+            status_code=http_status,
+            content={"status": "ready" if is_healthy else "unhealthy"},
+        )
     return JSONResponse(
         status_code=http_status,
         content={
@@ -118,12 +134,17 @@ def _require_metrics_access(request: Request) -> None:
             presented = auth_header.removeprefix("Bearer ").strip()
             if hmac.compare_digest(presented, expected_token):
                 return
-        raise HTTPException(status_code=401, detail="メトリクス参照にはBearer認証が必要です")
+        raise HTTPException(
+            status_code=401, detail="メトリクス参照にはBearer認証が必要です"
+        )
     if is_production():
         principal = resolve_staff_principal(request)
         if principal is not None and principal.role == Role.ADMIN:
             return
-        raise HTTPException(status_code=401, detail="本番環境のメトリクス参照には管理者認証またはトークンが必要です")
+        raise HTTPException(
+            status_code=401,
+            detail="本番環境のメトリクス参照には管理者認証またはトークンが必要です",
+        )
 
 
 @router.get("/metrics")
@@ -139,7 +160,9 @@ def prometheus_metrics(request: Request) -> Response:
             session.exec(select(1)).first()
             facility_count = len(session.exec(select(Facility)).all())
             enrolled_children = len(
-                session.exec(select(Child).where(Child.status == ChildStatus.enrolled)).all()
+                session.exec(
+                    select(Child).where(Child.status == ChildStatus.enrolled)
+                ).all()
             )
     except Exception:
         db_ok = 0

@@ -4,8 +4,10 @@ from datetime import date, datetime
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
+import routers.children as children_module
+from child_profile_history import record_child_profile_history
 from models import (
     Child,
     ChildProfileChangeRequest,
@@ -17,8 +19,6 @@ from models import (
     ParentAccount,
     ParentAccountStatus,
 )
-from child_profile_history import record_child_profile_history
-import routers.children as children_module
 from testing_helpers import authenticate_mock_staff
 
 
@@ -38,7 +38,9 @@ class ChildProfileHistoryTests(unittest.TestCase):
             with Session(self.engine) as session:
                 yield session
 
-        self.app.dependency_overrides[children_module.get_session] = override_get_session
+        self.app.dependency_overrides[children_module.get_session] = (
+            override_get_session
+        )
         self.client = TestClient(self.app)
         authenticate_mock_staff(
             self.client,
@@ -168,7 +170,10 @@ class ChildProfileHistoryTests(unittest.TestCase):
     def test_parent_request_history_shows_requester_and_approver_separately(self):
         with Session(self.engine) as session:
             child = session.get(Child, self.child_id)
-            child.extra_data = {"allergy": ["小麦", "卵"], "medical_notes": "保護者申請で更新"}
+            child.extra_data = {
+                "allergy": ["小麦", "卵"],
+                "medical_notes": "保護者申請で更新",
+            }
             session.add(child)
             history = record_child_profile_history(
                 session,

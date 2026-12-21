@@ -18,7 +18,9 @@ from time_utils import utc_now
 class ParentPushSubscription(SQLModel, table=True):
     __tablename__ = "parent_push_subscriptions"
     __table_args__ = (
-        UniqueConstraint("endpoint_hash", name="uq_parent_push_subscription_endpoint_hash"),
+        UniqueConstraint(
+            "endpoint_hash", name="uq_parent_push_subscription_endpoint_hash"
+        ),
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
@@ -75,7 +77,9 @@ class ParentPushDeliveryTarget(SQLModel, table=True):
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
-    delivery_id: int = Field(foreign_key="parent_notification_deliveries.id", index=True)
+    delivery_id: int = Field(
+        foreign_key="parent_notification_deliveries.id", index=True
+    )
     subscription_id: int = Field(foreign_key="parent_push_subscriptions.id", index=True)
     status: ParentPushDeliveryTargetStatus = Field(
         default=ParentPushDeliveryTargetStatus.pending,

@@ -1,4 +1,5 @@
 """請求サイクル確定時の請求明細(BillingClaim)連動テスト (Phase 1 #1)。"""
+
 from __future__ import annotations
 
 from datetime import date
@@ -6,7 +7,7 @@ from datetime import date
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine
+from sqlmodel import Session, SQLModel, create_engine
 
 import child_records.models  # noqa: F401
 from auth import Role, StaffUser, get_current_staff_user

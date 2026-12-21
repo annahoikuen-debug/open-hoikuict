@@ -2,6 +2,7 @@
 
 一時ディレクトリで実行し、SECRET_KEY が 32 文字以上・例値と異なることを検証する。
 """
+
 from __future__ import annotations
 
 import os
@@ -13,7 +14,9 @@ from pathlib import Path
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "init_production_env.py"
 
 
-def _run(args: list[str], cwd: Path, env: dict[str, str] | None = None) -> subprocess.CompletedProcess:
+def _run(
+    args: list[str], cwd: Path, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess:
     merged_env = dict(os.environ)
     if env:
         merged_env.update(env)
@@ -47,13 +50,19 @@ def test_generate_creates_env_with_random_keys() -> None:
 
         # HOIKUICT_SECRET_KEY と HOIKUICT_LOGIN_THROTTLE_HMAC_KEY が置換されていること
         for key in ("HOIKUICT_SECRET_KEY", "HOIKUICT_LOGIN_THROTTLE_HMAC_KEY"):
-            assert f"{key}=replace-with" not in content, f"{key} がプレースホルダーのままです"
+            assert f"{key}=replace-with" not in content, (
+                f"{key} がプレースホルダーのままです"
+            )
             # 値を抽出
             for line in content.splitlines():
                 if line.startswith(f"{key}="):
                     value = line.split("=", 1)[1]
-                    assert len(value) >= 32, f"{key} の値が 32 文字未満です: {len(value)} 文字"
-                    assert value != "replace-with-32-plus-char-random-secret", f"{key} が例値のままです"
+                    assert len(value) >= 32, (
+                        f"{key} の値が 32 文字未満です: {len(value)} 文字"
+                    )
+                    assert value != "replace-with-32-plus-char-random-secret", (
+                        f"{key} が例値のままです"
+                    )
                     break
 
         # プレースホルダーが残っていないこと（2つのキーについては）
@@ -100,8 +109,12 @@ def test_check_mode_fails_with_placeholder() -> None:
         td_env.write_text(example.read_text(encoding="utf-8"), encoding="utf-8")
 
         result = _run(["--check", "--out", str(td_env)], cwd=td_path)
-        assert result.returncode == 1, "--check はプレースホルダーがある場合 fail するべきです"
-        assert "プレースホルダー" in result.stdout or "プレースホルダー" in result.stderr
+        assert result.returncode == 1, (
+            "--check はプレースホルダーがある場合 fail するべきです"
+        )
+        assert (
+            "プレースホルダー" in result.stdout or "プレースホルダー" in result.stderr
+        )
 
 
 def test_check_mode_passes_with_valid_env() -> None:
@@ -118,6 +131,10 @@ def test_check_mode_passes_with_valid_env() -> None:
         assert gen_result.returncode == 0, f"stderr: {gen_result.stderr}"
 
         # --check で検証（開発環境なので production 固有チェックはスキップされる）
-        check_result = _run(["--check", "--out", str(td_path / ".env")], cwd=td_path, env={"HOIKUICT_ENV": "development"})
+        check_result = _run(
+            ["--check", "--out", str(td_path / ".env")],
+            cwd=td_path,
+            env={"HOIKUICT_ENV": "development"},
+        )
         assert check_result.returncode == 0, f"stderr: {check_result.stderr}"
         assert "CHECK OK" in check_result.stdout

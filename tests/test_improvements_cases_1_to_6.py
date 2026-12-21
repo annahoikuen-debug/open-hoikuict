@@ -1,6 +1,7 @@
 """案1〜6の実装を検証する統合テストスイート。"""
 
 import os
+
 os.environ.setdefault("HOIKUICT_ENV", "development")
 os.environ.setdefault("HOIKUICT_ENABLE_MOCK_AUTH", "1")
 os.environ.setdefault("HOIKUICT_STAFF_AUTH_MODE", "mock")
@@ -8,10 +9,12 @@ os.environ.setdefault("HOIKUICT_PARENT_AUTH_MODE", "mock")
 os.environ.setdefault("HOIKUICT_CSRF_ENFORCE", "0")
 
 from datetime import date
+
 import pytest
 from starlette.testclient import TestClient
+
 from auth import Role
-from csrf import generate_csrf_token, CSRF_COOKIE_NAME
+from csrf import CSRF_COOKIE_NAME, generate_csrf_token
 from main import app
 from testing_helpers import authenticate_mock_staff
 
@@ -39,7 +42,9 @@ def test_case_1_pickup_snack_fallback(client: TestClient):
         },
         follow_redirects=False,
     )
-    assert r.status_code in (200, 302, 303), f"Expected success but got {r.status_code}: {r.text}"
+    assert r.status_code in (200, 302, 303), (
+        f"Expected success but got {r.status_code}: {r.text}"
+    )
 
 
 def test_case_2_daily_contact_bulk_approve(client: TestClient):
@@ -78,6 +83,7 @@ def test_case_4_attendance_checks_classroom_filter(client: TestClient):
 def test_case_5_zengin_preflight_alert(client: TestClient):
     """案5: 全銀事前チェックAPIが動作し、未転送チェックが実行されること。"""
     import uuid
+
     from database import get_session
     from models.core import User
 
@@ -103,14 +109,16 @@ def test_case_5_zengin_preflight_alert(client: TestClient):
 def test_case_6_bulk_health_checks(client: TestClient):
     """案6: クラス一括の午睡・健康チェックAPIが動作すること。"""
     authenticate_mock_staff(client, role=Role.CAN_EDIT, name="ひよこ組担任")
+    from sqlmodel import select
+
     from database import get_session
     from models.core import Child, ChildStatus
-    from sqlmodel import select
 
     session = next(get_session())
     real_child = session.exec(select(Child)).first()
     if not real_child:
         from models.core import ChildStatus
+
         real_child = Child(
             last_name="テスト",
             first_name="園児",

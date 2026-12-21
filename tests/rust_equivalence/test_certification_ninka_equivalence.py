@@ -16,8 +16,10 @@ from rust_equivalence.conftest import skip_if_unavailable
 def _py_fiscal_age(birth_date: date, fiscal_year: int) -> int:
     """ninka_transfer_service._fiscal_age の純粋再現。"""
     fiscal_start = date(fiscal_year, 4, 1)
-    age = fiscal_start.year - birth_date.year - (
-        (fiscal_start.month, fiscal_start.day) < (birth_date.month, birth_date.day)
+    age = (
+        fiscal_start.year
+        - birth_date.year
+        - ((fiscal_start.month, fiscal_start.day) < (birth_date.month, birth_date.day))
     )
     return min(5, max(0, age))
 
@@ -61,7 +63,11 @@ def _py_summarize(children: list[dict], fiscal_year: int, as_of: date) -> dict:
             classroom_ids[age].add(c["classroomId"])
 
     buckets = [
-        {"age": age, "childCount": child_counts[age], "classroomCount": len(classroom_ids[age])}
+        {
+            "age": age,
+            "childCount": child_counts[age],
+            "classroomCount": len(classroom_ids[age]),
+        }
         for age in sorted(child_counts)
     ]
     return {
@@ -116,7 +122,9 @@ CASES = [
     (
         "withdrawn_child_excluded",
         [
-            _to_rust_child(1, date(2024, 4, 2), date(2026, 4, 1), date(2026, 5, 1), 101),
+            _to_rust_child(
+                1, date(2024, 4, 2), date(2026, 4, 1), date(2026, 5, 1), 101
+            ),
             _to_rust_child(2, date(2024, 4, 2), date(2026, 4, 1), None, 101),
         ],
         2026,
@@ -125,7 +133,9 @@ CASES = [
     (
         "not_enrolled_excluded",
         [
-            _to_rust_child(1, date(2024, 4, 2), date(2026, 4, 1), None, 101, status="withdrawn"),
+            _to_rust_child(
+                1, date(2024, 4, 2), date(2026, 4, 1), None, 101, status="withdrawn"
+            ),
             _to_rust_child(2, date(2024, 4, 2), date(2026, 4, 1), None, 101),
         ],
         2026,
@@ -152,7 +162,9 @@ CASES = [
     (
         "age_5_cap",
         [
-            _to_rust_child(1, date(2020, 3, 31), date(2026, 4, 1), None, 101),  # would be 6, capped at 5
+            _to_rust_child(
+                1, date(2020, 3, 31), date(2026, 4, 1), None, 101
+            ),  # would be 6, capped at 5
         ],
         2026,
         date(2026, 6, 1),
@@ -160,7 +172,9 @@ CASES = [
     (
         "fiscal_year_boundary",
         [
-            _to_rust_child(1, date(2021, 4, 1), date(2026, 4, 1), None, 101),  # exactly age 5
+            _to_rust_child(
+                1, date(2021, 4, 1), date(2026, 4, 1), None, 101
+            ),  # exactly age 5
             _to_rust_child(2, date(2021, 4, 2), date(2026, 4, 1), None, 101),  # age 4
         ],
         2026,
@@ -169,8 +183,12 @@ CASES = [
 ]
 
 
-@pytest.mark.parametrize("case_name,children,fiscal_year,as_of", CASES, ids=[c[0] for c in CASES])
-def test_summarize_ninka_age_buckets_matches_python(core, case_name, children, fiscal_year, as_of):
+@pytest.mark.parametrize(
+    "case_name,children,fiscal_year,as_of", CASES, ids=[c[0] for c in CASES]
+)
+def test_summarize_ninka_age_buckets_matches_python(
+    core, case_name, children, fiscal_year, as_of
+):
     py = _py_summarize(children, fiscal_year, as_of)
 
     payload = {

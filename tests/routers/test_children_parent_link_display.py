@@ -4,8 +4,9 @@ from datetime import date
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine
+from sqlmodel import Session, SQLModel, create_engine
 
+import routers.children as children_module
 from auth import Role, StaffUser
 from child_records.models import ChildRecordSettingVersion
 from child_records.settings import default_config
@@ -22,7 +23,6 @@ from models import (
     ParentAccountStatus,
 )
 from time_utils import utc_now
-import routers.children as children_module
 
 
 class ChildrenParentLinkDisplayTests(unittest.TestCase):
@@ -49,8 +49,12 @@ class ChildrenParentLinkDisplayTests(unittest.TestCase):
         def override_get_current_staff_user():
             return self.current_user
 
-        self.app.dependency_overrides[children_module.get_session] = override_get_session
-        self.app.dependency_overrides[children_module.get_current_staff_user] = override_get_current_staff_user
+        self.app.dependency_overrides[children_module.get_session] = (
+            override_get_session
+        )
+        self.app.dependency_overrides[children_module.get_current_staff_user] = (
+            override_get_current_staff_user
+        )
         self.client = TestClient(self.app)
 
         with Session(self.engine) as session:
@@ -150,7 +154,7 @@ class ChildrenParentLinkDisplayTests(unittest.TestCase):
         self.assertIn("Class B", default_response.text)
         self.assertIn(f'href="/children/{self.child_id}"', default_response.text)
         self.assertIn("詳細", default_response.text)
-        self.assertIn(f'/children/{self.child_id}/edit', default_response.text)
+        self.assertIn(f"/children/{self.child_id}/edit", default_response.text)
         self.assertIn("表示項目を変更", default_response.text)
         self.assertIn("sticky right-0", default_response.text)
         self.assertIn("兄弟追加", default_response.text)
@@ -201,7 +205,9 @@ class ChildrenParentLinkDisplayTests(unittest.TestCase):
         self.assertIn("短時間", partial.text)
         self.assertIn("母</span>：就労", partial.text)
 
-        birth_desc_response = self.client.get("/children/?sort_by=birth_date&sort_order=desc")
+        birth_desc_response = self.client.get(
+            "/children/?sort_by=birth_date&sort_order=desc"
+        )
         self.assertEqual(birth_desc_response.status_code, 200)
         self.assertLess(
             birth_desc_response.text.find(f"/children/{self.child_id}/edit"),
@@ -254,7 +260,7 @@ class ChildrenParentLinkDisplayTests(unittest.TestCase):
         response = self.client.get("/children/?fields=family_name&fields=guardians")
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn(f'/children/{self.child_id}', response.text)
+        self.assertIn(f"/children/{self.child_id}", response.text)
         self.assertIn("詳細", response.text)
         self.assertNotIn(f"/children/{self.child_id}/edit", response.text)
 
@@ -263,7 +269,7 @@ class ChildrenParentLinkDisplayTests(unittest.TestCase):
         self.assertEqual(detail_response.status_code, 200)
         self.assertIn("家族一覧", detail_response.text)
         self.assertIn("Portal Account Name", detail_response.text)
-        self.assertIn(f'/children/{self.sibling_id}', detail_response.text)
+        self.assertIn(f"/children/{self.sibling_id}", detail_response.text)
 
     def test_non_manager_cannot_open_child_form(self):
         self.current_user = StaffUser(role=Role.CAN_EDIT, name="日常編集担当")
@@ -287,13 +293,13 @@ class ChildrenParentLinkDisplayTests(unittest.TestCase):
             response.text,
         )
 
-        denied = self.client.get(
-            f"/children/{self.child_id}?child_records_denied=1"
-        )
+        denied = self.client.get(f"/children/{self.child_id}?child_records_denied=1")
         self.assertEqual(denied.status_code, 200)
         self.assertIn("担当クラスまたは園児台帳管理権限", denied.text)
 
-    def test_all_staff_scope_shows_only_progress_record_link_to_non_assigned_staff(self):
+    def test_all_staff_scope_shows_only_progress_record_link_to_non_assigned_staff(
+        self,
+    ):
         config = default_config()
         config["access_policy"]["progress_record_view_scope"] = "all_staff"
         with Session(self.engine) as session:

@@ -1,17 +1,16 @@
 """Domain models extracted from models/core.py."""
 
+import uuid
 from datetime import date, datetime
 from enum import Enum
-import uuid
 from typing import TYPE_CHECKING, Any, List, Optional
 
 from sqlalchemy import JSON, UniqueConstraint
 from sqlmodel import Column, Field, Relationship, SQLModel
 
+from models.core import CareTimeCategory
 from security.crypto import EncryptedString, mask_account_number, mask_name_kana
 from time_utils import utc_now
-
-from models.core import CareTimeCategory
 
 if TYPE_CHECKING:
     from models.core import AttendanceRecord, Child, Family, User  # noqa: F401
@@ -90,14 +89,18 @@ class ExtendedCareCalculationSetting(SQLModel, table=True):
     mode: str = Field(default="legacy", max_length=32)
     category_aware_from: Optional[date] = Field(default=None, index=True)
     updated_at: datetime = Field(default_factory=utc_now)
-    updated_by_user_id: Optional[uuid.UUID] = Field(default=None, foreign_key="users.id")
+    updated_by_user_id: Optional[uuid.UUID] = Field(
+        default=None, foreign_key="users.id"
+    )
     updated_by_name: Optional[str] = Field(default=None, max_length=100)
 
 
 class ExtendedCareCharge(SQLModel, table=True):
     __tablename__ = "extended_care_charges"
     __table_args__ = (
-        UniqueConstraint("attendance_record_id", name="uq_extended_care_charge_attendance_record"),
+        UniqueConstraint(
+            "attendance_record_id", name="uq_extended_care_charge_attendance_record"
+        ),
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
@@ -112,7 +115,9 @@ class ExtendedCareCharge(SQLModel, table=True):
     auto_amount: int = Field(default=0)
     adjustment_amount: int = Field(default=0)
     final_amount: int = Field(default=0)
-    status: ExtendedCareChargeStatus = Field(default=ExtendedCareChargeStatus.draft, index=True)
+    status: ExtendedCareChargeStatus = Field(
+        default=ExtendedCareChargeStatus.draft, index=True
+    )
     adjustment_reason: Optional[str] = None
     confirmed_by: Optional[str] = None
     confirmed_at: Optional[datetime] = None
@@ -129,8 +134,12 @@ class ExtendedCareCharge(SQLModel, table=True):
         index=True,
     )
     transferred_by_name: Optional[str] = Field(default=None, max_length=100)
-    certification_id: Optional[int] = Field(default=None, foreign_key="child_care_certifications.id", index=True)
-    care_time_category_snapshot: Optional[CareTimeCategory] = Field(default=None, index=True)
+    certification_id: Optional[int] = Field(
+        default=None, foreign_key="child_care_certifications.id", index=True
+    )
+    care_time_category_snapshot: Optional[CareTimeCategory] = Field(
+        default=None, index=True
+    )
     calculation_version: str = Field(default="legacy_v1", max_length=32)
     fee_breakdown_json: Optional[str] = None
     actual_check_in_at: Optional[datetime] = None
@@ -145,7 +154,9 @@ class ExtendedCareCharge(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
 
-    attendance_record: Optional["AttendanceRecord"] = Relationship(back_populates="extended_care_charge")
+    attendance_record: Optional["AttendanceRecord"] = Relationship(
+        back_populates="extended_care_charge"
+    )
     child: Optional["Child"] = Relationship()
     rule: Optional[ExtendedCareFeeRule] = Relationship(back_populates="charges")
 
@@ -273,7 +284,9 @@ class BillingSetting(SQLModel, table=True):
         default_factory=lambda: ["1", "2"],
         sa_column=Column(JSON),
     )
-    collector_account_number: str = Field(sa_column=Column(EncryptedString(128), nullable=False))
+    collector_account_number: str = Field(
+        sa_column=Column(EncryptedString(128), nullable=False)
+    )
     code_type: str = Field(default="0", max_length=1)
     file_encoding: str = Field(default="cp932")
     line_separator: str = Field(default="CRLF")
@@ -291,12 +304,16 @@ class FamilyBillingProfile(SQLModel, table=True):
     __tablename__ = "family_billing_profiles"
     __table_args__ = (
         UniqueConstraint("family_id", name="uq_family_billing_profile_family"),
-        UniqueConstraint("customer_number", name="uq_family_billing_profile_customer_number"),
+        UniqueConstraint(
+            "customer_number", name="uq_family_billing_profile_customer_number"
+        ),
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     family_id: int = Field(foreign_key="families.id", index=True)
-    payment_method: BillingPaymentMethod = Field(default=BillingPaymentMethod.direct_debit)
+    payment_method: BillingPaymentMethod = Field(
+        default=BillingPaymentMethod.direct_debit
+    )
     direct_debit_status: DirectDebitStatus = Field(default=DirectDebitStatus.not_set)
     bank_code: Optional[str] = None
     bank_name_kana: Optional[str] = None
@@ -352,7 +369,9 @@ class BillingExemption(SQLModel, table=True):
 
     id: Optional[int] = Field(default=None, primary_key=True)
     child_id: int = Field(foreign_key="children.id", index=True)
-    fee_item_id: Optional[int] = Field(default=None, foreign_key="fee_items.id", index=True)
+    fee_item_id: Optional[int] = Field(
+        default=None, foreign_key="fee_items.id", index=True
+    )
     name: str = Field(default="減免措置")
     exemption_type: ExemptionType = Field(default=ExemptionType.full)
     discount_amount: int = Field(default=0)
@@ -388,11 +407,17 @@ class MealFeeRule(SQLModel, table=True):
 
     id: Optional[int] = Field(default=None, primary_key=True)
     name: str
-    calculation_type: MealFeeCalculationType = Field(default=MealFeeCalculationType.monthly_fixed)
+    calculation_type: MealFeeCalculationType = Field(
+        default=MealFeeCalculationType.monthly_fixed
+    )
     monthly_amount: Optional[int] = None
     unit_amount: Optional[int] = None
-    count_source: Optional[MealFeeCountSource] = Field(default=MealFeeCountSource.verification_then_check_in)
-    proration_policy: MealFeeProrationPolicy = Field(default=MealFeeProrationPolicy.none)
+    count_source: Optional[MealFeeCountSource] = Field(
+        default=MealFeeCountSource.verification_then_check_in
+    )
+    proration_policy: MealFeeProrationPolicy = Field(
+        default=MealFeeProrationPolicy.none
+    )
     proration_rounding: ProrationRounding = Field(default=ProrationRounding.round)
     valid_from: date
     valid_to: Optional[date] = None
@@ -402,7 +427,9 @@ class MealFeeRule(SQLModel, table=True):
 
 class BillingCycle(SQLModel, table=True):
     __tablename__ = "billing_cycles"
-    __table_args__ = (UniqueConstraint("year_month", name="uq_billing_cycle_year_month"),)
+    __table_args__ = (
+        UniqueConstraint("year_month", name="uq_billing_cycle_year_month"),
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     year_month: str = Field(index=True)
@@ -420,7 +447,11 @@ class BillingCycle(SQLModel, table=True):
 
 class BillingClaim(SQLModel, table=True):
     __tablename__ = "billing_claims"
-    __table_args__ = (UniqueConstraint("billing_cycle_id", "family_id", name="uq_billing_claim_cycle_family"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "billing_cycle_id", "family_id", name="uq_billing_claim_cycle_family"
+        ),
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     billing_cycle_id: int = Field(foreign_key="billing_cycles.id", index=True)
@@ -428,12 +459,16 @@ class BillingClaim(SQLModel, table=True):
     payment_method: BillingPaymentMethod
     total_amount: int = Field(default=0)
     status: BillingClaimStatus = Field(default=BillingClaimStatus.draft, index=True)
-    zengin_export_id: Optional[int] = Field(default=None, foreign_key="zengin_exports.id", index=True)
+    zengin_export_id: Optional[int] = Field(
+        default=None, foreign_key="zengin_exports.id", index=True
+    )
     exported_at: Optional[datetime] = None
     result_code: Optional[str] = None
     paid_at: Optional[datetime] = None
     failed_reason: Optional[str] = None
-    carried_over_to_claim_id: Optional[int] = Field(default=None, foreign_key="billing_claims.id")
+    carried_over_to_claim_id: Optional[int] = Field(
+        default=None, foreign_key="billing_claims.id"
+    )
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
 
@@ -447,8 +482,12 @@ class BillingChargeLine(SQLModel, table=True):
     child_id: Optional[int] = Field(default=None, foreign_key="children.id", index=True)
     source_type: BillingChargeSourceType
     source_date: Optional[date] = None
-    source_claim_id: Optional[int] = Field(default=None, foreign_key="billing_claims.id")
-    source_reference: Optional[str] = Field(default=None, max_length=120, unique=True, index=True)
+    source_claim_id: Optional[int] = Field(
+        default=None, foreign_key="billing_claims.id"
+    )
+    source_reference: Optional[str] = Field(
+        default=None, max_length=120, unique=True, index=True
+    )
     description: str
     quantity: int = Field(default=1)
     unit_label: Optional[str] = None
@@ -469,7 +508,9 @@ class ZenginExport(SQLModel, table=True):
     total_count: int = Field(default=0)
     total_amount: int = Field(default=0)
     status: ZenginExportStatus = Field(default=ZenginExportStatus.created, index=True)
-    superseded_by_export_id: Optional[int] = Field(default=None, foreign_key="zengin_exports.id")
+    superseded_by_export_id: Optional[int] = Field(
+        default=None, foreign_key="zengin_exports.id"
+    )
     reissue_reason: Optional[str] = None
     canceled_reason: Optional[str] = None
     canceled_by: Optional[str] = None
@@ -486,14 +527,20 @@ class ZenginExport(SQLModel, table=True):
     submitted_at: Optional[datetime] = None
     result_imported_at: Optional[datetime] = None
     content_hash: str
-    settings_snapshot: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    settings_snapshot: dict[str, Any] = Field(
+        default_factory=dict, sa_column=Column(JSON)
+    )
     created_by: str
     created_at: datetime = Field(default_factory=utc_now)
 
 
 class ZenginExportLine(SQLModel, table=True):
     __tablename__ = "zengin_export_lines"
-    __table_args__ = (UniqueConstraint("zengin_export_id", "billing_claim_id", name="uq_zengin_line_export_claim"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "zengin_export_id", "billing_claim_id", name="uq_zengin_line_export_claim"
+        ),
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     zengin_export_id: int = Field(foreign_key="zengin_exports.id", index=True)

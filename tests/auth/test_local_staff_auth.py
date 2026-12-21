@@ -1,7 +1,7 @@
-import os
 import io
-import unittest
+import os
 import re
+import unittest
 from contextlib import redirect_stdout
 from datetime import timedelta
 from unittest.mock import patch
@@ -9,7 +9,7 @@ from unittest.mock import patch
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import database
@@ -130,7 +130,9 @@ class LocalStaffAuthenticationTests(unittest.TestCase):
         self._captured_auth_mails = []
         self._auth_mail_patcher = patch(
             "routers.staff_auth.send_auth_mail",
-            side_effect=lambda **kw: self._captured_auth_mails.append(kw.get("body", "")),
+            side_effect=lambda **kw: self._captured_auth_mails.append(
+                kw.get("body", "")
+            ),
         )
         self._auth_mail_patcher.start()
 
@@ -179,7 +181,9 @@ class LocalStaffAuthenticationTests(unittest.TestCase):
         target_client = client or self.client
         if not self._captured_auth_mails:
             raise AssertionError("No MFA verification email captured")
-        match = re.search(r'([23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6})', self._captured_auth_mails[-1])
+        match = re.search(
+            r"([23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6})", self._captured_auth_mails[-1]
+        )
         if not match:
             raise AssertionError("Could not extract MFA code from email")
         return target_client.post(
@@ -504,7 +508,9 @@ class LocalStaffAuthenticationTests(unittest.TestCase):
         self.assertEqual(changed.status_code, 303)
         self.assertEqual(changed.headers["location"], "/staff/login?password_reset=1")
         self.assertEqual(
-            self.client.get("/protected", headers={"Accept": "application/json"}).status_code,
+            self.client.get(
+                "/protected", headers={"Accept": "application/json"}
+            ).status_code,
             401,
         )
 

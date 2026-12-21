@@ -7,7 +7,6 @@ from sqlmodel import Session, select
 from child_health_service import get_child_health_profile
 from models import Child, ParentMedicalResponse
 
-
 FIELDS = {
     "blood_type": "血液型",
     "primary_doctor_name": "かかりつけ医の名前",
@@ -24,7 +23,13 @@ XRAY_CHOICES = {
     "undecided": "今は決めません",
 }
 UNANSWERED = "未回答（事前承諾なし）"
-STATES = {"requested": "記入のお願い", "pending": "園で確認中", "approved": "園で確認済み", "returned": "書き直しのお願い", "superseded": "再回答済み"}
+STATES = {
+    "requested": "記入のお願い",
+    "pending": "園で確認中",
+    "approved": "園で確認済み",
+    "returned": "書き直しのお願い",
+    "superseded": "再回答済み",
+}
 
 
 def lock_child(session: Session, child_id: int) -> None:
@@ -33,7 +38,9 @@ def lock_child(session: Session, child_id: int) -> None:
         if not connection.connection.driver_connection.in_transaction:
             connection.exec_driver_sql("BEGIN IMMEDIATE")
     else:
-        session.exec(select(Child.id).where(Child.id == child_id).with_for_update()).first()
+        session.exec(
+            select(Child.id).where(Child.id == child_id).with_for_update()
+        ).first()
 
 
 def current_values(session, child_id):
@@ -42,26 +49,43 @@ def current_values(session, child_id):
 
 
 def latest_answer(session, child_id, parent_id):
-    return session.exec(select(ParentMedicalResponse).where(
-        ParentMedicalResponse.child_id == child_id,
-        ParentMedicalResponse.parent_account_id == parent_id,
-    ).order_by(ParentMedicalResponse.id.desc())).first()
+    return session.exec(
+        select(ParentMedicalResponse)
+        .where(
+            ParentMedicalResponse.child_id == child_id,
+            ParentMedicalResponse.parent_account_id == parent_id,
+        )
+        .order_by(ParentMedicalResponse.id.desc())
+    ).first()
 
 
 def latest_consent(session, child_id):
-    return session.exec(select(ParentMedicalResponse).where(
-        ParentMedicalResponse.child_id == child_id,
-        ParentMedicalResponse.submitted_at.is_not(None),
-    ).order_by(ParentMedicalResponse.submitted_at.desc(), ParentMedicalResponse.id.desc())).first()
+    return session.exec(
+        select(ParentMedicalResponse)
+        .where(
+            ParentMedicalResponse.child_id == child_id,
+            ParentMedicalResponse.submitted_at.is_not(None),
+        )
+        .order_by(
+            ParentMedicalResponse.submitted_at.desc(), ParentMedicalResponse.id.desc()
+        )
+    ).first()
 
 
 def revision(child_id, parent_id, values, latest, consent):
-    parts = [child_id, parent_id, values, (latest.id, latest.status) if latest else None,
-             (consent.id, consent.status) if consent else None]
+    parts = [
+        child_id,
+        parent_id,
+        values,
+        (latest.id, latest.status) if latest else None,
+        (consent.id, consent.status) if consent else None,
+    ]
     return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
 
 
-def diff_from_baseline(new: dict[str, str], last_approved: dict[str, str] | None) -> dict[str, str]:
+def diff_from_baseline(
+    new: dict[str, str], last_approved: dict[str, str] | None
+) -> dict[str, str]:
     """new と last_approved の差分（変更されたフィールドのみ）を返す。
 
     last_approved が None の場合は new の空でない値をすべて差分として返す。
@@ -69,17 +93,26 @@ def diff_from_baseline(new: dict[str, str], last_approved: dict[str, str] | None
     """
     if last_approved is None:
         return {key: value for key, value in new.items() if value != ""}
-    return {key: value for key, value in new.items() if value != last_approved.get(key, "")}
+    return {
+        key: value for key, value in new.items() if value != last_approved.get(key, "")
+    }
 
 
 def staff_medical_context(session, child_id):
-    return {"consent": latest_consent(session, child_id), "choices": XRAY_CHOICES,
-            "statuses": STATES, "unanswered": UNANSWERED}
+    return {
+        "consent": latest_consent(session, child_id),
+        "choices": XRAY_CHOICES,
+        "statuses": STATES,
+        "unanswered": UNANSWERED,
+    }
 
 
 def require_current(expected, supplied):
     if expected != supplied:
-        raise HTTPException(409, "内容が更新されました。画面を開き直して、最新の内容を確認してください。")
+        raise HTTPException(
+            409,
+            "内容が更新されました。画面を開き直して、最新の内容を確認してください。",
+        )
 
 
 def form_answers(form, baseline):
@@ -93,9 +126,16 @@ def form_answers(form, baseline):
         raise ValueError("血液型を選び直してください。")
     if form.get("clear_hospital") == "yes":
         answers["hospital_name"] = answers["hospital_phone"] = ""
-    elif answers["hospital_name"] != baseline["hospital_name"] and not str(form.get("hospital_phone") or "").strip():
+    elif (
+        answers["hospital_name"] != baseline["hospital_name"]
+        and not str(form.get("hospital_phone") or "").strip()
+    ):
         answers["hospital_phone"] = ""
-    if answers["hospital_phone"] and not answers["hospital_name"] and answers["hospital_phone"] != baseline["hospital_phone"]:
+    if (
+        answers["hospital_phone"]
+        and not answers["hospital_name"]
+        and answers["hospital_phone"] != baseline["hospital_phone"]
+    ):
         raise ValueError("搬送先の電話番号を入力した場合は、病院名も入力してください。")
     xray = form.get("xray_answer") or None
     if xray is not None and xray not in XRAY_CHOICES:

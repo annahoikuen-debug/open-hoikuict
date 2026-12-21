@@ -17,11 +17,19 @@ from typing import Any
 from uuid import uuid4
 
 from scripts.backup_validation import (
-    CURRENT_CONTRACT, POLICY_VERSION, BackupError, document_attachments, identifier,
-    load_contract, photo_check, portable_schedule, read_json, read_schedule_source,
-    safe_path, schema_check,
+    CURRENT_CONTRACT,
+    POLICY_VERSION,
+    BackupError,
+    document_attachments,
+    identifier,
+    load_contract,
+    photo_check,
+    portable_schedule,
+    read_json,
+    read_schedule_source,
+    safe_path,
+    schema_check,
 )
-
 
 BACKUP_FORMAT_VERSION = 2
 JST = timezone(timedelta(hours=9), name="JST")
@@ -31,10 +39,24 @@ ATTACHMENT_TABLES = {
 }
 CONTROL_FILES = {"COMPLETE", "FAILED.json", "SHA256SUMS"}
 BUSINESS_COUNT_TABLES = {
-    "children", "families", "guardians", "parent_accounts", "parent_child_links", "profile_photos",
-    "child_profile_histories", "child_profile_change_requests", "notices", "notice_attachments",
-    "messages", "message_attachments", "document_review_requests", "attendance_records",
-    "daily_contact_entries", "child_observation_logs", "plan_documents", "plan_revisions",
+    "children",
+    "families",
+    "guardians",
+    "parent_accounts",
+    "parent_child_links",
+    "profile_photos",
+    "child_profile_histories",
+    "child_profile_change_requests",
+    "notices",
+    "notice_attachments",
+    "messages",
+    "message_attachments",
+    "document_review_requests",
+    "attendance_records",
+    "daily_contact_entries",
+    "child_observation_logs",
+    "plan_documents",
+    "plan_revisions",
 }
 
 
@@ -79,7 +101,9 @@ def _iso_jst(value: datetime) -> str:
 def _sqlite_path_from_url(database_url: str) -> Path:
     prefix = "sqlite:///"
     if not database_url.startswith(prefix):
-        raise BackupError("HOIKUICT_DATABASE_URLはfile-based SQLiteである必要があります")
+        raise BackupError(
+            "HOIKUICT_DATABASE_URLはfile-based SQLiteである必要があります"
+        )
     raw_path = database_url[len(prefix) :].split("?", 1)[0].split("#", 1)[0]
     if not raw_path or raw_path == ":memory:" or raw_path.startswith("file:"):
         raise BackupError("memory DBまたはSQLite URIはbackup対象にできません")
@@ -127,8 +151,14 @@ def _assert_safe_layout(
     *, output_root: Path, main_db: Path, facility_db: Path, storage_root: Path
 ) -> None:
     resolved_output = output_root.resolve()
-    for source_root in {main_db.parent.resolve(), facility_db.parent.resolve(), storage_root.resolve()}:
-        if _is_within(resolved_output, source_root) or _is_within(source_root, resolved_output):
+    for source_root in {
+        main_db.parent.resolve(),
+        facility_db.parent.resolve(),
+        storage_root.resolve(),
+    }:
+        if _is_within(resolved_output, source_root) or _is_within(
+            source_root, resolved_output
+        ):
             raise BackupError(
                 "backup出力先をruntime DBまたはstorage配下に置くことはできません"
             )
@@ -152,14 +182,18 @@ def _copy_sqlite_database(source: Path, destination: Path) -> None:
     try:
         with closing(sqlite3.connect(destination)) as destination_connection:
             journal_mode = str(
-                destination_connection.execute("PRAGMA journal_mode=DELETE").fetchone()[0]
+                destination_connection.execute("PRAGMA journal_mode=DELETE").fetchone()[
+                    0
+                ]
             ).lower()
             if journal_mode != "delete":
                 raise BackupError(
                     f"backup DBをstandalone形式へ変換できませんでした: {destination}"
                 )
     except sqlite3.Error as exc:
-        raise BackupError(f"backup DBのjournal正規化に失敗しました: {destination}: {exc}") from exc
+        raise BackupError(
+            f"backup DBのjournal正規化に失敗しました: {destination}: {exc}"
+        ) from exc
     destination.chmod(stat.S_IRUSR | stat.S_IWUSR)
 
 
@@ -179,7 +213,9 @@ def _lock_sqlite_source_writes(database_paths: list[Path]):
             connection.execute("BEGIN IMMEDIATE")
         yield
     except sqlite3.Error as exc:
-        raise BackupError(f"backup用のSQLite書き込みlockを取得できません: {exc}") from exc
+        raise BackupError(
+            f"backup用のSQLite書き込みlockを取得できません: {exc}"
+        ) from exc
     finally:
         for connection in reversed(connections):
             try:
@@ -217,12 +253,16 @@ def _copy_attachment_tree(source_root: Path, destination_root: Path) -> None:
         destination.chmod(stat.S_IRUSR | stat.S_IWUSR)
 
 
-def _sqlite_integrity(database_path: Path, *, check_foreign_keys: bool) -> dict[str, Any]:
+def _sqlite_integrity(
+    database_path: Path, *, check_foreign_keys: bool
+) -> dict[str, Any]:
     try:
         with closing(
             sqlite3.connect(f"file:{database_path.as_posix()}?mode=ro", uri=True)
         ) as connection:
-            integrity_rows = [row[0] for row in connection.execute("PRAGMA integrity_check")]
+            integrity_rows = [
+                row[0] for row in connection.execute("PRAGMA integrity_check")
+            ]
             foreign_key_rows = (
                 [list(row) for row in connection.execute("PRAGMA foreign_key_check")]
                 if check_foreign_keys
@@ -255,7 +295,9 @@ def _table_counts(database_path: Path) -> dict[str, int]:
         for table_name in sorted(_table_names(connection)):
             escaped_name = table_name.replace('"', '""')
             counts[table_name] = int(
-                connection.execute(f'SELECT COUNT(*) FROM "{escaped_name}"').fetchone()[0]
+                connection.execute(f'SELECT COUNT(*) FROM "{escaped_name}"').fetchone()[
+                    0
+                ]
             )
     return counts
 
@@ -313,7 +355,11 @@ def _attachment_verification(database_path: Path, storage_root: Path) -> dict[st
                     missing.append(relative_text)
                     continue
                 actual_size = attachment_path.stat().st_size
-                if type(expected_size) is not int or expected_size < 0 or actual_size != expected_size:
+                if (
+                    type(expected_size) is not int
+                    or expected_size < 0
+                    or actual_size != expected_size
+                ):
                     size_mismatches.append(
                         {
                             "path": relative_text,
@@ -324,7 +370,9 @@ def _attachment_verification(database_path: Path, storage_root: Path) -> dict[st
 
             orphan_files = sorted(actual_files - references)
             results[table_name] = {
-                "status": "ok" if not (missing or size_mismatches or unsafe_paths) else "failed",
+                "status": "ok"
+                if not (missing or size_mismatches or unsafe_paths)
+                else "failed",
                 "database_rows": len(rows),
                 "actual_files": len(actual_files),
                 "missing": sorted(missing),
@@ -343,7 +391,9 @@ def _payload_inventory(backup_root: Path) -> list[dict[str, Any]]:
     for directory_name in ("db", "storage", "settings"):
         directory = backup_root / directory_name
         if directory.exists():
-            payload_paths.extend(path for path in directory.rglob("*") if path.is_file())
+            payload_paths.extend(
+                path for path in directory.rglob("*") if path.is_file()
+            )
     inventory = []
     for path in sorted(payload_paths):
         if path.is_symlink():
@@ -379,7 +429,9 @@ def _read_sha256sums(backup_root: Path) -> dict[str, str]:
     if not sums_path.is_file():
         raise BackupError("SHA256SUMSがありません")
     entries: dict[str, str] = {}
-    for line_number, line in enumerate(sums_path.read_text(encoding="utf-8").splitlines(), start=1):
+    for line_number, line in enumerate(
+        sums_path.read_text(encoding="utf-8").splitlines(), start=1
+    ):
         if not line:
             continue
         if "  " not in line:
@@ -394,13 +446,21 @@ def _read_sha256sums(backup_root: Path) -> dict[str, str]:
 
 
 def _verification_payload(
-    main_db: Path, facility_db: Path, storage_root: Path, *, contract_id: str | None = None,
+    main_db: Path,
+    facility_db: Path,
+    storage_root: Path,
+    *,
+    contract_id: str | None = None,
 ) -> dict[str, Any]:
-    schema = schema_check(main_db, facility_db, contract_id) if contract_id else {
-        "status": "unconfirmed", "reason": "legacy_contract_required"
-    }
+    schema = (
+        schema_check(main_db, facility_db, contract_id)
+        if contract_id
+        else {"status": "unconfirmed", "reason": "legacy_contract_required"}
+    )
     if schema["status"] == "failed":
-        raise BackupError("必須schemaが不足しています: " + ", ".join(schema["missing"][:12]))
+        raise BackupError(
+            "必須schemaが不足しています: " + ", ".join(schema["missing"][:12])
+        )
     main_integrity = _sqlite_integrity(main_db, check_foreign_keys=True)
     facility_integrity = _sqlite_integrity(facility_db, check_foreign_keys=False)
     attachments = _attachment_verification(main_db, storage_root)
@@ -416,9 +476,15 @@ def _verification_payload(
     if photos.get("orphan_photo_ids"):
         warnings.append(f"orphan photo {len(photos['orphan_photo_ids'])}件")
     if photos.get("historical_guardian_references"):
-        warnings.append("過去の保護者写真は画像の所有家族を基準に検査（現在の家族とは比較しない）")
-    ok = (main_integrity["ok"] and facility_integrity["ok"] and not attachment_failures
-          and photos["status"] != "failed")
+        warnings.append(
+            "過去の保護者写真は画像の所有家族を基準に検査（現在の家族とは比較しない）"
+        )
+    ok = (
+        main_integrity["ok"]
+        and facility_integrity["ok"]
+        and not attachment_failures
+        and photos["status"] != "failed"
+    )
     return {
         "status": "ok" if ok else "failed",
         "main_database": main_integrity,
@@ -432,19 +498,30 @@ def _verification_payload(
 
 def _provenance(config: BackupConfig) -> dict:
     git_sha = _validate_hex(config.git_sha, label="Git SHA", minimum=40, maximum=40)
-    compose = _validate_hex(config.compose_sha256, label="Compose SHA-256", minimum=64, maximum=64)
+    compose = _validate_hex(
+        config.compose_sha256, label="Compose SHA-256", minimum=64, maximum=64
+    )
     if set(git_sha) == {"0"} or set(compose) == {"0"}:
         raise BackupError("Git SHA・Compose hashのゼロ埋めは使用できません")
-    for label, value in (("app image", config.app_image), ("cloudflared image", config.cloudflared_image)):
+    for label, value in (
+        ("app image", config.app_image),
+        ("cloudflared image", config.cloudflared_image),
+    ):
         if not re.fullmatch(r"(?:[A-Za-z0-9_./:@-]+@)?sha256:[a-f0-9]{64}", value):
             raise BackupError(f"{label}には固定digest/IDが必要です")
         if set(value.rsplit(":", 1)[-1]) == {"0"}:
             raise BackupError(f"{label}が未設定です")
-    return {"git_sha": git_sha, "app_image": config.app_image,
-            "cloudflared_image": config.cloudflared_image, "compose_sha256": compose}
+    return {
+        "git_sha": git_sha,
+        "app_image": config.app_image,
+        "cloudflared_image": config.cloudflared_image,
+        "compose_sha256": compose,
+    }
 
 
-def _count_comparison(config: BackupConfig, counts: dict, facility_counts: dict) -> dict:
+def _count_comparison(
+    config: BackupConfig, counts: dict, facility_counts: dict
+) -> dict:
     if not 0 <= config.max_count_drop < 1:
         raise BackupError("件数減少しきい値は0以上1未満です")
     previous = config.previous_set
@@ -453,25 +530,45 @@ def _count_comparison(config: BackupConfig, counts: dict, facility_counts: dict)
         for path in config.output_root.glob("open-hoikuict_*"):
             if (path / "COMPLETE").exists():
                 manifest = read_json(path / "manifest.json")
-                if (manifest.get("environment") == config.environment
-                        and manifest.get("facility_ref") == config.facility_ref):
+                if (
+                    manifest.get("environment") == config.environment
+                    and manifest.get("facility_ref") == config.facility_ref
+                ):
                     candidates.append(path)
         previous = max(candidates, key=lambda path: path.name) if candidates else None
-    result = {"policy_id": f"business-count-drop-{config.max_count_drop:g}-v1",
-              "max_drop": config.max_count_drop, "approval_ref": config.count_change_ref or None}
+    result = {
+        "policy_id": f"business-count-drop-{config.max_count_drop:g}-v1",
+        "max_drop": config.max_count_drop,
+        "approval_ref": config.count_change_ref or None,
+    }
     if config.count_change_ref:
         identifier(config.count_change_ref, "件数変更承認ID")
     if previous is None:
         identifier(config.baseline_ref, "初回件数確認ID（--baseline-ref）")
         return {**result, "initial": True, "baseline_ref": config.baseline_ref}
     manifest = read_json(previous / "manifest.json")
-    verify_backup_set(previous, contract_id=config.schema_contract if manifest.get("format_version") == 1 else None)
-    if (manifest["environment"] != config.environment or manifest["facility_ref"] != config.facility_ref):
+    verify_backup_set(
+        previous,
+        contract_id=config.schema_contract
+        if manifest.get("format_version") == 1
+        else None,
+    )
+    if (
+        manifest["environment"] != config.environment
+        or manifest["facility_ref"] != config.facility_ref
+    ):
         raise BackupError("比較元の環境・施設が一致しません")
-    old = {"main": manifest["table_counts"],
-           "facility": manifest.get("facility_table_counts") or _table_counts(previous / "db/facility.sqlite")}
-    result.update(initial=False, backup_id=manifest["backup_id"], manifest_sha256=_sha256(previous / "manifest.json"),
-                  table_counts=old)
+    old = {
+        "main": manifest["table_counts"],
+        "facility": manifest.get("facility_table_counts")
+        or _table_counts(previous / "db/facility.sqlite"),
+    }
+    result.update(
+        initial=False,
+        backup_id=manifest["backup_id"],
+        manifest_sha256=_sha256(previous / "manifest.json"),
+        table_counts=old,
+    )
     _check_count_drop(result, {"main": counts, "facility": facility_counts})
     return result
 
@@ -488,7 +585,12 @@ def _check_count_drop(comparison: dict, counts: dict) -> None:
         identifier(comparison.get("baseline_ref"), "初回件数確認ID")
         return
     identifier(comparison.get("backup_id"), "前回backup ID")
-    _validate_hex(comparison.get("manifest_sha256", ""), label="前回manifest hash", minimum=64, maximum=64)
+    _validate_hex(
+        comparison.get("manifest_sha256", ""),
+        label="前回manifest hash",
+        minimum=64,
+        maximum=64,
+    )
     if comparison.get("approval_ref"):
         identifier(comparison["approval_ref"], "件数変更承認ID")
     old_counts = comparison.get("table_counts")
@@ -502,8 +604,14 @@ def _check_count_drop(comparison: dict, counts: dict) -> None:
                 raise BackupError("前回件数が不正です")
             if database == "main" and table not in BUSINESS_COUNT_TABLES:
                 continue
-            if value and counts[database].get(table, 0) < value * (1 - threshold) and not comparison.get("approval_ref"):
-                raise BackupError(f"前回からの件数減少がしきい値を超えました: {database}.{table}")
+            if (
+                value
+                and counts[database].get(table, 0) < value * (1 - threshold)
+                and not comparison.get("approval_ref")
+            ):
+                raise BackupError(
+                    f"前回からの件数減少がしきい値を超えました: {database}.{table}"
+                )
 
 
 def create_backup(config: BackupConfig) -> Path:
@@ -539,13 +647,20 @@ def create_backup(config: BackupConfig) -> Path:
     output_root.mkdir(parents=True, exist_ok=True)
     output_root.chmod(stat.S_IRWXU)
     estimate = main_db.stat().st_size + facility_db.stat().st_size + 65536
-    estimate += sum(path.stat().st_size for path in storage_root.rglob("*") if path.is_file())
-    previous_sizes = [sum(path.stat().st_size for path in folder.rglob("*") if path.is_file())
-                      for folder in output_root.glob("open-hoikuict_*") if (folder / "COMPLETE").is_file()]
+    estimate += sum(
+        path.stat().st_size for path in storage_root.rglob("*") if path.is_file()
+    )
+    previous_sizes = [
+        sum(path.stat().st_size for path in folder.rglob("*") if path.is_file())
+        for folder in output_root.glob("open-hoikuict_*")
+        if (folder / "COMPLETE").is_file()
+    ]
     required_free = 2 * max([estimate, *previous_sizes])
     free_bytes = shutil.disk_usage(output_root).free
     if free_bytes < required_free:
-        raise BackupError("backup保存先の空き容量が不足しています（見積量/既存setの2倍が必要）")
+        raise BackupError(
+            "backup保存先の空き容量が不足しています（見積量/既存setの2倍が必要）"
+        )
     partial_root = output_root / f".{backup_id}.partial"
     final_root = output_root / backup_id
     if partial_root.exists() or final_root.exists():
@@ -566,7 +681,8 @@ def create_backup(config: BackupConfig) -> Path:
             _copy_sqlite_database(facility_db, backup_facility_db)
             _copy_attachment_tree(storage_root, backup_storage)
             schedule, settings_source = read_schedule_source(
-                (config.control_dir or main_db.parent / "backup-control") / "schedule.json"
+                (config.control_dir or main_db.parent / "backup-control")
+                / "schedule.json"
             )
             (partial_root / "settings").mkdir(mode=stat.S_IRWXU)
             _write_json(partial_root / "settings/backup-schedule.json", schedule)
@@ -598,13 +714,19 @@ def create_backup(config: BackupConfig) -> Path:
             "facility_ref": config.facility_ref,
             "provenance": provenance,
             "verification_policy_version": POLICY_VERSION,
-            "schema_contract": {"contract_id": config.schema_contract, "sha256": contract_hash},
+            "schema_contract": {
+                "contract_id": config.schema_contract,
+                "sha256": contract_hash,
+            },
             "recovery_kit_ref": config.recovery_kit_ref,
             "actor_ref": config.actor_ref,
             "retention_class": config.retention_class,
             "settings_source": settings_source,
             "count_comparison": comparison,
-            "capacity": {"free_bytes": free_bytes, "required_free_bytes": required_free},
+            "capacity": {
+                "free_bytes": free_bytes,
+                "required_free_bytes": required_free,
+            },
             "converted_from": config.converted_from,
             "sqlite_version": sqlite3.sqlite_version,
             "source": {
@@ -622,9 +744,18 @@ def create_backup(config: BackupConfig) -> Path:
             "files": _payload_inventory(partial_root),
         }
         manifest["attachment_totals"] = {
-            "database_records": sum(value.get("database_rows", 0) for value in verification["attachments"].values()),
-            "files": sum(entry["path"].startswith("storage/") for entry in manifest["files"]),
-            "bytes": sum(entry["bytes"] for entry in manifest["files"] if entry["path"].startswith("storage/")),
+            "database_records": sum(
+                value.get("database_rows", 0)
+                for value in verification["attachments"].values()
+            ),
+            "files": sum(
+                entry["path"].startswith("storage/") for entry in manifest["files"]
+            ),
+            "bytes": sum(
+                entry["bytes"]
+                for entry in manifest["files"]
+                if entry["path"].startswith("storage/")
+            ),
         }
         _write_json(partial_root / "manifest.json", manifest)
         _write_json(partial_root / "verification.json", verification)
@@ -650,34 +781,69 @@ def create_backup(config: BackupConfig) -> Path:
 
 
 def verify_backup_set(
-    backup_root: Path, *, contract_id: str | None = None, _creating_id: str | None = None,
+    backup_root: Path,
+    *,
+    contract_id: str | None = None,
+    _creating_id: str | None = None,
 ) -> dict[str, Any]:
     try:
-        return _verify_backup_set(backup_root, contract_id=contract_id, creating_id=_creating_id)
+        return _verify_backup_set(
+            backup_root, contract_id=contract_id, creating_id=_creating_id
+        )
     except BackupError:
         raise
-    except (OSError, sqlite3.Error, ValueError, TypeError, KeyError, AttributeError) as exc:
-        raise BackupError("backup検査に失敗しました（形式・DB・fileを確認してください）") from exc
+    except (
+        OSError,
+        sqlite3.Error,
+        ValueError,
+        TypeError,
+        KeyError,
+        AttributeError,
+    ) as exc:
+        raise BackupError(
+            "backup検査に失敗しました（形式・DB・fileを確認してください）"
+        ) from exc
 
 
-def convert_legacy(backup_set: Path, *, output_root: Path, contract_id: str,
-                   recovery_kit_ref: str, actor_ref: str, baseline_ref: str) -> Path:
+def convert_legacy(
+    backup_set: Path,
+    *,
+    output_root: Path,
+    contract_id: str,
+    recovery_kit_ref: str,
+    actor_ref: str,
+    baseline_ref: str,
+) -> Path:
     result = verify_backup_set(backup_set, contract_id=contract_id)
     if result["format_version"] != 1:
         raise BackupError("変換対象は形式1に限ります")
     manifest = read_json(backup_set / "manifest.json")
-    return create_backup(BackupConfig(
-        output_root=output_root, database_url=f"sqlite:///{(backup_set / 'db/hoikuict.db').resolve()}",
-        facility_db=backup_set / "db/facility.sqlite", storage_root=backup_set / "storage",
-        **manifest["provenance"], environment=manifest["environment"], facility_ref=manifest["facility_ref"],
-        schema_contract=contract_id, recovery_kit_ref=recovery_kit_ref, actor_ref=actor_ref,
-        baseline_ref=baseline_ref, quiesced=True,
-        converted_from={"backup_id": result["backup_id"], "manifest_sha256": result["manifest_sha256"],
-                        "settings_continuity": "unconfirmed_default_disabled"},
-    ))
+    return create_backup(
+        BackupConfig(
+            output_root=output_root,
+            database_url=f"sqlite:///{(backup_set / 'db/hoikuict.db').resolve()}",
+            facility_db=backup_set / "db/facility.sqlite",
+            storage_root=backup_set / "storage",
+            **manifest["provenance"],
+            environment=manifest["environment"],
+            facility_ref=manifest["facility_ref"],
+            schema_contract=contract_id,
+            recovery_kit_ref=recovery_kit_ref,
+            actor_ref=actor_ref,
+            baseline_ref=baseline_ref,
+            quiesced=True,
+            converted_from={
+                "backup_id": result["backup_id"],
+                "manifest_sha256": result["manifest_sha256"],
+                "settings_continuity": "unconfirmed_default_disabled",
+            },
+        )
+    )
 
 
-def _verify_backup_set(backup_root: Path, *, contract_id: str | None, creating_id: str | None) -> dict:
+def _verify_backup_set(
+    backup_root: Path, *, contract_id: str | None, creating_id: str | None
+) -> dict:
     if backup_root.is_symlink():
         raise BackupError("backup setにsymbolic linkは使えません")
     backup_root = backup_root.expanduser().resolve()
@@ -688,7 +854,9 @@ def _verify_backup_set(backup_root: Path, *, contract_id: str | None, creating_i
     if not creating_id and (not complete_path.is_file() or complete_path.is_symlink()):
         raise BackupError("COMPLETE markerがない未完了backupです")
     try:
-        complete_backup_id = creating_id or complete_path.read_text(encoding="utf-8").strip()
+        complete_backup_id = (
+            creating_id or complete_path.read_text(encoding="utf-8").strip()
+        )
     except OSError as exc:
         raise BackupError(f"COMPLETE markerを読み取れません: {exc}") from exc
     if complete_backup_id != expected_id:
@@ -696,7 +864,12 @@ def _verify_backup_set(backup_root: Path, *, contract_id: str | None, creating_i
 
     actual_files = _all_regular_files(backup_root)
     entries = _read_sha256sums(backup_root)
-    if not {"manifest.json", "verification.json", "db/hoikuict.db", "db/facility.sqlite"} <= set(entries):
+    if not {
+        "manifest.json",
+        "verification.json",
+        "db/hoikuict.db",
+        "db/facility.sqlite",
+    } <= set(entries):
         raise BackupError("必須fileがSHA256SUMSにありません")
     if set(entries) & CONTROL_FILES:
         raise BackupError("管理fileをSHA256SUMSの対象にできません")
@@ -726,17 +899,26 @@ def _verify_backup_set(backup_root: Path, *, contract_id: str | None, creating_i
     gaps = []
     if manifest.get("files") != _payload_inventory(backup_root):
         raise BackupError("payload一覧・size・hashがmanifestと一致しません")
-    if set(entries) != {entry["path"] for entry in manifest["files"]} | {"manifest.json", "verification.json"}:
+    if set(entries) != {entry["path"] for entry in manifest["files"]} | {
+        "manifest.json",
+        "verification.json",
+    }:
         raise BackupError("SHA256SUMSとmanifestの対象が一致しません")
     if version == 2:
         if manifest.get("status") != "complete":
             raise BackupError("manifestの完了状態が不正です")
-        started = datetime.fromisoformat(manifest["started_at_utc"].replace("Z", "+00:00"))
-        finished = datetime.fromisoformat(manifest["finished_at_utc"].replace("Z", "+00:00"))
+        started = datetime.fromisoformat(
+            manifest["started_at_utc"].replace("Z", "+00:00")
+        )
+        finished = datetime.fromisoformat(
+            manifest["finished_at_utc"].replace("Z", "+00:00")
+        )
         if started.tzinfo is None or finished.tzinfo is None or finished < started:
             raise BackupError("backupの取得時刻が不正です")
-        if (datetime.fromisoformat(manifest["started_at_jst"]) != started
-                or datetime.fromisoformat(manifest["finished_at_jst"]) != finished):
+        if (
+            datetime.fromisoformat(manifest["started_at_jst"]) != started
+            or datetime.fromisoformat(manifest["finished_at_jst"]) != finished
+        ):
             raise BackupError("backup取得時刻のUTC/JSTが一致しません")
         contract_record = manifest["schema_contract"]
         stored_contract = contract_record["contract_id"]
@@ -744,10 +926,20 @@ def _verify_backup_set(backup_root: Path, *, contract_id: str | None, creating_i
             raise BackupError("指定したschema契約がbackupと異なります")
         contract_id = stored_contract
         _, contract_hash = load_contract(contract_id)
-        if contract_hash != contract_record["sha256"] or manifest.get("verification_policy_version") != POLICY_VERSION:
+        if (
+            contract_hash != contract_record["sha256"]
+            or manifest.get("verification_policy_version") != POLICY_VERSION
+        ):
             raise BackupError("schema契約・検査基準版が一致しません")
-        _provenance(BackupConfig(output_root=backup_root, database_url="", facility_db=facility_db,
-                                 storage_root=storage_root, **manifest["provenance"]))
+        _provenance(
+            BackupConfig(
+                output_root=backup_root,
+                database_url="",
+                facility_db=facility_db,
+                storage_root=storage_root,
+                **manifest["provenance"],
+            )
+        )
         identifier(manifest["recovery_kit_ref"], "recovery kit ID")
         identifier(manifest["actor_ref"], "実施者/job ID")
         if manifest["retention_class"] not in ("daily", "monthly", "change"):
@@ -757,19 +949,32 @@ def _verify_backup_set(backup_root: Path, *, contract_id: str | None, creating_i
         portable_schedule(read_json(backup_root / "settings/backup-schedule.json"))
         if manifest["facility_table_counts"] != _table_counts(facility_db):
             raise BackupError("施設文例table件数がmanifestと一致しません")
-        _check_count_drop(manifest["count_comparison"],
-                          {"main": _table_counts(main_db), "facility": _table_counts(facility_db)})
+        _check_count_drop(
+            manifest["count_comparison"],
+            {"main": _table_counts(main_db), "facility": _table_counts(facility_db)},
+        )
     else:
         gaps = ["schedule_not_saved", "legacy_provenance_and_baseline_require_review"]
         if not contract_id:
             gaps.append("application_schema_and_photos_not_verified")
-    verification = _verification_payload(main_db, facility_db, storage_root, contract_id=contract_id)
+    verification = _verification_payload(
+        main_db, facility_db, storage_root, contract_id=contract_id
+    )
     if verification["status"] != "ok":
         raise BackupError("再検査でDBまたは添付の不整合を検出しました")
     if version == 2 and manifest["attachment_totals"] != {
-        "database_records": sum(value.get("database_rows", 0) for value in verification["attachments"].values()),
-        "files": sum(entry["path"].startswith("storage/") for entry in manifest["files"]),
-        "bytes": sum(entry["bytes"] for entry in manifest["files"] if entry["path"].startswith("storage/")),
+        "database_records": sum(
+            value.get("database_rows", 0)
+            for value in verification["attachments"].values()
+        ),
+        "files": sum(
+            entry["path"].startswith("storage/") for entry in manifest["files"]
+        ),
+        "bytes": sum(
+            entry["bytes"]
+            for entry in manifest["files"]
+            if entry["path"].startswith("storage/")
+        ),
     }:
         raise BackupError("添付の集計がmanifestと一致しません")
     expected_counts = manifest.get("table_counts")
@@ -786,8 +991,12 @@ def _verify_backup_set(backup_root: Path, *, contract_id: str | None, creating_i
         "manifest_sha256": _sha256(backup_root / "manifest.json"),
         "files_verified": len(entries),
         "verification": verification,
-        "stages": {"acquired": "passed", "verified": "passed" if version == 2 else "unconfirmed",
-                   "replicated": "unconfirmed", "restored": "unconfirmed"},
+        "stages": {
+            "acquired": "passed",
+            "verified": "passed" if version == 2 else "unconfirmed",
+            "replicated": "unconfirmed",
+            "restored": "unconfirmed",
+        },
         "legacy_gaps": gaps,
         "consistency": manifest.get("source", {}).get("method", "unknown"),
     }
@@ -801,9 +1010,13 @@ def _build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     create_parser = subparsers.add_parser("create", help="backup setを作成します")
-    create_parser.add_argument("--format-version", type=int, choices=(1, 2),
-                               default=os.getenv("HOIKUICT_BACKUP_FORMAT_VERSION", "1"),
-                               help="従来の取得は1。復旧用設定の準備後に2を明示します")
+    create_parser.add_argument(
+        "--format-version",
+        type=int,
+        choices=(1, 2),
+        default=os.getenv("HOIKUICT_BACKUP_FORMAT_VERSION", "1"),
+        help="従来の取得は1。復旧用設定の準備後に2を明示します",
+    )
     create_parser.add_argument("--output-root", type=Path, required=True)
     create_parser.add_argument(
         "--database-url",
@@ -812,7 +1025,9 @@ def _build_parser() -> argparse.ArgumentParser:
     create_parser.add_argument(
         "--facility-db",
         type=Path,
-        default=Path(os.getenv("HOIKU_FACILITY_BUNREI_DB_PATH", "data/facility.sqlite")),
+        default=Path(
+            os.getenv("HOIKU_FACILITY_BUNREI_DB_PATH", "data/facility.sqlite")
+        ),
     )
     create_parser.add_argument(
         "--storage-root",
@@ -823,13 +1038,24 @@ def _build_parser() -> argparse.ArgumentParser:
     create_parser.add_argument("--app-image", required=True)
     create_parser.add_argument("--compose-sha256", required=True)
     create_parser.add_argument("--cloudflared-image", default="unknown")
-    create_parser.add_argument("--control-dir", type=Path,
-                               default=Path(os.environ["HOIKUICT_BACKUP_CONTROL_DIR"]) if os.getenv("HOIKUICT_BACKUP_CONTROL_DIR") else None)
+    create_parser.add_argument(
+        "--control-dir",
+        type=Path,
+        default=Path(os.environ["HOIKUICT_BACKUP_CONTROL_DIR"])
+        if os.getenv("HOIKUICT_BACKUP_CONTROL_DIR")
+        else None,
+    )
     create_parser.add_argument("--schema-contract", default=CURRENT_CONTRACT)
-    create_parser.add_argument("--recovery-kit-ref", default=os.getenv("HOIKUICT_BACKUP_RECOVERY_KIT_REF", ""))
+    create_parser.add_argument(
+        "--recovery-kit-ref", default=os.getenv("HOIKUICT_BACKUP_RECOVERY_KIT_REF", "")
+    )
     create_parser.add_argument("--actor-ref", default="")
-    create_parser.add_argument("--retention-class", choices=("daily", "monthly", "change"), default="daily")
-    create_parser.add_argument("--baseline-ref", default=os.getenv("HOIKUICT_BACKUP_BASELINE_REF", ""))
+    create_parser.add_argument(
+        "--retention-class", choices=("daily", "monthly", "change"), default="daily"
+    )
+    create_parser.add_argument(
+        "--baseline-ref", default=os.getenv("HOIKUICT_BACKUP_BASELINE_REF", "")
+    )
     create_parser.add_argument("--count-change-ref", default="")
     create_parser.add_argument("--max-count-drop", type=float, default=0.2)
     create_parser.add_argument("--previous-set", type=Path)
@@ -851,17 +1077,27 @@ def _build_parser() -> argparse.ArgumentParser:
     verify_parser = subparsers.add_parser("verify", help="backup setを再検査します")
     verify_parser.add_argument("backup_set", type=Path)
     verify_parser.add_argument("--json", action="store_true", dest="as_json")
-    verify_parser.add_argument("--schema-contract", help="形式1の追加検査に使う登録済み契約ID")
+    verify_parser.add_argument(
+        "--schema-contract", help="形式1の追加検査に使う登録済み契約ID"
+    )
 
-    restore_parser = subparsers.add_parser("prepare-restore", help="新しい隔離先だけに復元し認証・待機配送を失効します")
+    restore_parser = subparsers.add_parser(
+        "prepare-restore", help="新しい隔離先だけに復元し認証・待機配送を失効します"
+    )
     restore_parser.add_argument("backup_set", type=Path)
     restore_parser.add_argument("--destination", type=Path, required=True)
     restore_parser.add_argument("--incident-ref", required=True)
     restore_parser.add_argument("--recovery-kit-ref", default="")
     restore_parser.add_argument("--schema-contract")
-    restore_parser.add_argument("--isolated", action="store_true", required=True,
-                                help="復元先が外部送信・公開経路から隔離されていることを確認します")
-    convert_parser = subparsers.add_parser("convert-legacy", help="形式1を追加検査し新しい形式2 setへ変換します")
+    restore_parser.add_argument(
+        "--isolated",
+        action="store_true",
+        required=True,
+        help="復元先が外部送信・公開経路から隔離されていることを確認します",
+    )
+    convert_parser = subparsers.add_parser(
+        "convert-legacy", help="形式1を追加検査し新しい形式2 setへ変換します"
+    )
     convert_parser.add_argument("backup_set", type=Path)
     convert_parser.add_argument("--output-root", type=Path, required=True)
     convert_parser.add_argument("--schema-contract", required=True)
@@ -877,6 +1113,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "create":
             from scripts.backup_format import create_operational_backup
+
             backup_path = create_operational_backup(
                 BackupConfig(
                     output_root=args.output_root,
@@ -905,7 +1142,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"backupを作成しました: {backup_path}")
             return 0
         if args.command == "verify":
-            result = verify_backup_set(args.backup_set, contract_id=args.schema_contract)
+            result = verify_backup_set(
+                args.backup_set, contract_id=args.schema_contract
+            )
             if args.as_json:
                 print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
             else:
@@ -915,19 +1154,32 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 if result["legacy_gaps"]:
                     print("形式1の未確認項目: " + ", ".join(result["legacy_gaps"]))
-                    print("基本検査の成功です。追加検査・設定再準備と複製・復元試験を確認してください。")
+                    print(
+                        "基本検査の成功です。追加検査・設定再準備と複製・復元試験を確認してください。"
+                    )
             return 0
         if args.command == "prepare-restore":
             from scripts.backup_recovery import prepare_restore
-            result = prepare_restore(args.backup_set, args.destination, incident_ref=args.incident_ref,
-                                     contract_id=args.schema_contract, recovery_kit_ref=args.recovery_kit_ref,
-                                     isolated=args.isolated)
+
+            result = prepare_restore(
+                args.backup_set,
+                args.destination,
+                incident_ref=args.incident_ref,
+                contract_id=args.schema_contract,
+                recovery_kit_ref=args.recovery_kit_ref,
+                isolated=args.isolated,
+            )
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0
         if args.command == "convert-legacy":
-            path = convert_legacy(args.backup_set, output_root=args.output_root, contract_id=args.schema_contract,
-                                  recovery_kit_ref=args.recovery_kit_ref, actor_ref=args.actor_ref,
-                                  baseline_ref=args.baseline_ref)
+            path = convert_legacy(
+                args.backup_set,
+                output_root=args.output_root,
+                contract_id=args.schema_contract,
+                recovery_kit_ref=args.recovery_kit_ref,
+                actor_ref=args.actor_ref,
+                baseline_ref=args.baseline_ref,
+            )
             print(f"新しいbackupを作成しました: {path}")
             return 0
     except BackupError as exc:

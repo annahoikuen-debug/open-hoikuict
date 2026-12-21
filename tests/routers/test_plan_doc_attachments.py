@@ -1,18 +1,19 @@
 """指導案（日案・月案）図表・画像添付機能 (P2-2) のテスト。"""
+
 import io
 import unittest
-from PIL import Image
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from PIL import Image
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine
+from sqlmodel import Session, SQLModel, create_engine
 
 import child_records.models  # noqa: F401
+import plan_docs.routers.documents as plan_docs_documents_router_module
 from plan_docs.auth_adapter import Role, StaffUser, resolve_plan_docs_staff_user
 from plan_docs.contracts import DocumentStatus, DocumentType
 from plan_docs.db_models import PlanDocumentAttachmentRow, PlanDocumentRow
-import plan_docs.routers.documents as plan_docs_documents_router_module
 from plan_docs.services.daily_export_layout import render_daily_plan_pdf
 from plan_docs.store import SqlModelDocumentRepository, get_document_repository
 
@@ -116,7 +117,9 @@ class PlanDocAttachmentsTests(unittest.TestCase):
         self.assertEqual(items[0]["caption"], "園庭散歩マップ")
 
         # 4. 画像バイナリ配信
-        resp_img = client.get(f"/plans/documents/{self.document_id}/attachments/{att_id}")
+        resp_img = client.get(
+            f"/plans/documents/{self.document_id}/attachments/{att_id}"
+        )
         self.assertEqual(resp_img.status_code, 200)
         self.assertEqual(resp_img.headers["content-type"], "image/png")
         self.assertEqual(resp_img.content, png_bytes)

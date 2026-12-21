@@ -1,6 +1,6 @@
 import os
-from ipaddress import ip_network
 from importlib.util import find_spec
+from ipaddress import ip_network
 from urllib.parse import urlsplit
 
 from starlette.websockets import WebSocket
@@ -349,6 +349,7 @@ def _validate_production_webpush_configuration() -> None:
     import base64
     import hmac
     from pathlib import Path
+
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric import ec
 

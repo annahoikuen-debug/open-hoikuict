@@ -16,7 +16,7 @@ from fastapi import FastAPI, WebSocket
 from fastapi.responses import HTMLResponse
 from fastapi.testclient import TestClient
 
-from rate_limiter import RateLimiter, check_rate_limit, DEFAULT_RATE_LIMITER
+from rate_limiter import DEFAULT_RATE_LIMITER, RateLimiter, check_rate_limit
 from security_headers import SecurityHeadersMiddleware, build_csp_header
 
 
@@ -211,9 +211,7 @@ def test_check_rate_limit_raises_429():
     limiter = RateLimiter(max_requests=1, window_seconds=60)
     limiter.check("key-429")
     with pytest.raises(HTTPException) as exc_info:
-        check_rate_limit(
-            "key-429", max_requests=1, window_seconds=60, limiter=limiter
-        )
+        check_rate_limit("key-429", max_requests=1, window_seconds=60, limiter=limiter)
     assert exc_info.value.status_code == 429
 
 

@@ -4,11 +4,15 @@ from datetime import date, datetime
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
+import routers.care_certifications as care_router_module
 from auth import Role, StaffUser
 from child_care_certification_service import effective_certification
-from extended_care_fee_service import recalculate_attendance_charge, resolve_calculation_context
+from extended_care_fee_service import (
+    recalculate_attendance_charge,
+    resolve_calculation_context,
+)
 from family_support import apply_family_shared_data, build_family_payload
 from models import (
     AttendanceRecord,
@@ -22,7 +26,6 @@ from models import (
     ExtendedCareFeeRule,
     Family,
 )
-import routers.care_certifications as care_router_module
 
 
 class CareCertificationTests(unittest.TestCase):
@@ -49,8 +52,12 @@ class CareCertificationTests(unittest.TestCase):
         def override_current_user():
             return self.current_user
 
-        self.app.dependency_overrides[care_router_module.get_session] = override_get_session
-        self.app.dependency_overrides[care_router_module.get_current_staff_user] = override_current_user
+        self.app.dependency_overrides[care_router_module.get_session] = (
+            override_get_session
+        )
+        self.app.dependency_overrides[care_router_module.get_current_staff_user] = (
+            override_current_user
+        )
         self.client = TestClient(self.app)
 
         with Session(self.engine) as session:
@@ -58,8 +65,18 @@ class CareCertificationTests(unittest.TestCase):
                 family_name="検証家",
                 shared_profile={
                     "guardians": [
-                        {"order": 1, "last_name": "検証", "first_name": "母", "relationship": "母"},
-                        {"order": 2, "last_name": "検証", "first_name": "父", "relationship": "父"},
+                        {
+                            "order": 1,
+                            "last_name": "検証",
+                            "first_name": "母",
+                            "relationship": "母",
+                        },
+                        {
+                            "order": 2,
+                            "last_name": "検証",
+                            "first_name": "父",
+                            "relationship": "父",
+                        },
                     ]
                 },
             )
@@ -98,9 +115,14 @@ class CareCertificationTests(unittest.TestCase):
         self.assertEqual(response.status_code, 303)
         with Session(self.engine) as session:
             certification = session.exec(select(ChildCareCertification)).one()
-            reasons = session.exec(select(ChildCareNeedReason).order_by(ChildCareNeedReason.guardian_order)).all()
+            reasons = session.exec(
+                select(ChildCareNeedReason).order_by(ChildCareNeedReason.guardian_order)
+            ).all()
             self.assertEqual(certification.care_time_category, CareTimeCategory.short)
-            self.assertEqual([item.reason for item in reasons], [CareNeedReason.employment, CareNeedReason.job_search_startup])
+            self.assertEqual(
+                [item.reason for item in reasons],
+                [CareNeedReason.employment, CareNeedReason.job_search_startup],
+            )
             self.assertEqual(reasons[0].guardian_name_snapshot, "検証 母")
 
     def test_overlapping_period_is_rejected(self):
@@ -113,7 +135,11 @@ class CareCertificationTests(unittest.TestCase):
         self.client.post(f"/children/{self.child_id}/care-certifications", data=base)
         response = self.client.post(
             f"/children/{self.child_id}/care-certifications",
-            data={**base, "care_time_category": "short", "effective_from": "2026-09-01"},
+            data={
+                **base,
+                "care_time_category": "short",
+                "effective_from": "2026-09-01",
+            },
             follow_redirects=False,
         )
         self.assertEqual(response.status_code, 303)
@@ -140,20 +166,33 @@ class CareCertificationTests(unittest.TestCase):
                     home_address="更新住所",
                     home_phone="",
                     guardians_data=[
-                        {"order": 1, "last_name": "更新", "first_name": "保護者", "relationship": "母"}
+                        {
+                            "order": 1,
+                            "last_name": "更新",
+                            "first_name": "保護者",
+                            "relationship": "母",
+                        }
                     ],
                 ),
             )
             session.commit()
-            certification = effective_certification(session, self.child_id, date(2026, 8, 1))
+            certification = effective_certification(
+                session, self.child_id, date(2026, 8, 1)
+            )
             reason = session.exec(select(ChildCareNeedReason)).one()
-            self.assertEqual(certification.care_time_category, CareTimeCategory.standard)
+            self.assertEqual(
+                certification.care_time_category, CareTimeCategory.standard
+            )
             self.assertEqual(reason.reason, CareNeedReason.illness_disability)
             self.assertEqual(reason.guardian_name_snapshot, "検証 母")
 
     def test_category_rules_calculate_standard_short_and_morning(self):
         with Session(self.engine) as session:
-            session.add(ExtendedCareCalculationSetting(mode="category_aware", category_aware_from=date(2026, 4, 1)))
+            session.add(
+                ExtendedCareCalculationSetting(
+                    mode="category_aware", category_aware_from=date(2026, 4, 1)
+                )
+            )
             standard = ChildCareCertification(
                 child_id=self.child_id,
                 care_time_category=CareTimeCategory.standard,
@@ -219,7 +258,9 @@ class CareCertificationTests(unittest.TestCase):
             short_charge = recalculate_attendance_charge(session, short_record)
 
             self.assertEqual(standard_charge.auto_amount, 100)
-            self.assertEqual(standard_charge.care_time_category_snapshot, CareTimeCategory.standard)
+            self.assertEqual(
+                standard_charge.care_time_category_snapshot, CareTimeCategory.standard
+            )
             self.assertEqual(short_charge.morning_amount, 100)
             self.assertEqual(short_charge.evening_amount, 300)
             self.assertEqual(short_charge.auto_amount, 400)
@@ -227,7 +268,11 @@ class CareCertificationTests(unittest.TestCase):
 
     def test_category_mode_without_certification_is_not_zero_or_legacy(self):
         with Session(self.engine) as session:
-            session.add(ExtendedCareCalculationSetting(mode="category_aware", category_aware_from=date(2026, 4, 1)))
+            session.add(
+                ExtendedCareCalculationSetting(
+                    mode="category_aware", category_aware_from=date(2026, 4, 1)
+                )
+            )
             session.add(
                 ExtendedCareFeeRule(
                     name="従来",

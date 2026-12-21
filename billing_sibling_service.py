@@ -4,6 +4,7 @@
 第1子（全額）、第2子（半額減免）、第3子以降（全額無償）の
 出生順位および軽減率を動的に算出します。
 """
+
 from __future__ import annotations
 
 import json
@@ -48,12 +49,19 @@ def evaluate_family_sibling_ranks(
             {
                 "child_id": c.id,
                 "birth_date": c.birth_date.isoformat() if c.birth_date else None,
-                "enrollment_date": c.enrollment_date.isoformat() if c.enrollment_date else None,
-                "withdrawal_date": c.withdrawal_date.isoformat() if c.withdrawal_date else None,
+                "enrollment_date": c.enrollment_date.isoformat()
+                if c.enrollment_date
+                else None,
+                "withdrawal_date": c.withdrawal_date.isoformat()
+                if c.withdrawal_date
+                else None,
             }
             for c in children
         ]
-        payload = json.dumps({"target_month": target_month, "children": payload_children}, ensure_ascii=False)
+        payload = json.dumps(
+            {"target_month": target_month, "children": payload_children},
+            ensure_ascii=False,
+        )
         try:
             raw_result = core.billing_evaluate_sibling_ranks_json(payload)
             if isinstance(raw_result, str) and raw_result.startswith("VALIDATION:"):
@@ -84,7 +92,9 @@ def evaluate_family_sibling_ranks(
         active_children.append(c)
 
     # 生年月日（年長者順）でソート
-    active_children.sort(key=lambda child: (child.birth_date or date.max, child.id or 0))
+    active_children.sort(
+        key=lambda child: (child.birth_date or date.max, child.id or 0)
+    )
 
     results: list[dict[str, Any]] = []
     total_active = len(active_children)
@@ -92,49 +102,65 @@ def evaluate_family_sibling_ranks(
     for rank_idx, child in enumerate(active_children, start=1):
         if total_active <= 1:
             # 単身在園の場合は通常（免除なし）
-            results.append({
-                "child_id": child.id,
-                "child_name": child.full_name,
-                "birth_date": child.birth_date.isoformat() if child.birth_date else "",
-                "rank": 1,
-                "rank_label": "単身在園（対象外）",
-                "discount_type": "none",
-                "discount_percentage": 0,
-                "reason": "同月在園兄弟なし",
-            })
+            results.append(
+                {
+                    "child_id": child.id,
+                    "child_name": child.full_name,
+                    "birth_date": child.birth_date.isoformat()
+                    if child.birth_date
+                    else "",
+                    "rank": 1,
+                    "rank_label": "単身在園（対象外）",
+                    "discount_type": "none",
+                    "discount_percentage": 0,
+                    "reason": "同月在園兄弟なし",
+                }
+            )
         elif rank_idx == 1:
-            results.append({
-                "child_id": child.id,
-                "child_name": child.full_name,
-                "birth_date": child.birth_date.isoformat() if child.birth_date else "",
-                "rank": 1,
-                "rank_label": "第1子（基準児）",
-                "discount_type": "none",
-                "discount_percentage": 0,
-                "reason": "多子軽減 基準児（全額）",
-            })
+            results.append(
+                {
+                    "child_id": child.id,
+                    "child_name": child.full_name,
+                    "birth_date": child.birth_date.isoformat()
+                    if child.birth_date
+                    else "",
+                    "rank": 1,
+                    "rank_label": "第1子（基準児）",
+                    "discount_type": "none",
+                    "discount_percentage": 0,
+                    "reason": "多子軽減 基準児（全額）",
+                }
+            )
         elif rank_idx == 2:
-            results.append({
-                "child_id": child.id,
-                "child_name": child.full_name,
-                "birth_date": child.birth_date.isoformat() if child.birth_date else "",
-                "rank": 2,
-                "rank_label": "第2子",
-                "discount_type": "percentage",
-                "discount_percentage": 50,
-                "reason": "多子軽減 第2子（50%免除）",
-            })
+            results.append(
+                {
+                    "child_id": child.id,
+                    "child_name": child.full_name,
+                    "birth_date": child.birth_date.isoformat()
+                    if child.birth_date
+                    else "",
+                    "rank": 2,
+                    "rank_label": "第2子",
+                    "discount_type": "percentage",
+                    "discount_percentage": 50,
+                    "reason": "多子軽減 第2子（50%免除）",
+                }
+            )
         else:
-            results.append({
-                "child_id": child.id,
-                "child_name": child.full_name,
-                "birth_date": child.birth_date.isoformat() if child.birth_date else "",
-                "rank": rank_idx,
-                "rank_label": f"第{rank_idx}子",
-                "discount_type": "full",
-                "discount_percentage": 100,
-                "reason": f"多子軽減 第{rank_idx}子以降（全額無償）",
-            })
+            results.append(
+                {
+                    "child_id": child.id,
+                    "child_name": child.full_name,
+                    "birth_date": child.birth_date.isoformat()
+                    if child.birth_date
+                    else "",
+                    "rank": rank_idx,
+                    "rank_label": f"第{rank_idx}子",
+                    "discount_type": "full",
+                    "discount_percentage": 100,
+                    "reason": f"多子軽減 第{rank_idx}子以降（全額無償）",
+                }
+            )
 
     return results
 

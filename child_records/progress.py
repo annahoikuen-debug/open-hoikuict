@@ -1,6 +1,7 @@
 """Period selection for progress records written after the reporting period."""
-from datetime import date, timedelta
+
 import re
+from datetime import date, timedelta
 
 from fastapi import HTTPException
 
@@ -8,7 +9,9 @@ from models import ChildStatus
 
 
 def month_end(value: date) -> date:
-    return date(value.year + (value.month == 12), value.month % 12 + 1, 1) - timedelta(days=1)
+    return date(value.year + (value.month == 12), value.month % 12 + 1, 1) - timedelta(
+        days=1
+    )
 
 
 def target_month(raw: str, today: date) -> date:
@@ -31,9 +34,12 @@ def fiscal_year(value: date) -> int:
 
 def age_key(child, target: date) -> str:
     april = date(fiscal_year(target), 4, 1)
-    age = max(0, april.year - child.birth_date.year - (
-        (april.month, april.day) < (child.birth_date.month, child.birth_date.day)
-    ))
+    age = max(
+        0,
+        april.year
+        - child.birth_date.year
+        - ((april.month, april.day) < (child.birth_date.month, child.birth_date.day)),
+    )
     return f"age_{age}" if age <= 4 else "final_year"
 
 
@@ -48,19 +54,32 @@ def containing_cycle(child, config: dict, target: date) -> dict:
     rule = config.get("age_rules", {}).get(age, {}).get("child_progress_record", {})
     interval = min(12, max(1, int(rule.get("interval_months") or 3)))
     fiscal_index = year * 12 + 3
-    offset = ((target.year * 12 + target.month - 1 - fiscal_index) // interval) * interval
+    offset = (
+        (target.year * 12 + target.month - 1 - fiscal_index) // interval
+    ) * interval
     start_index = fiscal_index + offset
     next_index = start_index + interval
     start = date(start_index // 12, start_index % 12 + 1, 1)
-    end = min(date(next_index // 12, next_index % 12 + 1, 1) - timedelta(days=1), date(year + 1, 3, 31))
-    return {"fiscal_year": year, "age_key": age, "interval_months": interval,
-            "period_start": start, "period_end": end, "cycle_key": cycle_key(start, end)}
+    end = min(
+        date(next_index // 12, next_index % 12 + 1, 1) - timedelta(days=1),
+        date(year + 1, 3, 31),
+    )
+    return {
+        "fiscal_year": year,
+        "age_key": age,
+        "interval_months": interval,
+        "period_start": start,
+        "period_end": end,
+        "cycle_key": cycle_key(start, end),
+    }
 
 
 def cycle_ending_by(child, config: dict, end: date) -> dict:
     cycle = containing_cycle(child, config, end)
     if cycle["period_end"] > end:
-        cycle = containing_cycle(child, config, cycle["period_start"] - timedelta(days=1))
+        cycle = containing_cycle(
+            child, config, cycle["period_start"] - timedelta(days=1)
+        )
     return cycle
 
 
@@ -91,9 +110,11 @@ def period_context(child, config: dict, start: date, end: date, today: date) -> 
         "selected_target_month": end.strftime("%Y-%m"),
         "previous_target_month": previous["period_end"].strftime("%Y-%m"),
         "next_target_month": following["period_end"].strftime("%Y-%m"),
-        "period_start": start, "period_end": end,
+        "period_start": start,
+        "period_end": end,
         "period_fiscal_year": fiscal_year(start),
         "interval_months": current["interval_months"],
-        "is_latest_period": (start, end) == (latest["period_start"], latest["period_end"]),
+        "is_latest_period": (start, end)
+        == (latest["period_start"], latest["period_end"]),
         "today": today,
     }

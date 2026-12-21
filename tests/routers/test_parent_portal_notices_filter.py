@@ -3,14 +3,19 @@
 from __future__ import annotations
 
 import unittest
-from datetime import date, datetime, timezone, timedelta
+from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine
+from sqlmodel import Session, SQLModel, create_engine
 
+import routers.daily_contacts as daily_contacts_module
+import routers.notices as notices_module
+import routers.parent_accounts as parent_accounts_module
+import routers.parent_auth as parent_auth_module
+import routers.parent_portal as parent_portal_module
 from auth import Role, StaffUser
 from models import (
     Child,
@@ -34,11 +39,6 @@ from models import (
     SurveyTarget,
     SurveyTargetType,
 )
-import routers.daily_contacts as daily_contacts_module
-import routers.notices as notices_module
-import routers.parent_accounts as parent_accounts_module
-import routers.parent_auth as parent_auth_module
-import routers.parent_portal as parent_portal_module
 from testing_helpers import configure_test_environment
 
 
@@ -215,7 +215,9 @@ class ParentPortalNoticesFilterTests(unittest.TestCase):
         resp_notices = self.client.get("/parent-portal/notices")
         self.assertEqual(resp_notices.status_code, 200)
         self.assertIn("urgent-surveys-container", resp_notices.text)
-        self.assertIn("ご回答をお願いします（回答期限が迫っています）", resp_notices.text)
+        self.assertIn(
+            "ご回答をお願いします（回答期限が迫っています）", resp_notices.text
+        )
 
         # ホーム画面での確認
         resp_home = self.client.get("/parent-portal/")
@@ -228,9 +230,9 @@ class ParentPortalNoticesFilterTests(unittest.TestCase):
         # category=notice
         resp_notice = self.client.get("/parent-portal/notices?category=notice")
         self.assertEqual(resp_notice.status_code, 200)
-        self.assertIn("data-kind=\"notice\"", resp_notice.text)
+        self.assertIn('data-kind="notice"', resp_notice.text)
 
         # category=survey
         resp_survey = self.client.get("/parent-portal/notices?category=survey")
         self.assertEqual(resp_survey.status_code, 200)
-        self.assertIn("data-kind=\"survey\"", resp_survey.text)
+        self.assertIn('data-kind="survey"', resp_survey.text)

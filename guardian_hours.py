@@ -1,4 +1,5 @@
 """Closing time for the nursery kiosk (Japan local time)."""
+
 import re
 from datetime import datetime
 

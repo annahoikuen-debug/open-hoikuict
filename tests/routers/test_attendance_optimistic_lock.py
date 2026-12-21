@@ -9,9 +9,9 @@ from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
 
 import child_records.models  # noqa: F401
+import routers.attendance as attendance_module
 from auth import Role, StaffUser
 from models import AttendanceRecord, Child, ChildStatus, Classroom
-import routers.attendance as attendance_module
 
 
 class AttendanceOptimisticLockTests(unittest.TestCase):
@@ -35,8 +35,12 @@ class AttendanceOptimisticLockTests(unittest.TestCase):
         def override_get_current_staff_user():
             return self.current_user
 
-        self.app.dependency_overrides[attendance_module.get_session] = override_get_session
-        self.app.dependency_overrides[attendance_module.get_current_staff_user] = override_get_current_staff_user
+        self.app.dependency_overrides[attendance_module.get_session] = (
+            override_get_session
+        )
+        self.app.dependency_overrides[attendance_module.get_current_staff_user] = (
+            override_get_current_staff_user
+        )
 
         self.client = TestClient(self.app, follow_redirects=False)
         self.today = date(2026, 11, 16)

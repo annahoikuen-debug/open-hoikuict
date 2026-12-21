@@ -1,6 +1,4 @@
 import csv
-from common.csv_utils import sanitize_csv_cell
-from pickup_plan_service import pickup_revision as _pickup_revision, save_pickup_plan
 from dataclasses import dataclass
 from datetime import date, datetime, time
 from io import BytesIO, StringIO
@@ -14,16 +12,31 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import selectinload
 from sqlmodel import Session, select
 
-from auth import Role, get_current_staff_user, require_can_edit
 from attendance_checks_service import sync_attendance_alarm
 from attendance_correction_service import cancel_punch, correction_revision
+from auth import Role, get_current_staff_user, require_can_edit
+from common.csv_utils import sanitize_csv_cell
 from database import commit_with_retry, get_session, sqlite_write_section
-from models import AttendanceCorrection
-from staff_permissions import can_export_documents
-from extended_care_fee_service import charge_status_label, recalculate_attendance_charge, calculation_issues_for_records
-from models import AttendanceRecord, AttendancePickupHistory, Child, ChildStatus, Classroom, ExtendedCareCharge, ExtendedCareChargeStatus
-from time_utils import local_naive_now, local_today, utc_now
+from extended_care_fee_service import (
+    calculation_issues_for_records,
+    charge_status_label,
+    recalculate_attendance_charge,
+)
+from models import (
+    AttendanceCorrection,
+    AttendancePickupHistory,
+    AttendanceRecord,
+    Child,
+    ChildStatus,
+    Classroom,
+    ExtendedCareCharge,
+    ExtendedCareChargeStatus,
+)
+from pickup_plan_service import pickup_revision as _pickup_revision
+from pickup_plan_service import save_pickup_plan
 from routers.attendance_monthly import router as monthly_router
+from staff_permissions import can_export_documents
+from time_utils import local_naive_now, local_today, utc_now
 
 router = APIRouter(prefix="/attendance", tags=["attendance"])
 router.include_router(monthly_router)
@@ -138,13 +151,17 @@ class AttendanceReportRow:
     extended_care_requires_attention: bool
     extended_care_reason: str = ""
     actual_pickup_person: str = ""
+
+
 def _parse_target_date(raw: Optional[str]) -> date:
     if not raw:
         return local_today()
     try:
         return date.fromisoformat(raw)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail="日付は YYYY-MM-DD 形式で指定してください") from exc
+        raise HTTPException(
+            status_code=400, detail="日付は YYYY-MM-DD 形式で指定してください"
+        ) from exc
 
 
 def _parse_optional_date(raw: Optional[str]) -> Optional[date]:
@@ -153,7 +170,9 @@ def _parse_optional_date(raw: Optional[str]) -> Optional[date]:
     try:
         return date.fromisoformat(raw)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail="日付は YYYY-MM-DD 形式で指定してください") from exc
+        raise HTTPException(
+            status_code=400, detail="日付は YYYY-MM-DD 形式で指定してください"
+        ) from exc
 
 
 def _parse_optional_time(raw: Optional[str]) -> Optional[time]:
@@ -220,10 +239,14 @@ def _build_filters(
         start_date=start,
         end_date=end,
         child_id=normalized_child_id,
-        child_id_value=str(normalized_child_id) if normalized_child_id is not None else "",
+        child_id_value=str(normalized_child_id)
+        if normalized_child_id is not None
+        else "",
         child_name=(child_name or "").strip(),
         classroom_id=normalized_classroom_id,
-        classroom_id_value=str(normalized_classroom_id) if normalized_classroom_id is not None else "",
+        classroom_id_value=str(normalized_classroom_id)
+        if normalized_classroom_id is not None
+        else "",
         time_field=normalized_time_field,
         time_from=parsed_time_from,
         time_to=parsed_time_to,
@@ -283,7 +306,9 @@ def _build_row(
         is_enrolled=child.status == ChildStatus.enrolled,
         check_in_at=record.check_in_at if record else None,
         check_out_at=record.check_out_at if record else None,
-        planned_pickup_time=record.planned_pickup_time if record and record.planned_pickup_time else "",
+        planned_pickup_time=record.planned_pickup_time
+        if record and record.planned_pickup_time
+        else "",
         pickup_person=record.pickup_person if record and record.pickup_person else "",
         actual_pickup_person=record.actual_pickup_person or "" if record else "",
         note=record.note if record and record.note else "",
@@ -322,7 +347,9 @@ def _matches_classroom(row: AttendanceReportRow, classroom_id: Optional[int]) ->
     return row.classroom_id == classroom_id
 
 
-def _time_in_range(value: Optional[datetime], time_from: Optional[time], time_to: Optional[time]) -> bool:
+def _time_in_range(
+    value: Optional[datetime], time_from: Optional[time], time_to: Optional[time]
+) -> bool:
     if value is None:
         return False
 
@@ -334,7 +361,9 @@ def _time_in_range(value: Optional[datetime], time_from: Optional[time], time_to
     return True
 
 
-def _matches_time_range(row: AttendanceReportRow, filters: AttendanceFilterParams) -> bool:
+def _matches_time_range(
+    row: AttendanceReportRow, filters: AttendanceFilterParams
+) -> bool:
     if not filters.time_from and not filters.time_to:
         return True
 
@@ -344,7 +373,10 @@ def _matches_time_range(row: AttendanceReportRow, filters: AttendanceFilterParam
     if filters.time_field in {"either", "check_out"}:
         candidates.append(row.check_out_at)
 
-    return any(_time_in_range(value, filters.time_from, filters.time_to) for value in candidates)
+    return any(
+        _time_in_range(value, filters.time_from, filters.time_to)
+        for value in candidates
+    )
 
 
 def _load_charges_by_record_id(
@@ -355,18 +387,26 @@ def _load_charges_by_record_id(
     if not record_ids:
         return {}
     charges = session.exec(
-        select(ExtendedCareCharge).where(ExtendedCareCharge.attendance_record_id.in_(record_ids))
+        select(ExtendedCareCharge).where(
+            ExtendedCareCharge.attendance_record_id.in_(record_ids)
+        )
     ).all()
     return {charge.attendance_record_id: charge for charge in charges}
 
 
-def _sort_rows(rows: list[AttendanceReportRow], sort_by: str, sort_order: str) -> list[AttendanceReportRow]:
+def _sort_rows(
+    rows: list[AttendanceReportRow], sort_by: str, sort_order: str
+) -> list[AttendanceReportRow]:
     reverse = sort_order == "desc"
 
     if sort_by == "child_name":
         return sorted(
             rows,
-            key=lambda row: (_normalize_text(row.child_name_kana), _normalize_text(row.child_name), row.attendance_date),
+            key=lambda row: (
+                _normalize_text(row.child_name_kana),
+                _normalize_text(row.child_name),
+                row.attendance_date,
+            ),
             reverse=reverse,
         )
 
@@ -400,7 +440,11 @@ def _sort_rows(rows: list[AttendanceReportRow], sort_by: str, sort_order: str) -
         present = [row for row in rows if row.planned_pickup_time]
         missing = [row for row in rows if not row.planned_pickup_time]
         present.sort(
-            key=lambda row: (row.planned_pickup_time, row.attendance_date, _normalize_text(row.child_name_kana)),
+            key=lambda row: (
+                row.planned_pickup_time,
+                row.attendance_date,
+                _normalize_text(row.child_name_kana),
+            ),
             reverse=reverse,
         )
         return present + missing
@@ -425,7 +469,9 @@ def _sort_rows(rows: list[AttendanceReportRow], sort_by: str, sort_order: str) -
     )
 
 
-def _build_report_rows(session: Session, filters: AttendanceFilterParams) -> list[AttendanceReportRow]:
+def _build_report_rows(
+    session: Session, filters: AttendanceFilterParams
+) -> list[AttendanceReportRow]:
     children = session.exec(
         select(Child)
         .options(selectinload(Child.classroom))
@@ -456,7 +502,11 @@ def _build_report_rows(session: Session, filters: AttendanceFilterParams) -> lis
             if child.id not in candidate_ids:
                 continue
             record = records_by_child.get(child.id)
-            charge = charges_by_record_id.get(record.id) if record and record.id is not None else None
+            charge = (
+                charges_by_record_id.get(record.id)
+                if record and record.id is not None
+                else None
+            )
             rows.append(_build_row(filters.start_date, child, record, charge))
     else:
         rows = []
@@ -464,7 +514,14 @@ def _build_report_rows(session: Session, filters: AttendanceFilterParams) -> lis
             child = children_by_id.get(record.child_id)
             if child is None:
                 continue
-            rows.append(_build_row(record.attendance_date, child, record, charges_by_record_id.get(record.id)))
+            rows.append(
+                _build_row(
+                    record.attendance_date,
+                    child,
+                    record,
+                    charges_by_record_id.get(record.id),
+                )
+            )
 
     filtered_rows = [
         row
@@ -474,8 +531,14 @@ def _build_report_rows(session: Session, filters: AttendanceFilterParams) -> lis
         and _matches_time_range(row, filters)
     ]
     records_by_id = {record.id: record for record in records}
-    issues = calculation_issues_for_records(session, [records_by_id[row.attendance_record_id]
-                                            for row in filtered_rows if row.extended_care_status_label == "未計算"])
+    issues = calculation_issues_for_records(
+        session,
+        [
+            records_by_id[row.attendance_record_id]
+            for row in filtered_rows
+            if row.extended_care_status_label == "未計算"
+        ],
+    )
     for row in filtered_rows:
         if row.extended_care_status_label == "未計算":
             row.extended_care_reason = issues[row.attendance_record_id]
@@ -529,15 +592,25 @@ def _export_rows(rows: list[AttendanceReportRow]) -> list[list[str]]:
             sanitize_csv_cell(row.planned_pickup_time),
             sanitize_csv_cell(row.pickup_person),
             sanitize_csv_cell(row.note),
-            str(row.extended_care_minutes) if row.extended_care_minutes is not None else "",
-            str(row.extended_care_amount) if row.extended_care_amount is not None else "",
-            sanitize_csv_cell(row.extended_care_status_label if row.extended_care_status_label != "—" else ""),
+            str(row.extended_care_minutes)
+            if row.extended_care_minutes is not None
+            else "",
+            str(row.extended_care_amount)
+            if row.extended_care_amount is not None
+            else "",
+            sanitize_csv_cell(
+                row.extended_care_status_label
+                if row.extended_care_status_label != "—"
+                else ""
+            ),
         ]
         for row in rows
     ]
 
 
-def _build_query_string(filters: AttendanceFilterParams, request: Request | None = None) -> str:
+def _build_query_string(
+    filters: AttendanceFilterParams, request: Request | None = None
+) -> str:
     params = filters.query_params()
     if request is not None:
         as_role = request.query_params.get("as")
@@ -557,7 +630,9 @@ def _redirect_with_notice(request: Request, notice: str) -> RedirectResponse:
 
 
 def _build_redirect_url(day: date, return_query: Optional[str]) -> str:
-    query = return_query or urlencode({"start_date": day.isoformat(), "end_date": day.isoformat()})
+    query = return_query or urlencode(
+        {"start_date": day.isoformat(), "end_date": day.isoformat()}
+    )
     return f"/attendance?{query}" if query else "/attendance"
 
 
@@ -598,7 +673,7 @@ def _build_xlsx_content(rows: list[AttendanceReportRow]) -> bytes:
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
         "<sheetData>"
-        f'{"".join(row_xml_parts)}'
+        f"{''.join(row_xml_parts)}"
         "</sheetData>"
         "</worksheet>"
     )
@@ -688,7 +763,9 @@ def attendance_list(
     )
     rows = _build_report_rows(session, filters)
     summary = _build_summary(rows)
-    classrooms = session.exec(select(Classroom).order_by(Classroom.display_order, Classroom.id)).all()
+    classrooms = session.exec(
+        select(Classroom).order_by(Classroom.display_order, Classroom.id)
+    ).all()
     children = session.exec(
         select(Child).order_by(Child.last_name_kana, Child.first_name_kana, Child.id)
     ).all()
@@ -844,121 +921,272 @@ def export_attendance_xlsx(
     )
 
 
-def _pickup_record(session: Session, child_id: int, day: date) -> tuple[Child, AttendanceRecord]:
+def _pickup_record(
+    session: Session, child_id: int, day: date
+) -> tuple[Child, AttendanceRecord]:
     child = session.get(Child, child_id)
     if not child:
         raise HTTPException(404, "園児が見つかりません")
     if child.status != ChildStatus.enrolled:
         raise HTTPException(400, "在園児のお迎え予定のみ変更できます")
-    record = session.exec(select(AttendanceRecord).where(
-        AttendanceRecord.child_id == child_id, AttendanceRecord.attendance_date == day,
-    )).first()
+    record = session.exec(
+        select(AttendanceRecord).where(
+            AttendanceRecord.child_id == child_id,
+            AttendanceRecord.attendance_date == day,
+        )
+    ).first()
     if not record or not record.check_in_at:
         raise HTTPException(400, "先に登園打刻を行ってください")
     return child, record
 
 
-def _pickup_form(request, session, current_user, child, record, return_query, *, error="", values=None, status_code=200):
-    history = session.exec(select(AttendancePickupHistory).where(
-        AttendancePickupHistory.attendance_record_id == record.id,
-    ).order_by(AttendancePickupHistory.id.desc()).limit(10)).all()
-    return templates.TemplateResponse(request, "attendance_pickup.html", {
-        "current_user": current_user, "child": child, "record": record, "history": history,
-        "revision": _pickup_revision(record), "return_query": return_query or "",
-        "return_url": _build_redirect_url(record.attendance_date, return_query),
-        "error": error, "values": values or {
-            "planned_pickup_time": record.planned_pickup_time or "", "pickup_person": record.pickup_person or "",
+def _pickup_form(
+    request,
+    session,
+    current_user,
+    child,
+    record,
+    return_query,
+    *,
+    error="",
+    values=None,
+    status_code=200,
+):
+    history = session.exec(
+        select(AttendancePickupHistory)
+        .where(
+            AttendancePickupHistory.attendance_record_id == record.id,
+        )
+        .order_by(AttendancePickupHistory.id.desc())
+        .limit(10)
+    ).all()
+    return templates.TemplateResponse(
+        request,
+        "attendance_pickup.html",
+        {
+            "current_user": current_user,
+            "child": child,
+            "record": record,
+            "history": history,
+            "revision": _pickup_revision(record),
+            "return_query": return_query or "",
+            "return_url": _build_redirect_url(record.attendance_date, return_query),
+            "error": error,
+            "values": values
+            or {
+                "planned_pickup_time": record.planned_pickup_time or "",
+                "pickup_person": record.pickup_person or "",
+            },
         },
-    }, status_code=status_code)
+        status_code=status_code,
+    )
 
 
 @router.get("/{child_id}/pickup", response_class=HTMLResponse)
-def edit_pickup(request: Request, child_id: int, date: str, return_query: str = "",
-                session: Session = Depends(get_session), current_user=Depends(get_current_staff_user)):
+def edit_pickup(
+    request: Request,
+    child_id: int,
+    date: str,
+    return_query: str = "",
+    session: Session = Depends(get_session),
+    current_user=Depends(get_current_staff_user),
+):
     require_can_edit(current_user)
     child, record = _pickup_record(session, child_id, _parse_target_date(date))
     return _pickup_form(request, session, current_user, child, record, return_query)
 
 
 @router.post("/{child_id}/pickup", response_class=HTMLResponse)
-def save_pickup(request: Request, child_id: int, date: str = Form(...),
-                planned_pickup_time: str = Form(""), pickup_person: str = Form(""),
-                revision: str = Form(...), return_query: str = Form(""),
-                session: Session = Depends(get_session), current_user=Depends(get_current_staff_user)):
+def save_pickup(
+    request: Request,
+    child_id: int,
+    date: str = Form(...),
+    planned_pickup_time: str = Form(""),
+    pickup_person: str = Form(""),
+    revision: str = Form(...),
+    return_query: str = Form(""),
+    session: Session = Depends(get_session),
+    current_user=Depends(get_current_staff_user),
+):
     require_can_edit(current_user)
     day = _parse_target_date(date)
     child, record = _pickup_record(session, child_id, day)
     try:
-        save_pickup_plan(session, child_id=child_id, day=day, revision=revision,
-            planned_pickup_time=planned_pickup_time, pickup_person=pickup_person,
-            actor_name=current_user.name, actor_user_id=current_user.user_id, source="staff")
+        save_pickup_plan(
+            session,
+            child_id=child_id,
+            day=day,
+            revision=revision,
+            planned_pickup_time=planned_pickup_time,
+            pickup_person=pickup_person,
+            actor_name=current_user.name,
+            actor_user_id=current_user.user_id,
+            source="staff",
+        )
         commit_with_retry(session)
     except HTTPException as exc:
         session.rollback()
         session.refresh(record)
-        return _pickup_form(request, session, current_user, child, record, return_query,
-                            error=str(exc.detail), status_code=exc.status_code)
-    return RedirectResponse(_build_redirect_url(day, return_query) + "&notice=pickup_updated", status_code=303)
+        return _pickup_form(
+            request,
+            session,
+            current_user,
+            child,
+            record,
+            return_query,
+            error=str(exc.detail),
+            status_code=exc.status_code,
+        )
+    return RedirectResponse(
+        _build_redirect_url(day, return_query) + "&notice=pickup_updated",
+        status_code=303,
+    )
 
 
 def _correction_return_url(day, query, return_to):
     if return_to == "monthly":
         from urllib.parse import parse_qs
+
         values = parse_qs(query or "")
-        params = {key: values[key][0] for key in ("month", "child_id", "classroom_id") if key in values}
+        params = {
+            key: values[key][0]
+            for key in ("month", "child_id", "classroom_id")
+            if key in values
+        }
         params["month"] = day.strftime("%Y-%m")
         return "/attendance/monthly?" + urlencode(params)
     if return_to == "checks":
         from urllib.parse import parse_qs
+
         values = parse_qs(query or "")
-        params = {key: values[key][0] for key in ("layout", "filter", "classroom_id") if key in values}
+        params = {
+            key: values[key][0]
+            for key in ("layout", "filter", "classroom_id")
+            if key in values
+        }
         params["date"] = day.isoformat()
         return "/attendance-checks/?" + urlencode(params)
     return _build_redirect_url(day, query)
 
 
-def _correction_page(request, session, current_user, child, record, return_query, error="", reason="", status_code=200, return_to=""):
-    history = session.exec(select(AttendanceCorrection).where(AttendanceCorrection.attendance_record_id == record.id)
-        .order_by(AttendanceCorrection.id.desc())).all()
-    return templates.TemplateResponse(request, "attendance_correction.html", {
-        "correction_labels": {"time_edit": "時刻の補記・修正", "missing_fill": "管理者の一括補完",
-                              "check_out": "降園のみ取消", "all": "登園・降園とお迎え予定の取消"},
-        "current_user": current_user, "child": child, "record": record, "history": history,
-        "revision": correction_revision(record), "return_query": return_query,
-        "return_url": _correction_return_url(record.attendance_date, return_query, return_to), "return_to": return_to, "error": error, "reason": reason,
-    }, status_code=status_code)
+def _correction_page(
+    request,
+    session,
+    current_user,
+    child,
+    record,
+    return_query,
+    error="",
+    reason="",
+    status_code=200,
+    return_to="",
+):
+    history = session.exec(
+        select(AttendanceCorrection)
+        .where(AttendanceCorrection.attendance_record_id == record.id)
+        .order_by(AttendanceCorrection.id.desc())
+    ).all()
+    return templates.TemplateResponse(
+        request,
+        "attendance_correction.html",
+        {
+            "correction_labels": {
+                "time_edit": "時刻の補記・修正",
+                "missing_fill": "管理者の一括補完",
+                "check_out": "降園のみ取消",
+                "all": "登園・降園とお迎え予定の取消",
+            },
+            "current_user": current_user,
+            "child": child,
+            "record": record,
+            "history": history,
+            "revision": correction_revision(record),
+            "return_query": return_query,
+            "return_url": _correction_return_url(
+                record.attendance_date, return_query, return_to
+            ),
+            "return_to": return_to,
+            "error": error,
+            "reason": reason,
+        },
+        status_code=status_code,
+    )
 
 
 def _correction_record(session, child_id, day):
     child = session.get(Child, child_id)
-    record = session.exec(select(AttendanceRecord).where(AttendanceRecord.child_id == child_id,
-        AttendanceRecord.attendance_date == day)).first()
+    record = session.exec(
+        select(AttendanceRecord).where(
+            AttendanceRecord.child_id == child_id,
+            AttendanceRecord.attendance_date == day,
+        )
+    ).first()
     if child is None or record is None:
         raise HTTPException(404, "打刻記録が見つかりません。")
     return child, record
 
 
 @router.get("/{child_id}/correction", response_class=HTMLResponse)
-def correction_page(request: Request, child_id: int, date: str, return_query: str = "", return_to: str = "",
-                    session: Session = Depends(get_session), current_user=Depends(get_current_staff_user)):
+def correction_page(
+    request: Request,
+    child_id: int,
+    date: str,
+    return_query: str = "",
+    return_to: str = "",
+    session: Session = Depends(get_session),
+    current_user=Depends(get_current_staff_user),
+):
     require_can_edit(current_user)
     child, record = _correction_record(session, child_id, _parse_target_date(date))
-    return _correction_page(request, session, current_user, child, record, return_query, return_to=return_to)
+    return _correction_page(
+        request, session, current_user, child, record, return_query, return_to=return_to
+    )
 
 
 @router.post("/{child_id}/correction", response_class=HTMLResponse)
-def correction_save(request: Request, child_id: int, date: str = Form(...), operation: str = Form(...),
-                    reason: str = Form(""), revision: str = Form(...), return_query: str = Form(""), return_to: str = Form(""),
-                    session: Session = Depends(get_session), current_user=Depends(get_current_staff_user)):
+def correction_save(
+    request: Request,
+    child_id: int,
+    date: str = Form(...),
+    operation: str = Form(...),
+    reason: str = Form(""),
+    revision: str = Form(...),
+    return_query: str = Form(""),
+    return_to: str = Form(""),
+    session: Session = Depends(get_session),
+    current_user=Depends(get_current_staff_user),
+):
     require_can_edit(current_user)
     child, record = _correction_record(session, child_id, _parse_target_date(date))
     try:
-        cancel_punch(session, record, operation=operation, reason=reason, revision=revision, actor=current_user)
+        cancel_punch(
+            session,
+            record,
+            operation=operation,
+            reason=reason,
+            revision=revision,
+            actor=current_user,
+        )
     except ValueError as exc:
         session.rollback()
         session.refresh(record)
-        return _correction_page(request, session, current_user, child, record, return_query, str(exc), reason, 409, return_to)
-    return RedirectResponse(_correction_return_url(record.attendance_date, return_query, return_to) + "&notice=punch_cancelled", status_code=303)
+        return _correction_page(
+            request,
+            session,
+            current_user,
+            child,
+            record,
+            return_query,
+            str(exc),
+            reason,
+            409,
+            return_to,
+        )
+    return RedirectResponse(
+        _correction_return_url(record.attendance_date, return_query, return_to)
+        + "&notice=punch_cancelled",
+        status_code=303,
+    )
 
 
 @router.post("/{child_id}/check-in")
@@ -978,10 +1206,14 @@ def check_in(
     # 冪等性チェック（同一キーによる再送・二重打刻を安全にパス）
     if idempotency_key:
         existing_idempotent = session.exec(
-            select(AttendanceRecord).where(AttendanceRecord.idempotency_key == idempotency_key)
+            select(AttendanceRecord).where(
+                AttendanceRecord.idempotency_key == idempotency_key
+            )
         ).first()
         if existing_idempotent:
-            return RedirectResponse(url=_build_redirect_url(day, return_query), status_code=303)
+            return RedirectResponse(
+                url=_build_redirect_url(day, return_query), status_code=303
+            )
 
     child = session.get(Child, child_id)
     if not child:
@@ -996,13 +1228,22 @@ def check_in(
         )
     ).first()
 
-    if record and expected_version is not None and record.lock_version != expected_version:
-        raise HTTPException(status_code=409, detail="他の端末で打刻が更新されています。最新情報を確認してください。")
+    if (
+        record
+        and expected_version is not None
+        and record.lock_version != expected_version
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="他の端末で打刻が更新されています。最新情報を確認してください。",
+        )
 
     now = local_naive_now()
     audit_now = utc_now()
     if record and record.check_out_at:
-        raise HTTPException(409, "降園済みです。打刻の取消・履歴から記録を確認してください。")
+        raise HTTPException(
+            409, "降園済みです。打刻の取消・履歴から記録を確認してください。"
+        )
     if not record:
         record = AttendanceRecord(
             child_id=child_id,
@@ -1025,7 +1266,9 @@ def check_in(
     with sqlite_write_section():
         session.add(record)
         session.flush()
-        sync_attendance_alarm(session, child_id=child_id, target_date=day, record=record, now=audit_now)
+        sync_attendance_alarm(
+            session, child_id=child_id, target_date=day, record=record, now=audit_now
+        )
         commit_with_retry(session)
 
     return RedirectResponse(url=_build_redirect_url(day, return_query), status_code=303)
@@ -1054,7 +1297,9 @@ def check_out(
             )
         ).first()
         if existing_idempotent:
-            return RedirectResponse(url=_build_redirect_url(day, return_query), status_code=303)
+            return RedirectResponse(
+                url=_build_redirect_url(day, return_query), status_code=303
+            )
 
     child = session.get(Child, child_id)
     if not child:
@@ -1073,7 +1318,10 @@ def check_out(
         raise HTTPException(status_code=400, detail="先に登園打刻を行ってください")
 
     if expected_version is not None and record.lock_version != expected_version:
-        raise HTTPException(status_code=409, detail="他の端末で打刻が更新されています。最新情報を確認してください。")
+        raise HTTPException(
+            status_code=409,
+            detail="他の端末で打刻が更新されています。最新情報を確認してください。",
+        )
 
     now = local_naive_now()
     audit_now = utc_now()
@@ -1088,7 +1336,9 @@ def check_out(
         session.add(record)
         session.flush()
         recalculate_attendance_charge(session, record)
-        sync_attendance_alarm(session, child_id=child_id, target_date=day, record=record, now=audit_now)
+        sync_attendance_alarm(
+            session, child_id=child_id, target_date=day, record=record, now=audit_now
+        )
         commit_with_retry(session)
 
     return RedirectResponse(url=_build_redirect_url(day, return_query), status_code=303)
@@ -1115,9 +1365,14 @@ def bulk_check_in(
     for cid in child_ids:
         child = session.get(Child, cid)
         if not child:
-            raise HTTPException(status_code=404, detail=f"園児が見つかりません (ID: {cid})")
+            raise HTTPException(
+                status_code=404, detail=f"園児が見つかりません (ID: {cid})"
+            )
         if child.status != ChildStatus.enrolled:
-            raise HTTPException(status_code=400, detail=f"{child.last_name} {child.first_name} は在園中ではありません")
+            raise HTTPException(
+                status_code=400,
+                detail=f"{child.last_name} {child.first_name} は在園中ではありません",
+            )
 
         record = session.exec(
             select(AttendanceRecord).where(
@@ -1127,9 +1382,14 @@ def bulk_check_in(
         ).first()
 
         if record and record.check_out_at:
-            raise HTTPException(status_code=409, detail=f"{child.last_name} {child.first_name} は既に降園済みです")
+            raise HTTPException(
+                status_code=409,
+                detail=f"{child.last_name} {child.first_name} は既に降園済みです",
+            )
         if not record:
-            record = AttendanceRecord(child_id=cid, attendance_date=day, check_in_at=now)
+            record = AttendanceRecord(
+                child_id=cid, attendance_date=day, check_in_at=now
+            )
         elif record.check_in_at is None:
             record.check_in_at = now
         else:
@@ -1141,9 +1401,12 @@ def bulk_check_in(
         record.updated_at = audit_now
         session.add(record)
         session.flush()
-        sync_attendance_alarm(session, child_id=child.id, target_date=day, record=record, now=audit_now)
+        sync_attendance_alarm(
+            session, child_id=child.id, target_date=day, record=record, now=audit_now
+        )
         try:
             from pims_service import record_punch_log_for_core_child
+
             record_punch_log_for_core_child(session, child.id, "登園", now)
         except Exception:
             pass
@@ -1173,9 +1436,14 @@ def bulk_check_out(
     for cid in child_ids:
         child = session.get(Child, cid)
         if not child:
-            raise HTTPException(status_code=404, detail=f"園児が見つかりません (ID: {cid})")
+            raise HTTPException(
+                status_code=404, detail=f"園児が見つかりません (ID: {cid})"
+            )
         if child.status != ChildStatus.enrolled:
-            raise HTTPException(status_code=400, detail=f"{child.last_name} {child.first_name} は在園中ではありません")
+            raise HTTPException(
+                status_code=400,
+                detail=f"{child.last_name} {child.first_name} は在園中ではありません",
+            )
 
         record = session.exec(
             select(AttendanceRecord).where(
@@ -1185,7 +1453,10 @@ def bulk_check_out(
         ).first()
 
         if not record or record.check_in_at is None:
-            raise HTTPException(status_code=400, detail=f"{child.last_name} {child.first_name} は登園打刻がされていません")
+            raise HTTPException(
+                status_code=400,
+                detail=f"{child.last_name} {child.first_name} は登園打刻がされていません",
+            )
         if record.check_out_at is not None:
             continue
 
@@ -1197,13 +1468,15 @@ def bulk_check_out(
         session.add(record)
         session.flush()
         recalculate_attendance_charge(session, record)
-        sync_attendance_alarm(session, child_id=child.id, target_date=day, record=record, now=audit_now)
+        sync_attendance_alarm(
+            session, child_id=child.id, target_date=day, record=record, now=audit_now
+        )
         try:
             from pims_service import record_punch_log_for_core_child
+
             record_punch_log_for_core_child(session, child.id, "降園", now)
         except Exception:
             pass
 
     commit_with_retry(session)
     return RedirectResponse(url=_build_redirect_url(day, return_query), status_code=303)
-

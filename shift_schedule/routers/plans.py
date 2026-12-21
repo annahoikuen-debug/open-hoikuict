@@ -14,6 +14,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlmodel import col, select
 
 from auth import require_can_edit
+
 from ..contracts import PlanStatus
 from ..db_models import ShiftPlans, ShiftSolveJobs
 from ..services.solve_jobs import schedule_solve, solver_available
@@ -28,7 +29,9 @@ def plans_list(
     request: Request,
     repo: ShiftRepository = Depends(ShiftRepositoryDep),
 ) -> HTMLResponse:
-    plans = repo.session.exec(select(ShiftPlans).order_by(col(ShiftPlans.target_month).desc())).all()
+    plans = repo.session.exec(
+        select(ShiftPlans).order_by(col(ShiftPlans.target_month).desc())
+    ).all()
     from template_utils import create_templates
 
     templates = create_templates()
@@ -83,7 +86,9 @@ def plans_detail(
     violations = repo.list_violations(plan_id)
     audits = repo.list_audits(plan_id)
     jobs = repo.session.exec(
-        select(ShiftSolveJobs).where(ShiftSolveJobs.plan_id == plan_id).order_by(col(ShiftSolveJobs.requested_at).desc())
+        select(ShiftSolveJobs)
+        .where(ShiftSolveJobs.plan_id == plan_id)
+        .order_by(col(ShiftSolveJobs.requested_at).desc())
     ).all()
 
     # 配置割れギャップ検査（今日以降またはプラン月最初の日のギャップチェック）
@@ -100,9 +105,12 @@ def plans_detail(
 
     # 微調整③: 不足枠（BLOCKER）に対する「処方箋（ヘルプ提案）」の生成
     prescriptions = []
-    shortfall_violations = [v for v in violations if v.severity == "BLOCKER" and "SHORTFALL" in v.code]
+    shortfall_violations = [
+        v for v in violations if v.severity == "BLOCKER" and "SHORTFALL" in v.code
+    ]
     if shortfall_violations:
         from models import User
+
         users = repo.session.exec(select(User).where(User.is_active == True)).all()  # noqa: E712
         seen_targets = set()
         for sv in shortfall_violations:
@@ -110,29 +118,44 @@ def plans_detail(
             if key in seen_targets:
                 continue
             seen_targets.add(key)
-            day_cells = [c for c in cells if c.target_date == sv.target_date and c.cell_state in ("WORK", "specified", "pinned")]
+            day_cells = [
+                c
+                for c in cells
+                if c.target_date == sv.target_date
+                and c.cell_state in ("WORK", "specified", "pinned")
+            ]
             working_user_ids = {str(c.staff_user_id) for c in day_cells}
-            
+
             candidate_names = []
             for u in users:
-                if str(u.id) not in working_user_ids and u.id.hex not in working_user_ids:
+                if (
+                    str(u.id) not in working_user_ids
+                    and u.id.hex not in working_user_ids
+                ):
                     candidate_names.append(u.display_name or u.email)
                 if len(candidate_names) >= 2:
                     break
-            
-            candidate_text = "、".join(candidate_names) if candidate_names else "常勤の残業延長または応援派遣"
-            prescriptions.append({
-                "date": sv.target_date,
-                "slot": sv.slot_label,
-                "code": sv.code,
-                "message": sv.message,
-                "suggested_helpers": candidate_text,
-            })
+
+            candidate_text = (
+                "、".join(candidate_names)
+                if candidate_names
+                else "常勤の残業延長または応援派遣"
+            )
+            prescriptions.append(
+                {
+                    "date": sv.target_date,
+                    "slot": sv.slot_label,
+                    "code": sv.code,
+                    "message": sv.message,
+                    "suggested_helpers": candidate_text,
+                }
+            )
             if len(prescriptions) >= 4:
                 break
 
     # スロット選択肢の動的生成（既存セル + 勤務パターン + 既定）
     from ..db_models import ShiftDutyPatterns
+
     duty_patterns = repo.session.exec(select(ShiftDutyPatterns)).all()
     dynamic_slots = set()
     for c in cells:
@@ -146,6 +169,7 @@ def plans_detail(
 
     # 職員名マッピング (UUID hex/str -> display_name)
     from models import User
+
     all_users = repo.session.exec(select(User)).all()
     staff_names: dict[str, str] = {}
     for u in all_users:
@@ -154,11 +178,16 @@ def plans_detail(
         staff_names[u.id.hex] = name
 
     # Timefold 思想: 最新提案 (Diff Review) および最新ジョブスコアの取得
-    from ..db_models import ShiftPlanProposals
     import json
+
+    from ..db_models import ShiftPlanProposals
+
     latest_proposal = repo.session.exec(
         select(ShiftPlanProposals)
-        .where(ShiftPlanProposals.plan_id == plan_id, ShiftPlanProposals.status == "pending")
+        .where(
+            ShiftPlanProposals.plan_id == plan_id,
+            ShiftPlanProposals.status == "pending",
+        )
         .order_by(col(ShiftPlanProposals.created_at).desc())
     ).first()
 
@@ -179,7 +208,9 @@ def plans_detail(
     suggestion_state = get_plan_suggestions_with_state(repo.session, plan)
 
     matrix_dates = sorted({c.target_date for c in cells})
-    matrix_staff = sorted({c.staff_user_id for c in cells}, key=lambda uid: staff_names.get(uid, uid))
+    matrix_staff = sorted(
+        {c.staff_user_id for c in cells}, key=lambda uid: staff_names.get(uid, uid)
+    )
     cell_matrix = {(c.staff_user_id, c.target_date): c for c in cells}
 
     from template_utils import create_templates
@@ -243,8 +274,8 @@ def plans_solve(
         )
 
     # 認証職員情報の解決
-    from auth import get_optional_current_staff_user
     from audit_logger import record_audit_event
+    from auth import get_optional_current_staff_user
 
     staff = get_optional_current_staff_user(request)
     staff_id_str = staff.staff_id if staff else None
@@ -268,7 +299,9 @@ def plans_solve(
     # 監査ログを記録
     record_audit_event(
         actor_user_id=actor_user_id or "anonymous",
-        actor_role=staff.role.value if staff and hasattr(staff.role, "value") else (str(staff.role) if staff else None),
+        actor_role=staff.role.value
+        if staff and hasattr(staff.role, "value")
+        else (str(staff.role) if staff else None),
         target_resource="shift_plan",
         resource_id=plan_id,
         action="solve_requested",
@@ -282,13 +315,16 @@ def plans_solve(
     )
 
     from fastapi.responses import JSONResponse  # noqa: F401
+
     if (
         request.headers.get("accept") == "application/json"
         or request.headers.get("x-requested-with") == "XMLHttpRequest"
     ):
         return JSONResponse({"status": "ok", "job_id": job_id})
 
-    return RedirectResponse(url=f"/shifts/plans/{plan_id}?job_id={job_id}", status_code=303)
+    return RedirectResponse(
+        url=f"/shifts/plans/{plan_id}?job_id={job_id}", status_code=303
+    )
 
 
 @router.get("/plans/{plan_id}/status")
@@ -303,7 +339,9 @@ def plans_status(
         raise HTTPException(status_code=404, detail="Plan not found")
 
     latest_job = repo.session.exec(
-        select(ShiftSolveJobs).where(ShiftSolveJobs.plan_id == plan_id).order_by(col(ShiftSolveJobs.requested_at).desc())
+        select(ShiftSolveJobs)
+        .where(ShiftSolveJobs.plan_id == plan_id)
+        .order_by(col(ShiftSolveJobs.requested_at).desc())
     ).first()
 
     return {
@@ -311,7 +349,9 @@ def plans_status(
         "status": plan.status,
         "job_status": latest_job.status if latest_job else None,
         "error_message": latest_job.error_message if latest_job else None,
-        "finished_at": latest_job.finished_at.isoformat() if latest_job and latest_job.finished_at else None,
+        "finished_at": latest_job.finished_at.isoformat()
+        if latest_job and latest_job.finished_at
+        else None,
     }
 
 
@@ -367,10 +407,12 @@ def plans_reopen(
 # Timefold 思想に基づくリアルタイムジョブ制御 & 差分レビュー API
 # ---------------------------------------------------------------------------
 
+
 @router.get("/solve-jobs/{job_id}/progress")
 def get_solve_job_progress(job_id: int):
     """ジョブの求解進捗（フェーズ、進捗率%、暫定スコア）を取得する。"""
     from ..services.solver_manager import solver_manager
+
     return solver_manager.get_progress(job_id)
 
 
@@ -378,6 +420,7 @@ def get_solve_job_progress(job_id: int):
 def cancel_solve_job(job_id: int):
     """実行中または待機中の求解ジョブを協調的に中断する。"""
     from ..services.solver_manager import solver_manager
+
     success = solver_manager.cancel_job(job_id)
     return {"job_id": job_id, "cancelled": success}
 
@@ -389,6 +432,7 @@ def get_latest_plan_proposal(
 ):
     """直近の求解提案と現行シフトの差分（Diff）を取得する。"""
     import json
+
     from ..db_models import ShiftPlanProposals
 
     proposal = repo.session.exec(
@@ -418,7 +462,10 @@ def get_latest_plan_proposal(
     }
 
 
-@router.post("/plans/{plan_id}/proposals/{proposal_id}/apply", dependencies=[Depends(require_can_edit)])
+@router.post(
+    "/plans/{plan_id}/proposals/{proposal_id}/apply",
+    dependencies=[Depends(require_can_edit)],
+)
 def apply_plan_proposal(
     plan_id: int,
     proposal_id: int,
@@ -432,10 +479,14 @@ def apply_plan_proposal(
         return {"success": True, "applied_count": applied_count}
     except Exception as e:
         from fastapi import HTTPException
+
         raise HTTPException(status_code=400, detail=str(e))
 
 
-@router.post("/plans/{plan_id}/proposals/{proposal_id}/reject", dependencies=[Depends(require_can_edit)])
+@router.post(
+    "/plans/{plan_id}/proposals/{proposal_id}/reject",
+    dependencies=[Depends(require_can_edit)],
+)
 def reject_plan_proposal(
     plan_id: int,
     proposal_id: int,
@@ -449,10 +500,13 @@ def reject_plan_proposal(
         return {"success": True, "rejected": True}
     except Exception as e:
         from fastapi import HTTPException
+
         raise HTTPException(status_code=400, detail=str(e))
 
 
 from pydantic import BaseModel
+
+
 class RealtimeReplanBody(BaseModel):
     target_dates: list[str]
     absent_staff_user_ids: list[str] = []
@@ -461,8 +515,12 @@ class RealtimeReplanBody(BaseModel):
     fast_heuristic: bool = True
 
 
-@router.post("/plans/{plan_id}/realtime-replan", dependencies=[Depends(require_can_edit)])
-@router.post("/plans/{plan_id}/replan-instant", dependencies=[Depends(require_can_edit)])
+@router.post(
+    "/plans/{plan_id}/realtime-replan", dependencies=[Depends(require_can_edit)]
+)
+@router.post(
+    "/plans/{plan_id}/replan-instant", dependencies=[Depends(require_can_edit)]
+)
 def realtime_replan(
     plan_id: int,
     body: RealtimeReplanBody,
@@ -471,6 +529,7 @@ def realtime_replan(
 ):
     """突発欠勤に対応する部分再計画を高速（1秒未満〜3秒）に実行し、提案を生成する。"""
     from datetime import datetime as dtt
+
     from ..services.replan import execute_realtime_replan
 
     t_dates = [dtt.strptime(ds, "%Y-%m-%d").date() for ds in body.target_dates]
@@ -487,6 +546,7 @@ def realtime_replan(
         return res
     except Exception as e:
         from fastapi import HTTPException
+
         raise HTTPException(status_code=400, detail=str(e))
 
 
@@ -512,9 +572,14 @@ def _handle_suggestion_action(
 ):
     from fastapi import HTTPException
     from fastapi.responses import JSONResponse  # noqa: F401
+
     from audit_logger import record_audit_event
     from auth import get_current_staff_user
-    from ..services.diagnostics_service import SuggestionActionError, record_suggestion_action
+
+    from ..services.diagnostics_service import (
+        SuggestionActionError,
+        record_suggestion_action,
+    )
 
     plan = repo.get_plan(plan_id)
     if plan is None:
@@ -540,7 +605,11 @@ def _handle_suggestion_action(
 
     record_audit_event(
         actor_user_id=actor_user_id,
-        actor_role=str(staff_user.role.value if hasattr(staff_user.role, "value") else staff_user.role),
+        actor_role=str(
+            staff_user.role.value
+            if hasattr(staff_user.role, "value")
+            else staff_user.role
+        ),
         target_resource="shift_suggestion",
         resource_id=f"{plan_id}:{suggestion_id}",
         action=f"suggestion_{action}",
@@ -554,7 +623,10 @@ def _handle_suggestion_action(
     )
 
     accept_header = request.headers.get("accept", "")
-    if "application/json" in accept_header or request.headers.get("x-requested-with") == "fetch":
+    if (
+        "application/json" in accept_header
+        or request.headers.get("x-requested-with") == "fetch"
+    ):
         return JSONResponse(
             {
                 "ok": True,
@@ -564,10 +636,15 @@ def _handle_suggestion_action(
                 "notified_staff_ids": row.notified_staff_ids,
             }
         )
-    return RedirectResponse(url=f"/shifts/plans/{plan_id}#suggestion-panel", status_code=303)
+    return RedirectResponse(
+        url=f"/shifts/plans/{plan_id}#suggestion-panel", status_code=303
+    )
 
 
-@router.post("/plans/{plan_id}/suggestions/{suggestion_id}/adopt", dependencies=[Depends(require_can_edit)])
+@router.post(
+    "/plans/{plan_id}/suggestions/{suggestion_id}/adopt",
+    dependencies=[Depends(require_can_edit)],
+)
 def adopt_plan_suggestion(
     plan_id: int,
     suggestion_id: str,
@@ -586,7 +663,10 @@ def adopt_plan_suggestion(
     )
 
 
-@router.post("/plans/{plan_id}/suggestions/{suggestion_id}/hold", dependencies=[Depends(require_can_edit)])
+@router.post(
+    "/plans/{plan_id}/suggestions/{suggestion_id}/hold",
+    dependencies=[Depends(require_can_edit)],
+)
 def hold_plan_suggestion(
     plan_id: int,
     suggestion_id: str,
@@ -605,7 +685,10 @@ def hold_plan_suggestion(
     )
 
 
-@router.post("/plans/{plan_id}/suggestions/{suggestion_id}/reject", dependencies=[Depends(require_can_edit)])
+@router.post(
+    "/plans/{plan_id}/suggestions/{suggestion_id}/reject",
+    dependencies=[Depends(require_can_edit)],
+)
 def reject_plan_suggestion(
     plan_id: int,
     suggestion_id: str,
@@ -624,7 +707,3 @@ def reject_plan_suggestion(
         reason_code=reason_code,
         reason_note=reason_note,
     )
-
-
-
-

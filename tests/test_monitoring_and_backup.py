@@ -7,10 +7,12 @@
 4. `backup_and_verify` が SQLite バックアップを生成・復元し、整合性チェックサムおよび主要テーブル行数の完全一致を検証できること。
 5. 破損したバックアップに対して `DRVerificationError` が適切に検知されること。
 """
+
 from __future__ import annotations
 
 import tempfile
 from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -72,7 +74,9 @@ def test_dr_backup_and_restore_verification() -> None:
 
     with tempfile.TemporaryDirectory() as tmp_dir:
         out_dir = Path(tmp_dir) / "backups"
-        report = run_backup_and_verify(source_db_path=source_db_path, output_dir=out_dir)
+        report = run_backup_and_verify(
+            source_db_path=source_db_path, output_dir=out_dir
+        )
 
         assert report["status"] == "PASSED"
         assert report["integrity_check"] == "ok"
@@ -105,7 +109,10 @@ def test_health_ready_redacts_internal_exception_details(client: TestClient) -> 
 
     with (
         patch.dict(os.environ, {"HOIKUICT_ENV": "production"}),
-        patch("sqlmodel.Session.exec", side_effect=RuntimeError("secret_db_dsn_leak_check")),
+        patch(
+            "sqlmodel.Session.exec",
+            side_effect=RuntimeError("secret_db_dsn_leak_check"),
+        ),
     ):
         resp = client.get("/health/ready")
 
@@ -121,9 +128,18 @@ def test_metrics_requires_token_or_admin_in_production(client: TestClient) -> No
 
     with patch.dict(os.environ, {"HOIKUICT_METRICS_TOKEN": "metrics-secret-xyz"}):
         assert client.get("/metrics").status_code == 401
-        assert client.get("/metrics", headers={"Authorization": "Bearer wrong-token"}).status_code == 401
-        ok_resp = client.get("/metrics", headers={"Authorization": "Bearer metrics-secret-xyz"})
+        assert (
+            client.get(
+                "/metrics", headers={"Authorization": "Bearer wrong-token"}
+            ).status_code
+            == 401
+        )
+        ok_resp = client.get(
+            "/metrics", headers={"Authorization": "Bearer metrics-secret-xyz"}
+        )
         assert ok_resp.status_code == 200
 
-    with patch.dict(os.environ, {"HOIKUICT_ENV": "production", "HOIKUICT_METRICS_TOKEN": ""}):
+    with patch.dict(
+        os.environ, {"HOIKUICT_ENV": "production", "HOIKUICT_METRICS_TOKEN": ""}
+    ):
         assert client.get("/metrics").status_code == 401

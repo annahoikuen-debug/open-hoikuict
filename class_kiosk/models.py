@@ -1,6 +1,8 @@
 from datetime import date, datetime
-from sqlalchemy import Column, JSON, UniqueConstraint
+
+from sqlalchemy import JSON, Column, UniqueConstraint
 from sqlmodel import Field, SQLModel
+
 from time_utils import utc_now
 
 

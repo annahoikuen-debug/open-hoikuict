@@ -7,7 +7,6 @@ from sqlmodel import Session, select
 from models import Child, StaffClassroomAssignment
 from time_utils import local_today
 
-
 PROGRESS_VIEW_ASSIGNED_CLASS = "assigned_class"
 PROGRESS_VIEW_ALL_STAFF = "all_staff"
 PROGRESS_VIEW_SCOPES = {
@@ -20,7 +19,9 @@ def progress_record_view_scope(config: dict[str, Any]) -> str:
     access_policy = config.get("access_policy")
     if access_policy is None:
         return PROGRESS_VIEW_ALL_STAFF
-    value = str(access_policy.get("progress_record_view_scope", PROGRESS_VIEW_ALL_STAFF))
+    value = str(
+        access_policy.get("progress_record_view_scope", PROGRESS_VIEW_ALL_STAFF)
+    )
     if value not in PROGRESS_VIEW_SCOPES:
         raise ValueError(f"不正な閲覧範囲の値です: {value}")
     return value
@@ -53,7 +54,9 @@ def can_view_observation_records(session: Session, user: Any, child: Child) -> b
     return bool(getattr(user, "user_id", None))
 
 
-def can_view_observation_log(session: Session, user: Any, child: Child, log: Any) -> bool:
+def can_view_observation_log(
+    session: Session, user: Any, child: Child, log: Any
+) -> bool:
     actor = str(getattr(user, "user_id", None) or "")
     if not actor:
         return False

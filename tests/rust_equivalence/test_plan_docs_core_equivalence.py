@@ -64,14 +64,18 @@ def _python_facility_row_id(
 
 
 def _python_merge_cells(base, mine, latest):
-    keys = set(base["fields"]) | set(mine["fields"]) | set(latest["fields"]) | {"@owner"}
+    keys = (
+        set(base["fields"]) | set(mine["fields"]) | set(latest["fields"]) | {"@owner"}
+    )
 
     def value(record, key):
         return record["owner"] if key == "@owner" else record["fields"].get(key, {})
 
     changed = {key for key in keys if value(mine, key) != value(base, key)}
     remote = {key for key in keys if value(latest, key) != value(base, key)}
-    conflicts = sorted(key for key in changed & remote if value(mine, key) != value(latest, key))
+    conflicts = sorted(
+        key for key in changed & remote if value(mine, key) != value(latest, key)
+    )
 
     from copy import deepcopy
 
@@ -134,7 +138,9 @@ def test_mask_facility_text_phone(core):
 
 def test_mask_facility_text_name_and_phone(core):
     got = json.loads(core.plandocs_mask_facility_text_json("田中さん 090-1234-5678"))
-    expected_text, expected_masked = _python_mask_facility_text("田中さん 090-1234-5678")
+    expected_text, expected_masked = _python_mask_facility_text(
+        "田中さん 090-1234-5678"
+    )
     assert got["masked_text"] == expected_text
     assert got["masked"] == expected_masked
 
@@ -157,7 +163,13 @@ def test_facility_row_id_basic(core):
         )
     )
     expected = _python_facility_row_id(
-        "nursery-1", "monthly", "3歳児", 4, "年間目標", "保育", "子どもが元気に遊べる環境を作る"
+        "nursery-1",
+        "monthly",
+        "3歳児",
+        4,
+        "年間目標",
+        "保育",
+        "子どもが元気に遊べる環境を作る",
     )
     assert got == expected
 
@@ -174,10 +186,14 @@ def test_facility_row_id_no_month_no_ryoiki(core):
 
 def test_facility_row_id_deterministic(core):
     id1 = json.loads(
-        core.plandocs_facility_row_id("nr", "pt", "ac", "item", "text", month=1, ryoiki=None)
+        core.plandocs_facility_row_id(
+            "nr", "pt", "ac", "item", "text", month=1, ryoiki=None
+        )
     )
     id2 = json.loads(
-        core.plandocs_facility_row_id("nr", "pt", "ac", "item", "text", month=1, ryoiki=None)
+        core.plandocs_facility_row_id(
+            "nr", "pt", "ac", "item", "text", month=1, ryoiki=None
+        )
     )
     assert id1 == id2
 
@@ -193,12 +209,19 @@ def test_merge_cells_no_conflict(core):
         "owner": "alice",
         "fields": {"a": {"body": "mine_a"}},
     }
-    latest = {"owner": "alice", "fields": {"a": {"body": "base_a"}, "b": {"body": "latest_b"}}}
+    latest = {
+        "owner": "alice",
+        "fields": {"a": {"body": "base_a"}, "b": {"body": "latest_b"}},
+    }
 
-    got = json.loads(core.plandocs_merge_cells_json(
-        json.dumps(base), json.dumps(mine), json.dumps(latest)
-    ))
-    expected_merged, expected_conflicts, expected_auto_merged = _python_merge_cells(base, mine, latest)
+    got = json.loads(
+        core.plandocs_merge_cells_json(
+            json.dumps(base), json.dumps(mine), json.dumps(latest)
+        )
+    )
+    expected_merged, expected_conflicts, expected_auto_merged = _python_merge_cells(
+        base, mine, latest
+    )
 
     assert got["merged"] == expected_merged
     assert got["conflicts"] == expected_conflicts
@@ -210,10 +233,14 @@ def test_merge_cells_conflict(core):
     mine = {"owner": "alice", "fields": {"a": {"body": "mine_a"}}}
     latest = {"owner": "alice", "fields": {"a": {"body": "latest_a"}}}
 
-    got = json.loads(core.plandocs_merge_cells_json(
-        json.dumps(base), json.dumps(mine), json.dumps(latest)
-    ))
-    expected_merged, expected_conflicts, expected_auto_merged = _python_merge_cells(base, mine, latest)
+    got = json.loads(
+        core.plandocs_merge_cells_json(
+            json.dumps(base), json.dumps(mine), json.dumps(latest)
+        )
+    )
+    expected_merged, expected_conflicts, expected_auto_merged = _python_merge_cells(
+        base, mine, latest
+    )
 
     assert set(got["conflicts"]) == set(expected_conflicts)
 

@@ -3,11 +3,19 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from pathlib import Path
 import sys
 import webbrowser
+from pathlib import Path
 
-from beta_setup.core import FileLock, Installer, MARKER, SetupError, reject_links, target_path, write_json
+from beta_setup.core import (
+    MARKER,
+    FileLock,
+    Installer,
+    SetupError,
+    reject_links,
+    target_path,
+    write_json,
+)
 from beta_setup.server import SetupServer
 
 
@@ -15,7 +23,10 @@ def default_home(base: Path) -> Path:
     if (base / MARKER).is_file():
         return base
     if os.name == "nt":
-        return Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData/Local"))) / "OpenHoikuICT/beta"
+        return (
+            Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData/Local")))
+            / "OpenHoikuICT/beta"
+        )
     return Path.home() / ".local/share/open-hoikuict/beta"
 
 
@@ -31,13 +42,18 @@ def main() -> int:
         if not args.request_hash:
             return 2
         from windows_setup.operations import execute_job
+
         try:
             execute_job(args.apply_server.resolve(), args.request_hash)
             return 0
         except Exception:
             return 1
     frozen = bool(getattr(sys, "frozen", False))
-    base = Path(sys.executable).resolve().parent if frozen else Path(__file__).resolve().parent
+    base = (
+        Path(sys.executable).resolve().parent
+        if frozen
+        else Path(__file__).resolve().parent
+    )
     home = target_path(str(args.home or default_home(base)))
     session_dir = home.parent / f".{home.name}.launcher"
     reject_links(session_dir)
@@ -52,22 +68,33 @@ def main() -> int:
             session = json.loads(session_file.read_text(encoding="utf-8"))
             url = session["url"]
             from urllib.parse import urlsplit
+
             parsed = urlsplit(url)
-            if parsed.scheme != "http" or parsed.hostname != "127.0.0.1" or not parsed.fragment:
+            if (
+                parsed.scheme != "http"
+                or parsed.hostname != "127.0.0.1"
+                or not parsed.fragment
+            ):
                 return 1
             if not args.no_browser:
                 webbrowser.open(url)
             return 0
         except (OSError, ValueError, KeyError):
             return 1
-    manager = Installer((args.bundle or base).resolve(), home, Path(sys.executable) if frozen else None,
-                        online=args.bundle is None)
+    manager = Installer(
+        (args.bundle or base).resolve(),
+        home,
+        Path(sys.executable) if frozen else None,
+        online=args.bundle is None,
+    )
     server = SetupServer(manager)
     try:
-        write_json(session_file, {"url": server.url, "pid": os.getpid()}, exclusive=False)
+        write_json(
+            session_file, {"url": server.url, "pid": os.getpid()}, exclusive=False
+        )
         if not args.no_browser:
             webbrowser.open(server.url)
-        server.serve_forever(poll_interval=.25)
+        server.serve_forever(poll_interval=0.25)
     finally:
         manager.close()
         server.server_close()

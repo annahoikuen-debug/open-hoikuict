@@ -12,10 +12,10 @@ import csv
 import io
 import json
 from datetime import date
+
 from sqlmodel import Session, col, select
 
 from common.csv_utils import sanitize_csv_cell
-from rust_core_bridge import get_core as _get_rust_core
 from models import (
     AttendanceRecord,
     AttendanceVerification,
@@ -25,6 +25,7 @@ from models import (
     StaffPaidLeaveRequest,
     User,
 )
+from rust_core_bridge import get_core as _get_rust_core
 from shift_schedule.bridge import active_children, build_child_plan
 from shift_schedule.db_models import (
     ChildPlannedArrivalDefaults,
@@ -165,7 +166,9 @@ def _rust_staff_row(
                     "max_consecutive_days": max_c_d,
                     "earliest_start": earliest,
                     "latest_end": latest,
-                    "has_36_agreement": has_36 == "true" if has_36 in ("true", "false") else None,
+                    "has_36_agreement": has_36 == "true"
+                    if has_36 in ("true", "false")
+                    else None,
                     "variable_working_hours": variable == "true",
                 }
             ]
@@ -206,6 +209,7 @@ def children_csv_string(session: Session, start_date: date, end_date: date) -> s
 
     # 期間内の全日付を生成
     from datetime import timedelta
+
     current = start_date
     all_days: list[date] = []
     while current <= end_date:
@@ -221,7 +225,8 @@ def children_csv_string(session: Session, start_date: date, end_date: date) -> s
             select(Child).where(
                 Child.status == ChildStatus.enrolled,
                 Child.enrollment_date <= end_date,
-                (col(Child.withdrawal_date).is_(None)) | (col(Child.withdrawal_date) > start_date),
+                (col(Child.withdrawal_date).is_(None))
+                | (col(Child.withdrawal_date) > start_date),
             )
         ).all()
     )
@@ -275,7 +280,8 @@ def children_csv_string(session: Session, start_date: date, end_date: date) -> s
         kids = [
             c
             for c in enrolled_children
-            if c.enrollment_date <= day and (c.withdrawal_date is None or c.withdrawal_date > day)
+            if c.enrollment_date <= day
+            and (c.withdrawal_date is None or c.withdrawal_date > day)
         ]
         for child in kids:
             if child.id is None:
@@ -314,7 +320,8 @@ def children_csv_string(session: Session, start_date: date, end_date: date) -> s
                 (
                     d
                     for d in p_defaults_by_child.get(child.id, ())
-                    if d.effective_from <= day and (d.effective_to is None or d.effective_to >= day)
+                    if d.effective_from <= day
+                    and (d.effective_to is None or d.effective_to >= day)
                 ),
                 None,
             )
@@ -385,7 +392,9 @@ def staff_csv_string(session: Session) -> str:
 
     today = date.today()
     users = session.exec(
-        select(User).where(User.is_active == True).order_by(col(User.staff_sort_order), col(User.display_name))  # noqa: E712
+        select(User)
+        .where(User.is_active == True)
+        .order_by(col(User.staff_sort_order), col(User.display_name))  # noqa: E712
     ).all()
 
     for u in users:
@@ -396,14 +405,20 @@ def staff_csv_string(session: Session) -> str:
         quals = session.exec(
             select(StaffQualifications).where(
                 col(StaffQualifications.staff_user_id).in_(uids),
-                (col(StaffQualifications.effective_to).is_(None)) | (col(StaffQualifications.effective_to) >= today),
+                (col(StaffQualifications.effective_to).is_(None))
+                | (col(StaffQualifications.effective_to) >= today),
             )
         ).all()
         contract = session.exec(
-            select(StaffContracts).where(
+            select(StaffContracts)
+            .where(
                 col(StaffContracts.staff_user_id).in_(uids),
-                (col(StaffContracts.effective_to).is_(None)) | (col(StaffContracts.effective_to) >= today),
-            ).order_by(col(StaffContracts.effective_from).desc(), col(StaffContracts.id).desc())
+                (col(StaffContracts.effective_to).is_(None))
+                | (col(StaffContracts.effective_to) >= today),
+            )
+            .order_by(
+                col(StaffContracts.effective_from).desc(), col(StaffContracts.id).desc()
+            )
         ).first()
 
         if quals and quals[0].role:
@@ -415,13 +430,35 @@ def staff_csv_string(session: Session) -> str:
         sub_role = quals[1].role if len(quals) > 1 else ""
 
         emp_type = contract.employment_type if contract else "正職員"
-        weekly_h = str(contract.weekly_hours) if contract and contract.weekly_hours else "40.0"
-        daily_h = str(contract.daily_hours) if contract and contract.daily_hours else "8.0"
-        min_m_h = str(contract.min_monthly_hours) if contract and contract.min_monthly_hours else ""
-        max_m_h = str(contract.max_monthly_hours) if contract and contract.max_monthly_hours else ""
-        max_w_d = str(contract.max_weekly_days) if contract and contract.max_weekly_days else ""
-        max_c_d = str(contract.max_consecutive_days) if contract and contract.max_consecutive_days else ""
-        earliest = contract.earliest_start if contract and contract.earliest_start else "07:00"
+        weekly_h = (
+            str(contract.weekly_hours) if contract and contract.weekly_hours else "40.0"
+        )
+        daily_h = (
+            str(contract.daily_hours) if contract and contract.daily_hours else "8.0"
+        )
+        min_m_h = (
+            str(contract.min_monthly_hours)
+            if contract and contract.min_monthly_hours
+            else ""
+        )
+        max_m_h = (
+            str(contract.max_monthly_hours)
+            if contract and contract.max_monthly_hours
+            else ""
+        )
+        max_w_d = (
+            str(contract.max_weekly_days)
+            if contract and contract.max_weekly_days
+            else ""
+        )
+        max_c_d = (
+            str(contract.max_consecutive_days)
+            if contract and contract.max_consecutive_days
+            else ""
+        )
+        earliest = (
+            contract.earliest_start if contract and contract.earliest_start else "07:00"
+        )
         latest = contract.latest_end if contract and contract.latest_end else "19:00"
         has_36 = "true" if (contract is None or contract.has_36_agreement) else "false"
         variable = "true" if (contract and contract.variable_working_hours) else "false"
@@ -446,28 +483,30 @@ def staff_csv_string(session: Session) -> str:
         if _rust is not None:
             output.write(_rust)
         else:
-            writer.writerow([
-                sanitize_csv_cell(v)
-                for v in (
-                    u_hex,
-                    u.display_name or u.email,
-                    main_role,
-                    sub_role,
-                    emp_type,
-                    weekly_h,
-                    daily_h,
-                    min_m_h,
-                    max_m_h,
-                    max_w_d,
-                    max_c_d,
-                    earliest,
-                    latest,
-                    "",
-                    has_36,
-                    variable,
-                    "",
-                )
-            ])
+            writer.writerow(
+                [
+                    sanitize_csv_cell(v)
+                    for v in (
+                        u_hex,
+                        u.display_name or u.email,
+                        main_role,
+                        sub_role,
+                        emp_type,
+                        weekly_h,
+                        daily_h,
+                        min_m_h,
+                        max_m_h,
+                        max_w_d,
+                        max_c_d,
+                        earliest,
+                        latest,
+                        "",
+                        has_36,
+                        variable,
+                        "",
+                    )
+                ]
+            )
 
     return "\ufeff" + output.getvalue()
 
@@ -499,17 +538,19 @@ def preferences_csv_string(session: Session, start_date: date, end_date: date) -
         if _rust is not None:
             output.write(_rust)
         else:
-            writer.writerow([
-                sanitize_csv_cell(v)
-                for v in (
-                    un.staff_user_id,
-                    _kind,
-                    un.target_date.isoformat(),
-                    un.start_time or "",
-                    un.end_time or "",
-                    un.reason or "",
-                )
-            ])
+            writer.writerow(
+                [
+                    sanitize_csv_cell(v)
+                    for v in (
+                        un.staff_user_id,
+                        _kind,
+                        un.target_date.isoformat(),
+                        un.start_time or "",
+                        un.end_time or "",
+                        un.reason or "",
+                    )
+                ]
+            )
 
     # 2. 承認済み有給
     paid_leaves = session.exec(
@@ -520,7 +561,11 @@ def preferences_csv_string(session: Session, start_date: date, end_date: date) -
         )
     ).all()
     for pl in paid_leaves:
-        uid_hex = pl.staff_user_id.hex if hasattr(pl.staff_user_id, "hex") else str(pl.staff_user_id)
+        uid_hex = (
+            pl.staff_user_id.hex
+            if hasattr(pl.staff_user_id, "hex")
+            else str(pl.staff_user_id)
+        )
         _reason = pl.reason or "有給休暇"
         _rust = _rust_preferences_row(
             staff_user_id=uid_hex,
@@ -533,17 +578,18 @@ def preferences_csv_string(session: Session, start_date: date, end_date: date) -
         if _rust is not None:
             output.write(_rust)
         else:
-            writer.writerow([
-                sanitize_csv_cell(v)
-                for v in (
-                    uid_hex,
-                    "出勤不可",
-                    pl.target_date.isoformat(),
-                    "",
-                    "",
-                    _reason,
-                )
-            ])
+            writer.writerow(
+                [
+                    sanitize_csv_cell(v)
+                    for v in (
+                        uid_hex,
+                        "出勤不可",
+                        pl.target_date.isoformat(),
+                        "",
+                        "",
+                        _reason,
+                    )
+                ]
+            )
 
     return "\ufeff" + output.getvalue()
-

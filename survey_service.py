@@ -1,13 +1,15 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+import json as _json
 import re
 import unicodedata
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
 from uuid import uuid4
 
 from sqlmodel import Session, select
 
+from auth import parent_auth_is_mock
 from models import (
     Child,
     Classroom,
@@ -25,11 +27,9 @@ from models import (
     SurveyTargetType,
     User,
 )
+from rust_core_bridge import get_core as _get_rust_core
 from staff_user_service import equivalent_staff_user_ids, list_active_staff_users
 from time_utils import ensure_utc_from_local, utc_now
-from auth import parent_auth_is_mock
-from rust_core_bridge import get_core as _get_rust_core
-import json as _json
 
 
 @dataclass(frozen=True)
@@ -40,7 +40,13 @@ class SurveyAnswerScope:
 
     @property
     def is_valid(self) -> bool:
-        return sum(value is not None for value in (self.family_id, self.child_id, self.staff_user_id)) == 1
+        return (
+            sum(
+                value is not None
+                for value in (self.family_id, self.child_id, self.staff_user_id)
+            )
+            == 1
+        )
 
 
 @dataclass(frozen=True)
@@ -74,7 +80,11 @@ def survey_effective_status_key(survey: Survey, now: datetime | None = None) -> 
     core = _get_rust_core()
     if core is not None and hasattr(core, "survey_evaluate_status_json"):
         try:
-            status_val = survey.status.value if hasattr(survey.status, "value") else str(survey.status)
+            status_val = (
+                survey.status.value
+                if hasattr(survey.status, "value")
+                else str(survey.status)
+            )
             got = _json.loads(
                 core.survey_evaluate_status_json(
                     status_val,
@@ -136,10 +146,16 @@ def _parse_optional_int(value: str | None) -> int | None:
 
 
 def linked_children(parent_account: ParentAccount) -> list[Child]:
-    if parent_auth_is_mock() and parent_account.family and parent_account.family.children:
+    if (
+        parent_auth_is_mock()
+        and parent_account.family
+        and parent_account.family.children
+    ):
         children = list(parent_account.family.children)
     else:
-        children = [link.child for link in parent_account.child_links if link.child is not None]
+        children = [
+            link.child for link in parent_account.child_links if link.child is not None
+        ]
 
     unique_children: dict[int, Child] = {}
     for child in children:
@@ -156,7 +172,9 @@ def linked_children(parent_account: ParentAccount) -> list[Child]:
 
 
 def _parent_child_ids(parent_account: ParentAccount) -> set[int]:
-    return {child.id for child in linked_children(parent_account) if child.id is not None}
+    return {
+        child.id for child in linked_children(parent_account) if child.id is not None
+    }
 
 
 def _parent_classroom_ids(parent_account: ParentAccount) -> set[int]:
@@ -167,7 +185,9 @@ def _parent_classroom_ids(parent_account: ParentAccount) -> set[int]:
     }
 
 
-def survey_matches_parent_targets(survey: Survey, parent_account: ParentAccount) -> bool:
+def survey_matches_parent_targets(
+    survey: Survey, parent_account: ParentAccount
+) -> bool:
     if survey.audience_type != SurveyAudienceType.parent:
         return False
     child_ids = _parent_child_ids(parent_account)
@@ -187,7 +207,9 @@ def survey_matches_parent_targets(survey: Survey, parent_account: ParentAccount)
     return False
 
 
-def eligible_children_for_survey(survey: Survey, parent_account: ParentAccount) -> list[Child]:
+def eligible_children_for_survey(
+    survey: Survey, parent_account: ParentAccount
+) -> list[Child]:
     children = linked_children(parent_account)
     if survey.audience_type != SurveyAudienceType.parent:
         return []
@@ -245,7 +267,9 @@ def resolve_parent_answer_scope(
     return None
 
 
-def eligible_parent_answer_scopes(session: Session, survey: Survey) -> list[SurveyAnswerScope]:
+def eligible_parent_answer_scopes(
+    session: Session, survey: Survey
+) -> list[SurveyAnswerScope]:
     """Return unique family/child scopes that are expected to answer a parent survey."""
     if survey.audience_type != SurveyAudienceType.parent:
         return []
@@ -299,9 +323,15 @@ def survey_matches_staff_targets(
     for target in survey.targets:
         if target.target_type in {SurveyTargetType.all, SurveyTargetType.all_staff}:
             return True
-        if target.target_type == SurveyTargetType.staff_role and target.target_value == staff_user.staff_role:
+        if (
+            target.target_type == SurveyTargetType.staff_role
+            and target.target_value == staff_user.staff_role
+        ):
             return True
-        if target.target_type == SurveyTargetType.staff_user and target.target_value in target_staff_user_ids:
+        if (
+            target.target_type == SurveyTargetType.staff_user
+            and target.target_value in target_staff_user_ids
+        ):
             return True
     return False
 
@@ -319,8 +349,13 @@ def eligible_staff_users_for_survey(session: Session, survey: Survey) -> list[Us
     ]
 
 
-def resolve_staff_answer_scope(survey: Survey, staff_user: User) -> SurveyAnswerScope | None:
-    if survey.audience_type != SurveyAudienceType.staff or survey.answer_unit != SurveyAnswerUnit.staff_user:
+def resolve_staff_answer_scope(
+    survey: Survey, staff_user: User
+) -> SurveyAnswerScope | None:
+    if (
+        survey.audience_type != SurveyAudienceType.staff
+        or survey.answer_unit != SurveyAnswerUnit.staff_user
+    ):
         return None
     return SurveyAnswerScope(staff_user_id=staff_user.id)
 
@@ -391,9 +426,15 @@ def validate_survey_definition(
             closes_utc = ensure_utc_from_local(closes_at) if closes_at else None
             payload = {
                 "title": title,
-                "audience_type": audience_type.value if hasattr(audience_type, "value") else str(audience_type),
-                "answer_unit": answer_unit.value if hasattr(answer_unit, "value") else str(answer_unit),
-                "target_type": target_type.value if hasattr(target_type, "value") else str(target_type),
+                "audience_type": audience_type.value
+                if hasattr(audience_type, "value")
+                else str(audience_type),
+                "answer_unit": answer_unit.value
+                if hasattr(answer_unit, "value")
+                else str(answer_unit),
+                "target_type": target_type.value
+                if hasattr(target_type, "value")
+                else str(target_type),
                 "target_value": target_value,
                 "questions": [
                     {
@@ -410,7 +451,11 @@ def validate_survey_definition(
                 "opens_at": opens_utc.isoformat() if opens_utc else None,
                 "closes_at": closes_utc.isoformat() if closes_utc else None,
             }
-            got = _json.loads(core.survey_validate_definition_json(_json.dumps(payload, ensure_ascii=False)))
+            got = _json.loads(
+                core.survey_validate_definition_json(
+                    _json.dumps(payload, ensure_ascii=False)
+                )
+            )
             return [str(err) for err in got["errors"]]
         except Exception:
             pass
@@ -419,27 +464,49 @@ def validate_survey_definition(
         errors.append("タイトルを入力してください。")
     if len(title.strip()) > 255:
         errors.append("タイトルは255文字以内で入力してください。")
-    if opens_at and closes_at and ensure_utc_from_local(opens_at) >= ensure_utc_from_local(closes_at):
+    if (
+        opens_at
+        and closes_at
+        and ensure_utc_from_local(opens_at) >= ensure_utc_from_local(closes_at)
+    ):
         errors.append("公開開始は公開終了より前にしてください。")
 
     if audience_type == SurveyAudienceType.parent:
         if answer_unit not in {SurveyAnswerUnit.family, SurveyAnswerUnit.child}:
             errors.append("保護者向けアンケートの回答単位が不正です。")
-        if target_type not in {SurveyTargetType.all, SurveyTargetType.classroom, SurveyTargetType.child}:
+        if target_type not in {
+            SurveyTargetType.all,
+            SurveyTargetType.classroom,
+            SurveyTargetType.child,
+        }:
             errors.append("保護者向けアンケートの対象種別が不正です。")
     elif audience_type == SurveyAudienceType.staff:
         if answer_unit != SurveyAnswerUnit.staff_user:
             errors.append("職員向けアンケートの回答単位は職員単位にしてください。")
-        if target_type not in {SurveyTargetType.all_staff, SurveyTargetType.staff_role, SurveyTargetType.staff_user}:
+        if target_type not in {
+            SurveyTargetType.all_staff,
+            SurveyTargetType.staff_role,
+            SurveyTargetType.staff_user,
+        }:
             errors.append("職員向けアンケートの対象種別が不正です。")
 
-    if target_type in {SurveyTargetType.all, SurveyTargetType.all_staff} and (target_value or "").strip():
+    if (
+        target_type in {SurveyTargetType.all, SurveyTargetType.all_staff}
+        and (target_value or "").strip()
+    ):
         errors.append("全体配信では対象値を指定しないでください。")
-    if target_type in {SurveyTargetType.classroom, SurveyTargetType.child, SurveyTargetType.staff_role, SurveyTargetType.staff_user}:
+    if target_type in {
+        SurveyTargetType.classroom,
+        SurveyTargetType.child,
+        SurveyTargetType.staff_role,
+        SurveyTargetType.staff_user,
+    }:
         if not (target_value or "").strip():
             errors.append("対象を選択してください。")
 
-    normalized_questions = [question for question in questions if str(question.get("label", "")).strip()]
+    normalized_questions = [
+        question for question in questions if str(question.get("label", "")).strip()
+    ]
     if not normalized_questions:
         errors.append("質問を1件以上入力してください。")
     for index, question in enumerate(normalized_questions, start=1):
@@ -449,7 +516,9 @@ def validate_survey_definition(
             errors.append(f"質問{index}の形式が不正です。")
             continue
         if question_type in {QuestionType.single_choice, QuestionType.multiple_choice}:
-            options = [item.strip() for item in question.get("options", []) if item.strip()]
+            options = [
+                item.strip() for item in question.get("options", []) if item.strip()
+            ]
             if len(options) < 2:
                 errors.append(f"質問{index}は選択肢を2件以上入力してください。")
     return errors
@@ -463,18 +532,26 @@ def normalize_question_specs(question_specs: list[dict]) -> list[dict]:
             payload = [
                 {
                     "label": str(spec.get("label", "")),
-                    "description": str(spec.get("description", "")) if spec.get("description") is not None else None,
+                    "description": str(spec.get("description", ""))
+                    if spec.get("description") is not None
+                    else None,
                     "question_type": (
                         spec.get("question_type").value
                         if hasattr(spec.get("question_type"), "value")
-                        else str(spec.get("question_type", QuestionType.text_short.value))
+                        else str(
+                            spec.get("question_type", QuestionType.text_short.value)
+                        )
                     ),
                     "is_required": bool(spec.get("is_required")),
                     "options": [str(item) for item in spec.get("options", [])],
                 }
                 for spec in question_specs
             ]
-            got = _json.loads(core.survey_normalize_questions_json(_json.dumps(payload, ensure_ascii=False)))
+            got = _json.loads(
+                core.survey_normalize_questions_json(
+                    _json.dumps(payload, ensure_ascii=False)
+                )
+            )
             return [
                 {
                     "label": item["label"],
@@ -493,7 +570,9 @@ def normalize_question_specs(question_specs: list[dict]) -> list[dict]:
         if not label:
             continue
         try:
-            question_type = QuestionType(spec.get("question_type", QuestionType.text_short.value))
+            question_type = QuestionType(
+                spec.get("question_type", QuestionType.text_short.value)
+            )
         except ValueError:
             question_type = QuestionType.text_short
         options = [item.strip() for item in spec.get("options", []) if item.strip()]
@@ -509,7 +588,9 @@ def normalize_question_specs(question_specs: list[dict]) -> list[dict]:
     return normalized
 
 
-def replace_survey_questions(session: Session, survey: Survey, question_specs: list[dict]) -> None:
+def replace_survey_questions(
+    session: Session, survey: Survey, question_specs: list[dict]
+) -> None:
     for question in list(survey.questions):
         for option in list(question.options):
             session.delete(option)
@@ -552,7 +633,9 @@ def replace_survey_target(
     value = (target_value or "").strip() or None
     if target_type in {SurveyTargetType.all, SurveyTargetType.all_staff}:
         value = None
-    session.add(SurveyTarget(survey_id=survey.id, target_type=target_type, target_value=value))
+    session.add(
+        SurveyTarget(survey_id=survey.id, target_type=target_type, target_value=value)
+    )
 
 
 def _option_ids_for_question(question: SurveyQuestion) -> set[int]:
@@ -586,9 +669,13 @@ def save_survey_answer(
         return SurveyFormResult(answer=None, errors=["回答スコープを特定できません。"])
 
     if survey.audience_type == SurveyAudienceType.parent and parent_account is None:
-        return SurveyFormResult(answer=None, errors=["保護者アカウントを特定できません。"])
+        return SurveyFormResult(
+            answer=None, errors=["保護者アカウントを特定できません。"]
+        )
     if survey.audience_type == SurveyAudienceType.staff and staff_user is None:
-        return SurveyFormResult(answer=None, errors=["職員アカウントを特定できません。"])
+        return SurveyFormResult(
+            answer=None, errors=["職員アカウントを特定できません。"]
+        )
 
     responses: list[SurveyResponse] = []
     errors: list[str] = []
@@ -608,7 +695,9 @@ def save_survey_answer(
                 continue
             if values:
                 option_id = _parse_optional_int(values[0])
-                if option_id is None or option_id not in _option_ids_for_question(question):
+                if option_id is None or option_id not in _option_ids_for_question(
+                    question
+                ):
                     errors.append(f"{question.label}の選択肢が不正です。")
                     continue
                 response.value_option_ids = [option_id]
@@ -616,7 +705,9 @@ def save_survey_answer(
             option_ids: list[int] = []
             for raw_value in values:
                 option_id = _parse_optional_int(raw_value)
-                if option_id is None or option_id not in _option_ids_for_question(question):
+                if option_id is None or option_id not in _option_ids_for_question(
+                    question
+                ):
                     errors.append(f"{question.label}の選択肢が不正です。")
                     option_ids = []
                     break
@@ -660,7 +751,9 @@ def save_survey_answer(
             staff_user_id=scope.staff_user_id,
             created_by_parent_account_id=parent_account.id if parent_account else None,
             created_by_staff_user_id=staff_user.id if staff_user else None,
-            submitted_by_parent_account_id=parent_account.id if parent_account else None,
+            submitted_by_parent_account_id=parent_account.id
+            if parent_account
+            else None,
             submitted_by_staff_user_id=staff_user.id if staff_user else None,
             submitted_at=now,
         )
@@ -672,7 +765,9 @@ def save_survey_answer(
         ).all()
         for response in existing_responses:
             session.delete(response)
-        answer.submitted_by_parent_account_id = parent_account.id if parent_account else None
+        answer.submitted_by_parent_account_id = (
+            parent_account.id if parent_account else None
+        )
         answer.submitted_by_staff_user_id = staff_user.id if staff_user else None
         answer.submitted_at = now
         answer.updated_at = now
@@ -685,12 +780,17 @@ def save_survey_answer(
     return SurveyFormResult(answer=answer, errors=[])
 
 
-def answer_value_for_display(question: SurveyQuestion, response: SurveyResponse | None) -> str:
+def answer_value_for_display(
+    question: SurveyQuestion, response: SurveyResponse | None
+) -> str:
     if response is None:
         return ""
     if question.question_type in {QuestionType.text_short, QuestionType.text_long}:
         return response.value_text or ""
-    if question.question_type in {QuestionType.single_choice, QuestionType.multiple_choice}:
+    if question.question_type in {
+        QuestionType.single_choice,
+        QuestionType.multiple_choice,
+    }:
         option_by_id = {option.id: option for option in question.options}
         labels = [
             option_by_id[option_id].label
@@ -721,9 +821,15 @@ def target_label(
     labels: list[str] = []
     for target in survey.targets:
         if target.target_type == SurveyTargetType.all:
-            labels.append("全職員" if survey.audience_type == SurveyAudienceType.staff else "全保護者")
+            labels.append(
+                "全職員"
+                if survey.audience_type == SurveyAudienceType.staff
+                else "全保護者"
+            )
         elif target.target_type == SurveyTargetType.classroom:
-            classroom = classrooms_by_id.get(_parse_optional_int(target.target_value) or -1)
+            classroom = classrooms_by_id.get(
+                _parse_optional_int(target.target_value) or -1
+            )
             labels.append(f"クラス: {classroom.name}" if classroom else "クラス指定")
         elif target.target_type == SurveyTargetType.child:
             child = children_by_id.get(_parse_optional_int(target.target_value) or -1)
@@ -750,7 +856,10 @@ def unanswered_staff_survey_count(session: Session, staff_user: User) -> int:
         if not survey_is_open(survey) or not survey_matches_staff_targets(
             survey,
             staff_user,
-            {str(user_id) for user_id in equivalent_staff_user_ids(session, staff_user.id)},
+            {
+                str(user_id)
+                for user_id in equivalent_staff_user_ids(session, staff_user.id)
+            },
         ):
             continue
         scope = resolve_staff_answer_scope(survey, staff_user)

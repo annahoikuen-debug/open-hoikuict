@@ -5,15 +5,15 @@ from datetime import datetime, time
 from typing import List, Optional
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Form, Query, Request, UploadFile, File
-from fastapi.responses import HTMLResponse, JSONResponse, Response, RedirectResponse
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from sqlmodel import Session, select
 
+import pims_service
 from auth import get_current_staff_user
 from database import commit_with_retry, get_session
 from kiosk_security import require_kiosk_or_staff_access
 from models.pims import PunchChild, PunchLog
-import pims_service
 from routers.document_exports import log_export
 from staff_permissions import require_child_record_manager, require_document_exporter
 from template_utils import create_templates
@@ -25,7 +25,11 @@ router = APIRouter(prefix="/toukouen", tags=["toukouen"])
 templates = create_templates()
 
 
-@router.get("", response_class=HTMLResponse, dependencies=[Depends(require_kiosk_or_staff_access)])
+@router.get(
+    "",
+    response_class=HTMLResponse,
+    dependencies=[Depends(require_kiosk_or_staff_access)],
+)
 def toukouen_top(
     request: Request,
     session: Session = Depends(get_session),
@@ -52,14 +56,18 @@ def toukouen_top(
     )
 
 
-@router.get("/select", response_class=HTMLResponse, dependencies=[Depends(require_kiosk_or_staff_access)])
+@router.get(
+    "/select",
+    response_class=HTMLResponse,
+    dependencies=[Depends(require_kiosk_or_staff_access)],
+)
 def toukouen_select(
     request: Request,
     mode: Optional[str] = Query(default=None),
     session: Session = Depends(get_session),
 ):
     """F-02: 園児一覧・タッチ打刻画面 (F-02〜F-07)
-    
+
     mode未指定時は時間帯から自動判定（朝05:00〜11:59は登園、12:00以降は降園）
     """
     if not mode or mode not in {"check_in", "check_out", "absence"}:
@@ -117,7 +125,9 @@ def toukouen_punch(
 ):
     """打刻API (F-02, F-04, F-05, F-06, F-08)"""
     if punch_type not in {"登園", "降園", "欠席"}:
-        return JSONResponse({"success": False, "error": "無効な打刻区分です。"}, status_code=400)
+        return JSONResponse(
+            {"success": False, "error": "無効な打刻区分です。"}, status_code=400
+        )
 
     try:
         logs, messages = pims_service.record_punch(
@@ -130,16 +140,21 @@ def toukouen_punch(
         log_ids = [l.log_id for l in logs if l.log_id is not None]
         updated_states = pims_service.get_daily_child_states(session)
 
-        return JSONResponse({
-            "success": True,
-            "message": messages[0] if messages else "打刻を記録しました",
-            "log_ids": log_ids,
-            "child_ids": child_ids,
-            "updated_states": updated_states,
-        })
+        return JSONResponse(
+            {
+                "success": True,
+                "message": messages[0] if messages else "打刻を記録しました",
+                "log_ids": log_ids,
+                "child_ids": child_ids,
+                "updated_states": updated_states,
+            }
+        )
     except Exception:
         logger.exception("打刻処理エラー")
-        return JSONResponse({"success": False, "error": "打刻処理中にエラーが発生しました。"}, status_code=500)
+        return JSONResponse(
+            {"success": False, "error": "打刻処理中にエラーが発生しました。"},
+            status_code=500,
+        )
 
 
 @router.post("/undo", dependencies=[Depends(require_kiosk_or_staff_access)])
@@ -153,14 +168,19 @@ def toukouen_undo(
         success, msg, states = pims_service.undo_punch(session, log_ids)
         if not success:
             return JSONResponse({"success": False, "error": msg}, status_code=400)
-        return JSONResponse({
-            "success": True,
-            "message": msg,
-            "updated_states": states,
-        })
+        return JSONResponse(
+            {
+                "success": True,
+                "message": msg,
+                "updated_states": states,
+            }
+        )
     except Exception:
         logger.exception("打刻取消エラー")
-        return JSONResponse({"success": False, "error": "打刻取消処理中にエラーが発生しました。"}, status_code=500)
+        return JSONResponse(
+            {"success": False, "error": "打刻取消処理中にエラーが発生しました。"},
+            status_code=500,
+        )
 
 
 @router.get("/import/codmon", response_class=HTMLResponse)
@@ -171,7 +191,11 @@ def toukouen_import_codmon_get(
 ):
     """F-09: コドモンCSV取込画面"""
     require_child_record_manager(session, current_user)
-    return templates.TemplateResponse(request, "toukouen/import_codmon.html", {"request": request, "current_user": current_user})
+    return templates.TemplateResponse(
+        request,
+        "toukouen/import_codmon.html",
+        {"request": request, "current_user": current_user},
+    )
 
 
 @router.post("/import/codmon", response_class=HTMLResponse)
@@ -241,7 +265,11 @@ def toukouen_export_pims_post(
         year = int(parts[0])
         month = int(parts[1])
     except Exception:
-        logger.warning("対象月の解析に失敗したため当月で代替します: target_month=%r", target_month, exc_info=True)
+        logger.warning(
+            "対象月の解析に失敗したため当月で代替します: target_month=%r",
+            target_month,
+            exc_info=True,
+        )
         today = local_today()
         year, month = today.year, today.month
 
@@ -307,7 +335,9 @@ def toukouen_export_missing_checkout_download(
     """F-11: 降園打刻忘れ一覧CSVダウンロード"""
     require_document_exporter(session, current_user)
     _, missing_checkouts = pims_service.export_pims_csv(session, year, month)
-    csv_bytes = pims_service.export_missing_checkouts_csv(missing_checkouts, year, month)
+    csv_bytes = pims_service.export_missing_checkouts_csv(
+        missing_checkouts, year, month
+    )
     filename = f"降園打刻忘れ一覧_{year}{month:02d}.csv"
     encoded_filename = quote(filename)
 
@@ -341,11 +371,18 @@ def toukouen_children_list(
     """園児マスタ管理画面"""
     require_child_record_manager(session, current_user)
     pims_service.sync_core_children_if_empty(session)
-    children = session.exec(select(PunchChild).order_by(PunchChild.sort_order, PunchChild.name)).all()
+    children = session.exec(
+        select(PunchChild).order_by(PunchChild.sort_order, PunchChild.name)
+    ).all()
     return templates.TemplateResponse(
         request,
         "toukouen/children.html",
-        {"request": request, "children": children, "notice": notice, "current_user": current_user},
+        {
+            "request": request,
+            "children": children,
+            "notice": notice,
+            "current_user": current_user,
+        },
     )
 
 
@@ -410,7 +447,10 @@ def toukouen_children_sync(
     """既存台帳からの同期"""
     require_child_record_manager(session, current_user)
     from models.core import Child, ChildStatus
-    core_children = session.exec(select(Child).where(Child.status == ChildStatus.enrolled)).all()
+
+    core_children = session.exec(
+        select(Child).where(Child.status == ChildStatus.enrolled)
+    ).all()
     count = 0
     for cc in core_children:
         cid = str(cc.id)
@@ -424,7 +464,9 @@ def toukouen_children_sync(
                 birth_date=cc.birth_date,
                 class_name=c_name,
                 family_id=str(cc.family_id) if cc.family_id else None,
-                parent_email=cc.guardians[0].email if cc.guardians and cc.guardians[0].email else None,
+                parent_email=cc.guardians[0].email
+                if cc.guardians and cc.guardians[0].email
+                else None,
                 sort_order=cc.id or 0,
                 is_active=True,
             )

@@ -1,13 +1,13 @@
 from datetime import timedelta
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-import pytest
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
-from auth import Role
 import database
+from auth import Role
 from models import Classroom, DocumentReviewRequest, User
 from plan_docs.auth_adapter import DEFAULT_NURSERY_REF
 from plan_docs.contracts import DocumentStatus, DocumentType
@@ -47,18 +47,29 @@ def portal(monkeypatch):
         classroom = Classroom(name="ひよこ組")
         session.add(classroom)
         session.flush()
-        for name, role in [("作成者", "can_edit"), ("園長", "admin"), ("別の職員", "can_edit")]:
-            user = User(email=f"{role}-{len(users)}@example.test", display_name=name, staff_role=role)
+        for name, role in [
+            ("作成者", "can_edit"),
+            ("園長", "admin"),
+            ("別の職員", "can_edit"),
+        ]:
+            user = User(
+                email=f"{role}-{len(users)}@example.test",
+                display_name=name,
+                staff_role=role,
+            )
             session.add(user)
             session.flush()
             users[name] = user.id
             if role == "can_edit":
                 from models import StaffClassroomAssignment
 
-                session.add(StaffClassroomAssignment(
-                    staff_user_id=user.id, classroom_id=classroom.id,
-                    starts_on=utc_now().date(),
-                ))
+                session.add(
+                    StaffClassroomAssignment(
+                        staff_user_id=user.id,
+                        classroom_id=classroom.id,
+                        starts_on=utc_now().date(),
+                    )
+                )
         session.commit()
     with TestClient(app) as client:
         yield client, engine, users
@@ -67,7 +78,9 @@ def portal(monkeypatch):
 
 def sign_in(client, users, name):
     authenticate_mock_staff(
-        client, user_id=users[name], name=name,
+        client,
+        user_id=users[name],
+        name=name,
         role=Role.ADMIN if name == "園長" else Role.CAN_EDIT,
     )
 
@@ -75,50 +88,84 @@ def sign_in(client, users, name):
 def return_plan(portal, document_type=DocumentType.DAILY_PLAN):
     client, engine, users = portal
     with Session(engine) as session:
-        document = SqlModelDocumentRepository(session).create(PlanDocument(
-            id=0, document_type=document_type, status=DocumentStatus.DRAFT,
-            title=f"検証用 {document_type.value}", nursery_ref=DEFAULT_NURSERY_REF,
-            classroom_ref="ひよこ組", actor_ref=f"staff:{users['作成者']}",
-            owner_name="作成者", sections=[],
-        ))
+        document = SqlModelDocumentRepository(session).create(
+            PlanDocument(
+                id=0,
+                document_type=document_type,
+                status=DocumentStatus.DRAFT,
+                title=f"検証用 {document_type.value}",
+                nursery_ref=DEFAULT_NURSERY_REF,
+                classroom_ref="ひよこ組",
+                actor_ref=f"staff:{users['作成者']}",
+                owner_name="作成者",
+                sections=[],
+            )
+        )
     sign_in(client, users, "作成者")
     url = f"/plans/documents/{document.id}"
-    submitted = client.post(url + "/status", data={"status": "in_review", "lock_version": 1}, follow_redirects=False)
+    submitted = client.post(
+        url + "/status",
+        data={"status": "in_review", "lock_version": 1},
+        follow_redirects=False,
+    )
     assert submitted.status_code == 303, submitted.text
     sign_in(client, users, "園長")
-    returned = client.post(url + "/status", data={
-        "status": "rejected", "lock_version": 2, "comment": "活動のねらいを追記してください。",
-    }, follow_redirects=False)
+    returned = client.post(
+        url + "/status",
+        data={
+            "status": "rejected",
+            "lock_version": 2,
+            "comment": "活動のねらいを追記してください。",
+        },
+        follow_redirects=False,
+    )
     assert returned.status_code == 303, returned.text
     with Session(engine) as session:
-        notification = session.exec(select(PlanReviewNotificationRow).where(
-            PlanReviewNotificationRow.document_id == document.id,
-            PlanReviewNotificationRow.notification_kind == "review_outcome",
-        )).one()
+        notification = session.exec(
+            select(PlanReviewNotificationRow).where(
+                PlanReviewNotificationRow.document_id == document.id,
+                PlanReviewNotificationRow.notification_kind == "review_outcome",
+            )
+        ).one()
         notification_id = notification.id
     return document, notification_id
 
 
 @pytest.mark.parametrize("creator_name", ["作成者", "園長"])
-def test_returned_review_is_private_and_acknowledgement_keeps_decision(portal, creator_name):
+def test_returned_review_is_private_and_acknowledgement_keeps_decision(
+    portal, creator_name
+):
     client, engine, users = portal
     sign_in(client, users, creator_name)
-    created = client.post("/document-reviews/", data={"title": "提出文書の差し戻し検証"}, follow_redirects=False)
+    created = client.post(
+        "/document-reviews/",
+        data={"title": "提出文書の差し戻し検証"},
+        follow_redirects=False,
+    )
     assert created.status_code == 303
     url = created.headers["location"]
     assert 'id="returned-documents"' not in client.get("/").text
     sign_in(client, users, "園長")
     note = "日付を直してください。\n<script>alert('unsafe')</script>"
-    returned = client.post(url + "/decision", data={"decision": "returned", "note": note}, follow_redirects=False)
+    returned = client.post(
+        url + "/decision",
+        data={"decision": "returned", "note": note},
+        follow_redirects=False,
+    )
     assert returned.status_code == 303
 
     sign_in(client, users, "別の職員")
     assert "提出文書の差し戻し検証" not in client.get("/").text
-    assert client.post(url + "/dismiss-return", follow_redirects=False).status_code == 404
+    assert (
+        client.post(url + "/dismiss-return", follow_redirects=False).status_code == 404
+    )
     if creator_name != "園長":
         sign_in(client, users, "園長")
         assert "提出文書の差し戻し検証" not in client.get("/").text
-        assert client.post(url + "/dismiss-return", follow_redirects=False).status_code == 404
+        assert (
+            client.post(url + "/dismiss-return", follow_redirects=False).status_code
+            == 404
+        )
     client.cookies.clear()
     assert "提出文書の差し戻し検証" not in client.get("/").text
 
@@ -131,24 +178,38 @@ def test_returned_review_is_private_and_acknowledgement_keeps_decision(portal, c
     assert "日付を直してください。" in home.text
     assert "<script>alert('unsafe')</script>" not in home.text
     assert "&lt;script&gt;" in home.text
-    assert home.text.index('id="returned-documents"') < home.text.index('id="attendance"')
+    assert home.text.index('id="returned-documents"') < home.text.index(
+        'id="attendance"'
+    )
     assert "no-store" in home.headers["cache-control"]
     assert client.get(url).status_code == 200
     assert "提出文書の差し戻し検証" in client.get("/").text
-    assert client.post(url + "/dismiss-return", follow_redirects=False).status_code == 303
+    assert (
+        client.post(url + "/dismiss-return", follow_redirects=False).status_code == 303
+    )
     with Session(engine) as session:
         item = session.get(DocumentReviewRequest, int(url.rsplit("/", 1)[1]))
         acknowledged_at = item.return_acknowledged_at
         assert acknowledged_at is not None
         assert item.status == "returned" and item.decision_note == note
-    assert client.post(url + "/dismiss-return", follow_redirects=False).status_code == 303
+    assert (
+        client.post(url + "/dismiss-return", follow_redirects=False).status_code == 303
+    )
     assert 'id="returned-documents"' not in client.get("/").text
     assert "日付を直してください。" in client.get(url).text
     with Session(engine) as session:
-        assert session.get(DocumentReviewRequest, int(url.rsplit("/", 1)[1])).return_acknowledged_at == acknowledged_at
+        assert (
+            session.get(
+                DocumentReviewRequest, int(url.rsplit("/", 1)[1])
+            ).return_acknowledged_at
+            == acknowledged_at
+        )
 
 
-@pytest.mark.parametrize("document_type", [DocumentType.DAILY_PLAN, DocumentType.WEEKLY_PLAN, DocumentType.MONTHLY_PLAN])
+@pytest.mark.parametrize(
+    "document_type",
+    [DocumentType.DAILY_PLAN, DocumentType.WEEKLY_PLAN, DocumentType.MONTHLY_PLAN],
+)
 def test_plan_return_appears_on_home_until_confirmed(portal, document_type):
     client, engine, users = portal
     document, notification_id = return_plan(portal, document_type)
@@ -164,13 +225,25 @@ def test_plan_return_appears_on_home_until_confirmed(portal, document_type):
     assert document.title in client.get("/").text
     sign_in(client, users, "別の職員")
     assert document.title not in client.get("/").text
-    assert client.post(notification_url + "/dismiss", follow_redirects=False).status_code == 404
+    assert (
+        client.post(notification_url + "/dismiss", follow_redirects=False).status_code
+        == 404
+    )
     sign_in(client, users, "作成者")
-    assert client.post(notification_url + "/dismiss", follow_redirects=False).status_code == 303
+    assert (
+        client.post(notification_url + "/dismiss", follow_redirects=False).status_code
+        == 303
+    )
     assert document.title not in client.get("/").text
-    assert "活動のねらいを追記してください。" in client.get(f"/plans/documents/{document.id}").text
+    assert (
+        "活動のねらいを追記してください。"
+        in client.get(f"/plans/documents/{document.id}").text
+    )
     with Session(engine) as session:
-        assert session.get(PlanReviewNotificationRow, notification_id).resolved_at is not None
+        assert (
+            session.get(PlanReviewNotificationRow, notification_id).resolved_at
+            is not None
+        )
 
 
 def test_home_combines_both_return_types_and_excludes_other_statuses(portal):
@@ -178,29 +251,46 @@ def test_home_combines_both_return_types_and_excludes_other_statuses(portal):
     document, _ = return_plan(portal)
     with Session(engine) as session:
         for index, status in enumerate(["returned", "pending", "approved"]):
-            session.add(DocumentReviewRequest(
-                title=f"文書確認 {status}", requested_by_user_id=users["作成者"],
-                requested_by_name="作成者", status=status, decision_note="確認用の理由",
-                decided_at=utc_now() + timedelta(minutes=index + 1),
-            ))
+            session.add(
+                DocumentReviewRequest(
+                    title=f"文書確認 {status}",
+                    requested_by_user_id=users["作成者"],
+                    requested_by_name="作成者",
+                    status=status,
+                    decision_note="確認用の理由",
+                    decided_at=utc_now() + timedelta(minutes=index + 1),
+                )
+            )
         session.commit()
     sign_in(client, users, "作成者")
     home = client.get("/")
     assert home.status_code == 200
     import re
+
     assert len(re.findall(r">\s*2件\s*<", home.text)) >= 1
     assert home.text.index("文書確認 returned") < home.text.index(document.title)
     for status in ["pending", "approved"]:
         assert f"文書確認 {status}" not in home.text
         with Session(engine) as session:
-            item = session.exec(select(DocumentReviewRequest).where(DocumentReviewRequest.status == status)).one()
+            item = session.exec(
+                select(DocumentReviewRequest).where(
+                    DocumentReviewRequest.status == status
+                )
+            ).one()
             item_id = item.id
-        assert client.post(f"/document-reviews/{item_id}/dismiss-return", follow_redirects=False).status_code == 404
+        assert (
+            client.post(
+                f"/document-reviews/{item_id}/dismiss-return", follow_redirects=False
+            ).status_code
+            == 404
+        )
     sign_in(client, users, "別の職員")
     assert 'id="returned-documents"' not in client.get("/").text
 
 
-def test_legacy_review_migration_preserves_returned_records_and_is_repeatable(tmp_path, monkeypatch):
+def test_legacy_review_migration_preserves_returned_records_and_is_repeatable(
+    tmp_path, monkeypatch
+):
     engine = create_engine(f"sqlite:///{tmp_path / 'legacy.db'}")
     try:
         with engine.begin() as connection:

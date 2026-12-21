@@ -12,10 +12,10 @@ import pytest
 
 from rust_equivalence.conftest import skip_if_unavailable
 
-
 # ---------------------------------------------------------------------------
 # judge_fever 等価テスト
 # ---------------------------------------------------------------------------
+
 
 def _py_fever_free_days(fever_free_since: date, target_date: date) -> int:
     return (target_date - fever_free_since).days
@@ -52,9 +52,7 @@ def _py_judge_fever(
         messages.append("解熱日の指定が未来です。日付を確認してください。")
         return True, "caution", messages
     if days < return_days:
-        messages.append(
-            f"解熱から{days}日経過。登園目安は解熱後{return_days}日です。"
-        )
+        messages.append(f"解熱から{days}日経過。登園目安は解熱後{return_days}日です。")
         return False, "review", messages
     messages.append(f"解熱から{days}日経過。登園目安を満たしています。")
     return True, "ok", messages
@@ -83,15 +81,31 @@ def _to_rust_judge_fever(
 # ---------------------------------------------------------------------------
 
 INFECTION_POLICIES: dict[str, dict] = {
-    "インフルエンザ": {"wait_days": 0, "after_fever": True, "label": "解熱後5日（解熱2日とする園あり）"},
-    "新型コロナ": {"wait_days": 0, "after_fever": True, "label": "解熱後1日以上（症状により調整）"},
+    "インフルエンザ": {
+        "wait_days": 0,
+        "after_fever": True,
+        "label": "解熱後5日（解熱2日とする園あり）",
+    },
+    "新型コロナ": {
+        "wait_days": 0,
+        "after_fever": True,
+        "label": "解熱後1日以上（症状により調整）",
+    },
     "はしか": {"wait_days": 3, "after_fever": True, "label": "解熱後3日"},
     "風疹": {"wait_days": 0, "after_fever": True, "label": "発疹消失後"},
     "水痘": {"wait_days": 0, "after_fever": False, "label": "発疹全部が痂皮化"},
     "おたふく": {"wait_days": 0, "after_fever": False, "label": "耳下腺腫脹消失後5日"},
-    "溶連菌": {"wait_days": 1, "after_fever": True, "label": "治療開始後24〜48時間経過"},
+    "溶連菌": {
+        "wait_days": 1,
+        "after_fever": True,
+        "label": "治療開始後24〜48時間経過",
+    },
     "咽頭結膜熱": {"wait_days": 2, "after_fever": True, "label": "主要症状消退後2日"},
-    "流行性角結膜炎": {"wait_days": 2, "after_fever": False, "label": "眼科医の登園許可"},
+    "流行性角結膜炎": {
+        "wait_days": 2,
+        "after_fever": False,
+        "label": "眼科医の登園許可",
+    },
 }
 
 
@@ -143,7 +157,9 @@ def _py_judge_infection(
         messages.append(f"{matched_name}: 基準（{label}）を確認してください。")
         return True, "caution", messages
 
-    messages.append(f"{matched_name}: 基準（{label}）を満たしているか職員が確認してください。")
+    messages.append(
+        f"{matched_name}: 基準（{label}）を満たしているか職員が確認してください。"
+    )
     return True, "caution", messages
 
 
@@ -164,6 +180,7 @@ def _to_rust_judge_infection(
 # ---------------------------------------------------------------------------
 # judge_attendance 等価テスト
 # ---------------------------------------------------------------------------
+
 
 def _py_judge_attendance(
     target_date: date,
@@ -226,18 +243,22 @@ def _to_rust_judge_attendance(
 # フィクスチャ
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture(scope="module")
 def rust_core():
     import importlib
+
     spec = importlib.util.find_spec("hoikuict_core")
     if spec is None:
         pytest.skip("hoikuict_core is not available")
     import hoikuict_core as core
+
     return core
 
 
 def _call_rust(rust_core, fn_name: str, payload: dict) -> dict:
     import json
+
     fn = getattr(rust_core, fn_name, None)
     if fn is None:
         raise AttributeError(f"hoikuict_core has no function named {fn_name!r}")
@@ -249,21 +270,83 @@ def _call_rust(rust_core, fn_name: str, payload: dict) -> dict:
 # judge_fever テスト
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.parametrize(
     "case_name,target_date,temperature_c,fever_free_since,return_days,caution_c,review_c,expected",
     [
         # (case_name, target_date, temp, fever_free_since, return_days, caution, review, (allowed, level))
-        ("high_temp_review", date(2025, 4, 5), 38.5, None, 2, 37.5, 38.0, (False, "review")),
-        ("caution_temp", date(2025, 4, 5), 37.6, None, 2, 37.5, 38.0, (False, "caution")),
-        ("no_temp_no_fever_free", date(2025, 4, 5), None, None, 2, 37.5, 38.0, (True, "ok")),
-        ("not_enough_days", date(2025, 4, 2), None, date(2025, 4, 1), 2, 37.5, 38.0, (False, "review")),
-        ("enough_days_ok", date(2025, 4, 3), None, date(2025, 4, 1), 2, 37.5, 38.0, (True, "ok")),
-        ("future_fever_free_date", date(2025, 3, 31), None, date(2025, 4, 1), 2, 37.5, 38.0, (True, "caution")),
+        (
+            "high_temp_review",
+            date(2025, 4, 5),
+            38.5,
+            None,
+            2,
+            37.5,
+            38.0,
+            (False, "review"),
+        ),
+        (
+            "caution_temp",
+            date(2025, 4, 5),
+            37.6,
+            None,
+            2,
+            37.5,
+            38.0,
+            (False, "caution"),
+        ),
+        (
+            "no_temp_no_fever_free",
+            date(2025, 4, 5),
+            None,
+            None,
+            2,
+            37.5,
+            38.0,
+            (True, "ok"),
+        ),
+        (
+            "not_enough_days",
+            date(2025, 4, 2),
+            None,
+            date(2025, 4, 1),
+            2,
+            37.5,
+            38.0,
+            (False, "review"),
+        ),
+        (
+            "enough_days_ok",
+            date(2025, 4, 3),
+            None,
+            date(2025, 4, 1),
+            2,
+            37.5,
+            38.0,
+            (True, "ok"),
+        ),
+        (
+            "future_fever_free_date",
+            date(2025, 3, 31),
+            None,
+            date(2025, 4, 1),
+            2,
+            37.5,
+            38.0,
+            (True, "caution"),
+        ),
     ],
 )
 def test_judge_fever_matches_python(
-    rust_core, case_name, target_date, temperature_c, fever_free_since,
-    return_days, caution_c, review_c, expected
+    rust_core,
+    case_name,
+    target_date,
+    temperature_c,
+    fever_free_since,
+    return_days,
+    caution_c,
+    review_c,
+    expected,
 ):
     skip_if_unavailable(rust_core)
 
@@ -294,17 +377,60 @@ def test_judge_fever_matches_python(
 # judge_infection テスト
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.parametrize(
     "case_name,diagnosis,onset_date,fever_free_since,target_date,expected",
     [
         ("no_diagnosis_ok", None, None, None, date(2025, 4, 10), (True, "ok")),
-        ("unknown_diagnosis_caution", "未知の病気", None, None, date(2025, 4, 10), (True, "caution")),
-        ("influenza_blocked_before_fever_free", "インフルエンザ", None, date(2025, 4, 4), date(2025, 4, 4), (True, "ok")),
+        (
+            "unknown_diagnosis_caution",
+            "未知の病気",
+            None,
+            None,
+            date(2025, 4, 10),
+            (True, "caution"),
+        ),
+        (
+            "influenza_blocked_before_fever_free",
+            "インフルエンザ",
+            None,
+            date(2025, 4, 4),
+            date(2025, 4, 4),
+            (True, "ok"),
+        ),
         # インフルエンザは wait_days=0 なので解熱後0日でも ok
-        ("streptococcus_blocked", "溶連菌", None, date(2025, 4, 4), date(2025, 4, 4), (False, "blocked")),
-        ("streptococcus_ok_after_fever_free", "溶連菌", None, date(2025, 4, 3), date(2025, 4, 4), (True, "ok")),
-        ("onset_based_blocked", "溶連菌", date(2025, 4, 1), None, date(2025, 4, 1), (False, "blocked")),
-        ("onset_based_ok", "溶連菌", date(2025, 4, 1), None, date(2025, 4, 2), (True, "caution")),
+        (
+            "streptococcus_blocked",
+            "溶連菌",
+            None,
+            date(2025, 4, 4),
+            date(2025, 4, 4),
+            (False, "blocked"),
+        ),
+        (
+            "streptococcus_ok_after_fever_free",
+            "溶連菌",
+            None,
+            date(2025, 4, 3),
+            date(2025, 4, 4),
+            (True, "ok"),
+        ),
+        (
+            "onset_based_blocked",
+            "溶連菌",
+            date(2025, 4, 1),
+            None,
+            date(2025, 4, 1),
+            (False, "blocked"),
+        ),
+        (
+            "onset_based_ok",
+            "溶連菌",
+            date(2025, 4, 1),
+            None,
+            date(2025, 4, 2),
+            (True, "caution"),
+        ),
     ],
 )
 def test_judge_infection_matches_python(
@@ -335,18 +461,49 @@ def test_judge_infection_matches_python(
 # judge_attendance テスト
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.parametrize(
     "case_name,target_date,temperature_c,fever_free_since,diagnosis,onset_date,expected",
     [
         ("all_ok", date(2025, 4, 10), None, date(2025, 4, 1), None, None, (True, "ok")),
-        ("fever_review_dominates", date(2025, 4, 10), 38.5, date(2025, 4, 1), "溶連菌", None, (False, "review")),
-        ("infection_blocked_dominates", date(2025, 4, 1), None, None, "溶連菌", date(2025, 4, 1), (False, "blocked")),
-        ("combined_caution", date(2025, 4, 10), 37.6, date(2025, 4, 1), "未知の病気", None, (False, "caution")),
+        (
+            "fever_review_dominates",
+            date(2025, 4, 10),
+            38.5,
+            date(2025, 4, 1),
+            "溶連菌",
+            None,
+            (False, "review"),
+        ),
+        (
+            "infection_blocked_dominates",
+            date(2025, 4, 1),
+            None,
+            None,
+            "溶連菌",
+            date(2025, 4, 1),
+            (False, "blocked"),
+        ),
+        (
+            "combined_caution",
+            date(2025, 4, 10),
+            37.6,
+            date(2025, 4, 1),
+            "未知の病気",
+            None,
+            (False, "caution"),
+        ),
     ],
 )
 def test_judge_attendance_matches_python(
-    rust_core, case_name, target_date, temperature_c, fever_free_since,
-    diagnosis, onset_date, expected
+    rust_core,
+    case_name,
+    target_date,
+    temperature_c,
+    fever_free_since,
+    diagnosis,
+    onset_date,
+    expected,
 ):
     skip_if_unavailable(rust_core)
 

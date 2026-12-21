@@ -1,10 +1,11 @@
-from datetime import timedelta
-
 import re
+from datetime import timedelta
 
 import pytest
 from sqlmodel import Session, select
+from test_guardian_account_sync import pilot as pilot_fixture
 
+import routers.parent_auth as routes
 from auth import Role, StaffUser
 from family_support import bootstrap_family_data
 from local_auth import AuthenticationFailed
@@ -25,8 +26,6 @@ from routers.parent_auth import (
     PARENT_LOGIN_RATE_LIMITER_IP,
 )
 from time_utils import utc_now
-from test_guardian_account_sync import pilot as pilot_fixture
-import routers.parent_auth as routes
 
 
 @pytest.fixture
@@ -157,10 +156,13 @@ def test_two_fields_to_parent_input_review_and_login(pilot, monkeypatch):
     pending = inbox.context["pending_registrations"]
     assert len(pending) == 1 and pending[0].registration_id == registration_id
     assert "確認待ちの初回登録（1件）" in inbox.text
-    assert f'/authentication#registration-{registration_id}' in inbox.text
+    assert f"/authentication#registration-{registration_id}" in inbox.text
     assert raw_token not in inbox.text and "no-store" in inbox.headers["cache-control"]
     submitted = client.get(f"/parent-accounts/{account_id}/authentication")
-    assert f'id="registration-{registration_id}"' in submitted.text and "検証用の住所" in submitted.text
+    assert (
+        f'id="registration-{registration_id}"' in submitted.text
+        and "検証用の住所" in submitted.text
+    )
     with Session(engine) as session:
         registration = session.get(ParentRegistrationRequest, registration_id)
         assert registration.status == "pending_review"
@@ -212,7 +214,9 @@ def test_two_fields_to_parent_input_review_and_login(pilot, monkeypatch):
     )
     assert response.status_code == 303, response.text
     sent = []
-    monkeypatch.setattr(routes, "send_auth_mail", lambda **kw: sent.append(kw.get("body", "")))
+    monkeypatch.setattr(
+        routes, "send_auth_mail", lambda **kw: sent.append(kw.get("body", ""))
+    )
     PARENT_LOGIN_RATE_LIMITER_IP.reset_all()
     PARENT_LOGIN_RATE_LIMITER_ACCOUNT.reset_all()
     response = client.post(
@@ -274,33 +278,57 @@ def test_existing_child_selector_and_new_guardian_preserve_ledger(pilot):
     assert "新しい保護者を追加" in page.text and "この保護者を招待" in page.text
     with Session(engine) as session:
         child = session.get(Child, ids["child"])
-        original_birth_date, original_address = child.birth_date, child.family.home_address
+        original_birth_date, original_address = (
+            child.birth_date,
+            child.family.home_address,
+        )
         original_profiles = session.get(Family, ids["family"]).guardian_profiles()
-    registration_id, account_id, token = invite(pilot, child_id=ids["child"], guardian_order=0)
+    registration_id, account_id, token = invite(
+        pilot, child_id=ids["child"], guardian_order=0
+    )
     open_form(client, token)
-    response = client.post("/parent-portal/register/enrollment", data=profile(
-        last_name="検証", first_name="葵", g1_first_name="追加", g1_relationship="祖母",
-    ))
+    response = client.post(
+        "/parent-portal/register/enrollment",
+        data=profile(
+            last_name="検証",
+            first_name="葵",
+            g1_first_name="追加",
+            g1_relationship="祖母",
+        ),
+    )
     assert response.status_code == 200
     response = review(client, account_id, registration_id)
     assert response.status_code == 303, response.text
     with Session(engine) as session:
         child = session.get(Child, ids["child"])
-        assert child.birth_date == original_birth_date and child.home_address == original_address
+        assert (
+            child.birth_date == original_birth_date
+            and child.home_address == original_address
+        )
         assert len(session.exec(select(Child)).all()) == 2
         profiles = session.get(Family, ids["family"]).guardian_profiles()
         assert len(profiles) == 3
         for before, after in zip(original_profiles, profiles[:2]):
             assert before["first_name"] == after["first_name"]
-        assert profiles[2]["parent_account_id"] == account_id and profiles[2]["first_name"] == "追加"
-        assert [link.child_id for link in session.exec(select(ParentChildLink)).all()] == [ids["child"]]
+        assert (
+            profiles[2]["parent_account_id"] == account_id
+            and profiles[2]["first_name"] == "追加"
+        )
+        assert [
+            link.child_id for link in session.exec(select(ParentChildLink)).all()
+        ] == [ids["child"]]
 
 
 def test_invite_without_existing_child_does_not_implicitly_create_new_child(pilot):
     client, engine, _, _ = pilot
-    response = client.post("/parent-accounts/enrollment/invite", data={
-        "child_name": "意図しない 新規", "email": "no-child@example.test",
-    }, follow_redirects=False)
+    response = client.post(
+        "/parent-accounts/enrollment/invite",
+        data={
+            "child_name": "意図しない 新規",
+            "email": "no-child@example.test",
+        },
+        follow_redirects=False,
+    )
     assert response.status_code == 400
     with Session(engine) as session:
         assert not session.exec(select(ParentAccount)).all()
@@ -497,7 +525,8 @@ def test_resend_can_correct_invited_name_and_old_session_is_invalid(pilot):
 def test_enrollment_routes_use_app_csrf_protection(pilot, monkeypatch):
     from fastapi import Depends, FastAPI
     from fastapi.testclient import TestClient
-    from csrf import CsrfTokenMiddleware, verify_csrf, CSRF_COOKIE_NAME
+
+    from csrf import CSRF_COOKIE_NAME, CsrfTokenMiddleware, verify_csrf
 
     monkeypatch.setenv("HOIKUICT_CSRF_ENFORCE", "1")
     _, engine, _, existing_app = pilot
@@ -507,7 +536,11 @@ def test_enrollment_routes_use_app_csrf_protection(pilot, monkeypatch):
     app.dependency_overrides.update(existing_app.dependency_overrides)
     with TestClient(app, base_url="https://testserver") as client:
         assert client.get("/parent-accounts/enrollment/new").status_code == 200
-        data = {"mode": "new", "child_name": "入園 はな", "email": "csrf-test@example.test"}
+        data = {
+            "mode": "new",
+            "child_name": "入園 はな",
+            "email": "csrf-test@example.test",
+        }
         assert (
             client.post("/parent-accounts/enrollment/invite", data=data).status_code
             == 403
@@ -548,10 +581,15 @@ def test_pending_intake_inbox_is_only_shown_to_admins(pilot):
     client, _, _, app = pilot
     _, _, token = invite(pilot)
     open_form(client, token)
-    assert client.post("/parent-portal/register/enrollment", data=profile()).status_code == 200
+    assert (
+        client.post("/parent-portal/register/enrollment", data=profile()).status_code
+        == 200
+    )
     assert len(client.get("/parent-accounts/").context["pending_registrations"]) == 1
     app.dependency_overrides[routes.get_current_staff_user] = lambda: StaffUser(
-        role=Role.CAN_EDIT, name="編集担当", can_manage_child_records=True,
+        role=Role.CAN_EDIT,
+        name="編集担当",
+        can_manage_child_records=True,
     )
     response = client.get("/parent-accounts/")
     assert not response.context["pending_registrations"]

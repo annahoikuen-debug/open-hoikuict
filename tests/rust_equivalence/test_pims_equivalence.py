@@ -21,13 +21,13 @@ OPENICT_ROOT = Path(__file__).resolve().parents[2]
 if str(OPENICT_ROOT) not in sys.path:
     sys.path.insert(0, str(OPENICT_ROOT))
 
+import pims_service  # noqa: E402
 from pims_service import (  # noqa: E402
     export_missing_checkouts_csv,
     normalize_name,
     parse_date_str,
     parse_time_str,
 )
-import pims_service  # noqa: E402
 
 try:  # pragma: no cover - 環境依存
     import hoikuict_core  # type: ignore
@@ -45,6 +45,7 @@ requires_rust = pytest.mark.skipif(
 # ---------------------------------------------------------------------------
 # R5-16: normalize_name / parse_date_str / parse_time_str 等価テスト
 # ---------------------------------------------------------------------------
+
 
 class TestNormalizeName:
     @pytest.mark.parametrize(
@@ -99,10 +100,13 @@ class TestParseTimeStr:
 # R5-17: parse_codmon_csv_json 等価テスト
 # ---------------------------------------------------------------------------
 
+
 @requires_rust
 class TestParseCodmonCsv:
     def test_basic(self):
-        header = "名前,名前(かな),生年月日,ベンダCD,予備,日付,欠席理由,登園時刻,退園時刻"
+        header = (
+            "名前,名前(かな),生年月日,ベンダCD,予備,日付,欠席理由,登園時刻,退園時刻"
+        )
         row = "山田太郎,ヤマダタロウ,2020/04/01,V001,,2026/12/01,病欠等,08:30,17:00"
         csv_bytes = (header + "\r\n" + row + "\r\n").encode("utf-8")
 
@@ -129,21 +133,34 @@ class TestParseCodmonCsv:
 # R5-18: build_pims_monthly_export_json 等価テスト
 # ---------------------------------------------------------------------------
 
+
 @requires_rust
 class TestBuildPimsMonthlyExport:
     def test_basic(self):
-        input_json = json.dumps([
-            {
-                "child_id": "C001",
-                "name": "山田 太郎",
-                "kana": "ヤマダ タロウ",
-                "birth_date": "2020/04/01",
-                "daily_logs": [
-                    {"date": "2026/12/01", "check_in": "08:30", "check_out": "17:00", "absence_reason": None},
-                    {"date": "2026/12/02", "check_in": "09:00", "check_out": None, "absence_reason": None},
-                ],
-            }
-        ])
+        input_json = json.dumps(
+            [
+                {
+                    "child_id": "C001",
+                    "name": "山田 太郎",
+                    "kana": "ヤマダ タロウ",
+                    "birth_date": "2020/04/01",
+                    "daily_logs": [
+                        {
+                            "date": "2026/12/01",
+                            "check_in": "08:30",
+                            "check_out": "17:00",
+                            "absence_reason": None,
+                        },
+                        {
+                            "date": "2026/12/02",
+                            "check_in": "09:00",
+                            "check_out": None,
+                            "absence_reason": None,
+                        },
+                    ],
+                }
+            ]
+        )
 
         rust_result = hoikuict_core.pims_build_monthly_export_json(input_json)
         rust_output = json.loads(rust_result)
@@ -162,6 +179,7 @@ class TestBuildPimsMonthlyExport:
 # ---------------------------------------------------------------------------
 # R5-19: build_missing_checkouts_csv 等価テスト
 # ---------------------------------------------------------------------------
+
 
 @requires_rust
 class TestBuildMissingCheckoutsCsv:
@@ -184,7 +202,9 @@ class TestBuildMissingCheckoutsCsv:
         ]
         input_json = json.dumps(missing, ensure_ascii=False)
 
-        rust_result = hoikuict_core.pims_build_missing_checkouts_csv(input_json, 2026, 12)
+        rust_result = hoikuict_core.pims_build_missing_checkouts_csv(
+            input_json, 2026, 12
+        )
         assert rust_result
         decoded = base64.b64decode(rust_result)
         assert decoded.startswith(b"\xef\xbb\xbf")  # BOM

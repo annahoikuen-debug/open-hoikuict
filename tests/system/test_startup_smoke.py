@@ -4,6 +4,7 @@
 pytest は全緑のままアプリが起動できない状態が発生した。モジュール import だけでは
 検出できないため、TestClient の context manager (lifespan 実行) まで含めて確認する。
 """
+
 from __future__ import annotations
 
 import pytest

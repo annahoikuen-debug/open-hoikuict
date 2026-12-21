@@ -1,7 +1,8 @@
 """Private profile images, normalized before transactional database storage."""
+
+import warnings
 from dataclasses import dataclass
 from io import BytesIO
-import warnings
 
 from fastapi import File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
@@ -38,8 +39,16 @@ def normalize_photo(upload: UploadFile | None) -> bytes | None:
                 result = BytesIO()
                 clean.save(result, format="JPEG", quality=85, optimize=True)
                 return result.getvalue()
-    except (UnidentifiedImageError, OSError, SyntaxError, Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
-        raise ValueError("写真を読み込めません。JPEG・PNG・WebP形式の画像を選択してください。") from exc
+    except (
+        UnidentifiedImageError,
+        OSError,
+        SyntaxError,
+        Image.DecompressionBombError,
+        Image.DecompressionBombWarning,
+    ) as exc:
+        raise ValueError(
+            "写真を読み込めません。JPEG・PNG・WebP形式の画像を選択してください。"
+        ) from exc
 
 
 @dataclass
@@ -72,7 +81,9 @@ def photo_uploads(
     )
 
 
-def save_photo(session: Session, content: bytes | None, *, child_id=None, family_id=None) -> str | None:
+def save_photo(
+    session: Session, content: bytes | None, *, child_id=None, family_id=None
+) -> str | None:
     if content is None:
         return None
     photo = ProfilePhoto(content=content, child_id=child_id, family_id=family_id)
@@ -81,7 +92,9 @@ def save_photo(session: Session, content: bytes | None, *, child_id=None, family
     return photo.id
 
 
-def edit_guardian_photos(session: Session, profiles: list[dict], edits: dict, *, family_id: int) -> list[dict]:
+def edit_guardian_photos(
+    session: Session, profiles: list[dict], edits: dict, *, family_id: int
+) -> list[dict]:
     profiles = [dict(profile) for profile in profiles]
     for order in (1, 2):
         key = f"g{order}"
@@ -89,40 +102,62 @@ def edit_guardian_photos(session: Session, profiles: list[dict], edits: dict, *,
             continue
         profile = next((p for p in profiles if p["order"] == order), None)
         if profile is None:
-            raise HTTPException(400, f"保護者{order}の写真を登録するには、姓と名を入力してください。")
+            raise HTTPException(
+                400, f"保護者{order}の写真を登録するには、姓と名を入力してください。"
+            )
         profile["photo_id"] = save_photo(session, edits[key], family_id=family_id)
     return profiles
 
 
-def apply_family_photo_edits(session: Session, family, edits: dict, *, actor_name: str | None = None) -> None:
-    from family_support import set_family_guardian_profiles
-    from child_profile_history import build_child_profile_snapshot, record_child_profile_history
-    from models import Child, Guardian
+def apply_family_photo_edits(
+    session: Session, family, edits: dict, *, actor_name: str | None = None
+) -> None:
     from sqlmodel import select
+
+    from child_profile_history import (
+        build_child_profile_snapshot,
+        record_child_profile_history,
+    )
+    from family_support import set_family_guardian_profiles
+    from models import Child, Guardian
 
     if not any(key in edits for key in ("g1", "g2")):
         return
     children = session.exec(select(Child).where(Child.family_id == family.id)).all()
-    previous = [(child, build_child_profile_snapshot(session, child)) for child in children] if actor_name else []
+    previous = (
+        [(child, build_child_profile_snapshot(session, child)) for child in children]
+        if actor_name
+        else []
+    )
 
-    profiles = edit_guardian_photos(session, family.guardian_profiles(), edits, family_id=family.id)
+    profiles = edit_guardian_photos(
+        session, family.guardian_profiles(), edits, family_id=family.id
+    )
     set_family_guardian_profiles(family, profiles)
     session.add(family)
     by_order = {profile["order"]: profile.get("photo_id") for profile in profiles}
     # The family JSON is canonical; keep legacy per-child guardians in sync.
     child_ids = [child.id for child in children]
-    for guardian in session.exec(select(Guardian).where(Guardian.child_id.in_(child_ids))).all():
+    for guardian in session.exec(
+        select(Guardian).where(Guardian.child_id.in_(child_ids))
+    ).all():
         guardian.photo_id = by_order.get(guardian.order)
         session.add(guardian)
     for child, snapshot in previous:
-        record_child_profile_history(session, child, actor_name=actor_name, previous_snapshot=snapshot)
+        record_child_profile_history(
+            session, child, actor_name=actor_name, previous_snapshot=snapshot
+        )
 
 
 def photo_response(session: Session, photo_id: str) -> Response:
     photo = session.get(ProfilePhoto, photo_id)
     if photo is None:
         raise HTTPException(404, "写真が見つかりません")
-    return Response(photo.content, media_type="image/jpeg", headers={
-        "Cache-Control": "private, no-store",
-        "X-Content-Type-Options": "nosniff",
-    })
+    return Response(
+        photo.content,
+        media_type="image/jpeg",
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )

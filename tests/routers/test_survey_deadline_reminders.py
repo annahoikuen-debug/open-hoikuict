@@ -9,8 +9,9 @@ from uuid import uuid4
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine
+from sqlmodel import Session, SQLModel, create_engine
 
+import routers.surveys as surveys_module
 from auth import Role, StaffUser
 from models import (
     Child,
@@ -20,18 +21,17 @@ from models import (
     ParentAccount,
     ParentAccountStatus,
     ParentChildLink,
+    QuestionType,
     Survey,
     SurveyAnswer,
     SurveyAnswerUnit,
     SurveyAudienceType,
     SurveyQuestion,
-    QuestionType,
     SurveyStatus,
     SurveyTarget,
     SurveyTargetType,
 )
 from notification_hub import send_survey_deadline_reminders
-import routers.surveys as surveys_module
 from testing_helpers import configure_test_environment
 
 
@@ -53,8 +53,8 @@ class SurveyDeadlineReminderTests(unittest.TestCase):
                 yield session
 
         self.app.dependency_overrides[surveys_module.get_session] = override_get_session
-        self.app.dependency_overrides[surveys_module.get_current_staff_user] = (
-            lambda: StaffUser(
+        self.app.dependency_overrides[surveys_module.get_current_staff_user] = lambda: (
+            StaffUser(
                 role=Role.CAN_EDIT,
                 name="アンケート担当",
             )
@@ -100,7 +100,9 @@ class SurveyDeadlineReminderTests(unittest.TestCase):
             session.add(parent_a)
             session.flush()
 
-            session.add(ParentChildLink(parent_account_id=parent_a.id, child_id=child_a.id))
+            session.add(
+                ParentChildLink(parent_account_id=parent_a.id, child_id=child_a.id)
+            )
 
             # 家族B (回答済み)
             family_b = Family(
@@ -133,7 +135,9 @@ class SurveyDeadlineReminderTests(unittest.TestCase):
             session.add(parent_b)
             session.flush()
 
-            session.add(ParentChildLink(parent_account_id=parent_b.id, child_id=child_b.id))
+            session.add(
+                ParentChildLink(parent_account_id=parent_b.id, child_id=child_b.id)
+            )
 
             # アンケート（締切18時間後、全家庭対象）
             survey = Survey(
@@ -148,13 +152,17 @@ class SurveyDeadlineReminderTests(unittest.TestCase):
             session.add(survey)
             session.flush()
 
-            session.add(SurveyTarget(survey_id=survey.id, target_type=SurveyTargetType.all))
-            session.add(SurveyQuestion(
-                survey_id=survey.id,
-                label="参加しますか？",
-                question_type=QuestionType.text_short,
-                display_order=1,
-            ))
+            session.add(
+                SurveyTarget(survey_id=survey.id, target_type=SurveyTargetType.all)
+            )
+            session.add(
+                SurveyQuestion(
+                    survey_id=survey.id,
+                    label="参加しますか？",
+                    question_type=QuestionType.text_short,
+                    display_order=1,
+                )
+            )
 
             # 家族Bの回答を登録
             answer_b = SurveyAnswer(

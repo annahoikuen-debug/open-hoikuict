@@ -1,18 +1,20 @@
 """Tests for shift plan cell editing, approval gate, and gap detection."""
+
 from __future__ import annotations
 
 from datetime import date
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
 from auth import Role
-from testing_helpers import authenticate_mock_staff
-from main import app
 from database import engine
+from main import app
 from shift_schedule.contracts import PlanStatus
 from shift_schedule.db_models import ShiftPlans, ShiftViolations
 from shift_schedule.store import SqlModelShiftRepository
+from testing_helpers import authenticate_mock_staff
 
 
 @pytest.fixture

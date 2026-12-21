@@ -1,16 +1,17 @@
 """Atomic setup records and Windows-protected secret blobs."""
+
 from __future__ import annotations
 
 import ctypes
-from ctypes import wintypes
 import json
 import os
-from pathlib import Path
 import secrets
 import time
+from ctypes import wintypes
+from pathlib import Path
 
-from beta_setup.core import SetupError, reject_links
 from atomic_file import replace_file
+from beta_setup.core import SetupError, reject_links
 from windows_setup.model import public_values
 
 
@@ -33,6 +34,7 @@ def read_json(path: Path, *, limit: int = 1024 * 1024) -> dict:
     if not path.is_file() or path.stat().st_size > limit:
         raise SetupError("導入記録を読み取れません。", "state_invalid")
     try:
+
         def unique(pairs):
             result = {}
             for key, value in pairs:
@@ -40,6 +42,7 @@ def read_json(path: Path, *, limit: int = 1024 * 1024) -> dict:
                     raise ValueError
                 result[key] = value
             return result
+
         value = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique)
         if not isinstance(value, dict):
             raise ValueError
@@ -54,7 +57,9 @@ class Blob(ctypes.Structure):
 
 def protect(raw: bytes, *, decrypt: bool = False) -> bytes:
     if os.name != "nt":
-        raise SetupError("秘密情報の保護はWindowsで実行してください。", "windows_required")
+        raise SetupError(
+            "秘密情報の保護はWindowsで実行してください。", "windows_required"
+        )
     crypt = ctypes.WinDLL("crypt32", use_last_error=True)
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     memory = (ctypes.c_ubyte * len(raw)).from_buffer_copy(raw)
@@ -64,13 +69,24 @@ def protect(raw: bytes, *, decrypt: bool = False) -> bytes:
     # decrypt. The containing directory must also have a restricted Windows ACL.
     flags = 0x01 if decrypt else 0x01 | 0x04  # UI_FORBIDDEN, LOCAL_MACHINE
     function = crypt.CryptUnprotectData if decrypt else crypt.CryptProtectData
-    function.argtypes = [ctypes.POINTER(Blob), ctypes.c_void_p, ctypes.c_void_p,
-                         ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(Blob)]
+    function.argtypes = [
+        ctypes.POINTER(Blob),
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(Blob),
+    ]
     function.restype = wintypes.BOOL
     kernel.LocalFree.argtypes = [ctypes.c_void_p]
     kernel.LocalFree.restype = ctypes.c_void_p
-    if not function(ctypes.byref(source), None, None, None, None, flags, ctypes.byref(output)):
-        raise SetupError("Windowsの秘密情報保護を実行できませんでした。", "secret_protection_failed")
+    if not function(
+        ctypes.byref(source), None, None, None, None, flags, ctypes.byref(output)
+    ):
+        raise SetupError(
+            "Windowsの秘密情報保護を実行できませんでした。", "secret_protection_failed"
+        )
     try:
         return ctypes.string_at(output.data, output.size)
     finally:
@@ -118,12 +134,20 @@ class DraftStore:
             raise SetupError("下書きの形式が未対応です。", "draft_invalid")
         flow, step = record.get("flow"), record.get("step")
         self.validate_position(flow, step)
-        return {"flow": flow, "step": step, "guide": self.guide_position(record.get("guide", {})),
-                "values": self.sanitized_values(record.get("values", {}))}
+        return {
+            "flow": flow,
+            "step": step,
+            "guide": self.guide_position(record.get("guide", {})),
+            "values": self.sanitized_values(record.get("values", {})),
+        }
 
     @staticmethod
     def validate_position(flow: str, step: int) -> None:
-        if flow not in {"home", "lan", "public"} or type(step) is not int or not 0 <= step <= 5:
+        if (
+            flow not in {"home", "lan", "public"}
+            or type(step) is not int
+            or not 0 <= step <= 5
+        ):
             raise SetupError("下書きの指定が不正です。", "draft_invalid")
 
     @staticmethod
@@ -143,12 +167,33 @@ class DraftStore:
         if not isinstance(values, dict):
             raise SetupError("下書きの形式が不正です。", "draft_invalid")
         from windows_setup.model import LAN_FIELDS
-        allowed = LAN_FIELDS | {"publicHostname", "networkConfirmed", "domainReady", "trustPlan", "googleReady"}
-        return {key: value for key, value in public_values(values).items()
-                if key in allowed and (type(value) is bool or isinstance(value, str) and len(value) <= 2048)}
 
-    def save(self, flow: str, step: int, values: dict, guide: dict | None = None) -> None:
+        allowed = LAN_FIELDS | {
+            "publicHostname",
+            "networkConfirmed",
+            "domainReady",
+            "trustPlan",
+            "googleReady",
+        }
+        return {
+            key: value
+            for key, value in public_values(values).items()
+            if key in allowed
+            and (type(value) is bool or isinstance(value, str) and len(value) <= 2048)
+        }
+
+    def save(
+        self, flow: str, step: int, values: dict, guide: dict | None = None
+    ) -> None:
         self.validate_position(flow, step)
-        atomic_json(self.path, {"format": 1, "flow": flow, "step": step,
-                                "guide": self.guide_position({} if guide is None else guide),
-                                "values": self.sanitized_values(values), "saved_at": time.time()})
+        atomic_json(
+            self.path,
+            {
+                "format": 1,
+                "flow": flow,
+                "step": step,
+                "guide": self.guide_position({} if guide is None else guide),
+                "values": self.sanitized_values(values),
+                "saved_at": time.time(),
+            },
+        )

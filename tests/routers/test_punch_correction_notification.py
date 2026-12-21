@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 from sqlalchemy.pool import StaticPool
-from sqlmodel import Session, create_engine, select, SQLModel
+from sqlmodel import Session, SQLModel, create_engine, select
 
 from attendance_correction_service import cancel_punch, correction_revision
 from models import (
@@ -14,9 +14,9 @@ from models import (
     ParentAccount,
     ParentAccountStatus,
     ParentChildLink,
-    PasswordCredential,
     ParentNotification,
     ParentNotificationKind,
+    PasswordCredential,
     User,
 )
 
@@ -105,7 +105,8 @@ def test_cancel_punch_notifies_child_parents(engine):
     with Session(engine) as session:
         notifs = session.exec(
             select(ParentNotification).where(
-                ParentNotification.kind == ParentNotificationKind.punch_correction_notice,
+                ParentNotification.kind
+                == ParentNotificationKind.punch_correction_notice,
                 ParentNotification.source_type == "attendance_correction",
             )
         ).all()

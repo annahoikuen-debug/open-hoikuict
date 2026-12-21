@@ -104,7 +104,9 @@ def parent_notification_detail(
             "current_parent_user": current_parent_user,
             "parent_portal_mode": True,
             "notification": notification,
-            "child": session.get(Child, notification.child_id) if notification.child_id else None,
+            "child": session.get(Child, notification.child_id)
+            if notification.child_id
+            else None,
         },
     )
 
@@ -135,7 +137,11 @@ def parent_notice_detail(
         )
         .where(Notice.id == notice_id)
     ).first()
-    if not notice or not _notice_is_active(notice, utc_now()) or not _notice_matches_account(notice, current_parent_user):
+    if (
+        not notice
+        or not _notice_is_active(notice, utc_now())
+        or not _notice_matches_account(notice, current_parent_user)
+    ):
         raise HTTPException(status_code=404, detail="お知らせが見つかりません")
 
     existing_read = session.exec(
@@ -201,7 +207,9 @@ def parent_notice_attachment(
 
     path = notice_attachment_path(attachment.storage_path)
     if path is None or not path.exists():
-        raise HTTPException(status_code=404, detail="添付ファイルの保存先が見つかりません。")
+        raise HTTPException(
+            status_code=404, detail="添付ファイルの保存先が見つかりません。"
+        )
     return FileResponse(
         path,
         media_type=attachment.content_type,

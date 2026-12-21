@@ -5,6 +5,7 @@
 - 確定済み（administered）の記録は削除不可。訂正は void（無効化）のみ
 - 同一園児・同一日・同一薬・同一時刻の二重与薬を防止する
 """
+
 from __future__ import annotations
 
 import re
@@ -25,7 +26,8 @@ class MedicationServiceError(Exception):
 
 
 def _rust_validate_medication_transition(
-    current_status: str, new_status: str,
+    current_status: str,
+    new_status: str,
 ) -> Optional[bool]:
     """Rust 側 medication_validate_transition_json を呼び出し、遷移の可否を返す。失敗時は None。"""
     try:
@@ -43,17 +45,21 @@ def _rust_validate_medication_transition(
 
 
 def load_medications_for_child_date(
-    session: Session, child_id: int, target_date,
+    session: Session,
+    child_id: int,
+    target_date,
 ) -> list[MedicationAdministration]:
-    return list(session.exec(
-        select(MedicationAdministration)
-        .where(
-            MedicationAdministration.child_id == child_id,
-            MedicationAdministration.target_date == target_date,
-            MedicationAdministration.status != "void",
-        )
-        .order_by(MedicationAdministration.administration_time)
-    ).all())
+    return list(
+        session.exec(
+            select(MedicationAdministration)
+            .where(
+                MedicationAdministration.child_id == child_id,
+                MedicationAdministration.target_date == target_date,
+                MedicationAdministration.status != "void",
+            )
+            .order_by(MedicationAdministration.administration_time)
+        ).all()
+    )
 
 
 def request_medication(
@@ -150,8 +156,14 @@ def confirm_medication(
         raise HTTPException(404, "与薬記録が見つかりません")
     if record.status != "administered":
         raise HTTPException(409, "実施済みの記録だけ確認できます")
-    if record.administered_by_user_id and record.administered_by_user_id == staff_user_id:
-        raise HTTPException(403, "与薬を実施した職員自身は確認できません。別の職員に確認を依頼してください")
+    if (
+        record.administered_by_user_id
+        and record.administered_by_user_id == staff_user_id
+    ):
+        raise HTTPException(
+            403,
+            "与薬を実施した職員自身は確認できません。別の職員に確認を依頼してください",
+        )
 
     # Rust 側で遷移を検証（Rust 利用不可時は Python フォールバック）
     rust_valid = _rust_validate_medication_transition(record.status, "confirmed")

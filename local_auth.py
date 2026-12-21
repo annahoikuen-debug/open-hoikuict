@@ -16,6 +16,7 @@ from fastapi import Request
 from sqlmodel import Session, select
 
 from models import (
+    USER_SOURCE_MANUAL,
     AuthenticationEvent,
     AuthSession,
     CredentialActionToken,
@@ -26,11 +27,9 @@ from models import (
     StaffMfaPending,
     StaffSessionTimeout,
     User,
-    USER_SOURCE_MANUAL,
 )
 from security_config import deployment_environment
 from time_utils import ensure_utc, utc_now
-
 
 PRINCIPAL_STAFF = "staff"
 STAFF_SESSION_IDLE_MINUTES_DEFAULT = 30
@@ -105,7 +104,10 @@ def bootstrap_admin(
     actor: str,
     approver: str,
 ) -> tuple[User, str]:
-    if not all(value.strip() for value in (display_name, email, login_id, reason, actor, approver)):
+    if not all(
+        value.strip()
+        for value in (display_name, email, login_id, reason, actor, approver)
+    ):
         raise ValueError("表示名、メール、ログインID、理由、実行者、承認者は必須です")
     active_admin = session.exec(
         select(User).where(User.is_active.is_(True), User.staff_role == "admin")
@@ -183,7 +185,9 @@ def validate_new_password(
             f"パスワードは{PASSWORD_MIN_LENGTH}文字以上で入力してください"
         )
     if len(normalized) > 128 or len(normalized.encode("utf-8")) > 1_024:
-        raise PasswordPolicyError("パスワードは128文字、UTF-8で1024バイト以内にしてください")
+        raise PasswordPolicyError(
+            "パスワードは128文字、UTF-8で1024バイト以内にしてください"
+        )
     if any(unicodedata.category(char).startswith("C") for char in normalized):
         raise PasswordPolicyError("パスワードに制御文字は使用できません")
 
@@ -195,8 +199,12 @@ def validate_new_password(
     for identity in (login_id, email, display_name):
         identity_normalized = normalize_login_id(identity)
         compact_identity = "".join(identity_normalized.split())
-        if len(compact_identity) >= 4 and compact_identity in "".join(comparison.split()):
-            raise PasswordPolicyError("ログインIDや氏名を含むパスワードは使用できません")
+        if len(compact_identity) >= 4 and compact_identity in "".join(
+            comparison.split()
+        ):
+            raise PasswordPolicyError(
+                "ログインIDや氏名を含むパスワードは使用できません"
+            )
     return normalized
 
 
@@ -648,7 +656,11 @@ def _verify_staff_password(
             PasswordCredential.login_id_normalized == normalized_login_id,
         )
     ).first()
-    password_hash = credential.password_hash if credential and credential.password_hash else _dummy_hash()
+    password_hash = (
+        credential.password_hash
+        if credential and credential.password_hash
+        else _dummy_hash()
+    )
     password_matches = verify_password(password_hash, password)
     user = session.get(User, credential.staff_user_id) if credential else None
     valid = bool(
@@ -732,9 +744,12 @@ def authenticate_staff(
     )
     session.add(auth_session)
     session.flush()
-    session.add(StaffSessionTimeout(
-        token_hash=auth_session.token_hash, idle_minutes=policy.idle_minutes,
-    ))
+    session.add(
+        StaffSessionTimeout(
+            token_hash=auth_session.token_hash,
+            idle_minutes=policy.idle_minutes,
+        )
+    )
     _add_event(
         session,
         event_type="login",
@@ -747,7 +762,9 @@ def authenticate_staff(
     session.commit()
     session.refresh(user)
     return StaffLoginResult(
-        user=user, credential=credential, session_token=raw_session_token,
+        user=user,
+        credential=credential,
+        session_token=raw_session_token,
         cookie_max_age=policy.absolute_hours * 3600,
     )
 
@@ -790,7 +807,8 @@ def verify_mfa_code(
         or credential.disabled_at is not None
         or user is None
         or not user.is_active
-        or credential.credential_version != (
+        or credential.credential_version
+        != (
             session.exec(
                 select(PasswordCredential.credential_version).where(
                     PasswordCredential.id == pending.credential_id
@@ -818,7 +836,11 @@ def resolve_staff_session(session: Session, raw_token: str) -> User | None:
         return None
 
     credential = session.get(PasswordCredential, auth_session.credential_id)
-    user = session.get(User, auth_session.staff_user_id) if auth_session.staff_user_id else None
+    user = (
+        session.get(User, auth_session.staff_user_id)
+        if auth_session.staff_user_id
+        else None
+    )
     revoke_reason = None
     if _as_utc(auth_session.idle_expires_at) <= now:
         revoke_reason = "idle_expired"
@@ -828,10 +850,7 @@ def resolve_staff_session(session: Session, raw_token: str) -> User | None:
         revoke_reason = "credential_disabled"
     elif credential.credential_version != auth_session.credential_version:
         revoke_reason = "credential_version_changed"
-    elif (
-        user is None
-        or not user.is_active
-    ):
+    elif user is None or not user.is_active:
         revoke_reason = "staff_disabled"
     if revoke_reason:
         auth_session.revoked_at = now

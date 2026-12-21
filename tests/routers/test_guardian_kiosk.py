@@ -1,22 +1,24 @@
 import unittest
-from unittest.mock import patch
-from pickup_plan_service import pickup_revision
 from datetime import date, datetime
+from unittest.mock import patch
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
-from models import AttendanceRecord, Child, ChildStatus, Classroom
 import routers.guardian as guardian_module
+from models import AttendanceRecord, Child, ChildStatus, Classroom
+from pickup_plan_service import pickup_revision
 from testing_helpers import configure_test_environment
 
 
 class GuardianKioskTests(unittest.TestCase):
     def setUp(self):
         configure_test_environment()
-        clock = patch.object(guardian_module, "local_naive_now", return_value=datetime(2026, 7, 5, 8, 30))
+        clock = patch.object(
+            guardian_module, "local_naive_now", return_value=datetime(2026, 7, 5, 8, 30)
+        )
         clock.start()
         self.addCleanup(clock.stop)
         self.engine = create_engine(
@@ -33,7 +35,9 @@ class GuardianKioskTests(unittest.TestCase):
             with Session(self.engine) as session:
                 yield session
 
-        self.app.dependency_overrides[guardian_module.get_session] = override_get_session
+        self.app.dependency_overrides[guardian_module.get_session] = (
+            override_get_session
+        )
         self.client = TestClient(self.app)
 
         with Session(self.engine) as session:
@@ -81,8 +85,10 @@ class GuardianKioskTests(unittest.TestCase):
             )
             session.commit()
 
-        response = self.client.post(f"/guardian/child/{self.child_id}/check-in",
-            data={"date": "2026-07-05", "class_id": self.classroom_id})
+        response = self.client.post(
+            f"/guardian/child/{self.child_id}/check-in",
+            data={"date": "2026-07-05", "class_id": self.classroom_id},
+        )
 
         self.assertEqual(response.status_code, 200)
         html = response.text
@@ -135,11 +141,18 @@ class GuardianKioskTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         with Session(self.engine) as session:
             self.assertEqual(session.exec(select(AttendanceRecord)).all(), [])
-        committed = self.client.post(f"/guardian/child/{self.child_id}/pickup/commit", data={
-            "date": "2026-07-05", "class_id": self.classroom_id,
-            "arrival_token": response.context["arrival_token"], "revision": response.context["pickup_revision"],
-            "planned_pickup_time": "17:00", "pickup_person": "母", "snack_required": "0",
-        })
+        committed = self.client.post(
+            f"/guardian/child/{self.child_id}/pickup/commit",
+            data={
+                "date": "2026-07-05",
+                "class_id": self.classroom_id,
+                "arrival_token": response.context["arrival_token"],
+                "revision": response.context["pickup_revision"],
+                "planned_pickup_time": "17:00",
+                "pickup_person": "母",
+                "snack_required": "0",
+            },
+        )
         self.assertEqual(committed.status_code, 200)
         with Session(self.engine) as session:
             record = session.exec(select(AttendanceRecord)).one()

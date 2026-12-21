@@ -53,7 +53,9 @@ def _db_metrics(session: Session) -> dict[str, Any]:
         inspector = inspect(bind)
         for table_name in sorted(inspector.get_table_names()):
             try:
-                count = session.exec(text(f'SELECT COUNT(*) FROM "{table_name}"')).scalar_one()
+                count = session.exec(
+                    text(f'SELECT COUNT(*) FROM "{table_name}"')
+                ).scalar_one()
                 metrics["tables"][table_name] = int(count)
             except Exception:
                 metrics["tables"][table_name] = -1
@@ -64,7 +66,11 @@ def _db_metrics(session: Session) -> dict[str, Any]:
         db_path_str = getattr(bind.url, "database", None)
         if db_path_str and db_path_str != ":memory:":
             db_path = Path(db_path_str)
-            for suffix, key in (("", "db_bytes"), ("-wal", "wal_bytes"), ("-shm", "shm_bytes")):
+            for suffix, key in (
+                ("", "db_bytes"),
+                ("-wal", "wal_bytes"),
+                ("-shm", "shm_bytes"),
+            ):
                 target = Path(f"{db_path}{suffix}")
                 metrics[key] = target.stat().st_size if target.exists() else 0
     return metrics

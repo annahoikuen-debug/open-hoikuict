@@ -5,15 +5,16 @@ import unittest
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import unquote
 from unittest.mock import patch
+from urllib.parse import unquote
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
+import plan_docs.auth_adapter as plan_docs_auth
 from auth import MOCK_CALENDAR_USER_COOKIE, MOCK_ROLE_COOKIE, MOCK_STAFF_NAME_COOKIE
 from child_records.models import ChildRecordSettingVersion
 from child_records.settings import default_config
@@ -21,10 +22,10 @@ from models import Child, ChildStatus, Classroom, User
 from plan_docs.auth_adapter import DEFAULT_NURSERY_REF
 from plan_docs.contracts import DocumentType
 from plan_docs.db_models import (
+    PlanDailyReflectionRow,
     PlanDocumentAction,
     PlanDocumentHeadRow,
     PlanDocumentRow,
-    PlanDailyReflectionRow,
     PlanExecutionChangeRow,
     PlanReviewNotificationRow,
     PlanRevisionRow,
@@ -33,7 +34,6 @@ from plan_docs.routers.bunrei import router as bunrei_router
 from plan_docs.routers.documents import router as documents_router
 from plan_docs.routers.home import router as home_router
 from plan_docs.routers.plans import router as plans_router
-import plan_docs.auth_adapter as plan_docs_auth
 from testing_helpers import configure_test_environment
 
 
@@ -41,11 +41,11 @@ class PlanDocsIntegrationTests(unittest.TestCase):
     def setUp(self):
         configure_test_environment()
         self.corpus_directory = tempfile.TemporaryDirectory()
-        self.corpus_path = Path(self.corpus_directory.name) / "daily_plan_examples.sqlite"
-        self._create_example_corpus()
-        self.original_corpus_path = os.environ.get(
-            "HOIKU_DAILY_PLAN_EXAMPLES_DB_PATH"
+        self.corpus_path = (
+            Path(self.corpus_directory.name) / "daily_plan_examples.sqlite"
         )
+        self._create_example_corpus()
+        self.original_corpus_path = os.environ.get("HOIKU_DAILY_PLAN_EXAMPLES_DB_PATH")
         os.environ["HOIKU_DAILY_PLAN_EXAMPLES_DB_PATH"] = str(self.corpus_path)
         self.engine = create_engine(
             "sqlite://",
@@ -83,9 +83,13 @@ class PlanDocsIntegrationTests(unittest.TestCase):
             name = unquote(request.cookies.get(MOCK_STAFF_NAME_COOKIE, "Test Staff"))
             with Session(self.engine) as lookup:
                 refs = tuple(
-                    c.name for c in lookup.exec(
-                        select(Classroom).order_by(Classroom.display_order, Classroom.id)
-                    ).all() if c.name
+                    c.name
+                    for c in lookup.exec(
+                        select(Classroom).order_by(
+                            Classroom.display_order, Classroom.id
+                        )
+                    ).all()
+                    if c.name
                 )
             return plan_docs_auth.StaffUser(
                 role=plan_docs_auth.Role(role),
@@ -96,7 +100,9 @@ class PlanDocsIntegrationTests(unittest.TestCase):
                 user_id=UUID(user_id) if user_id else None,
             )
 
-        self.app.dependency_overrides[plan_docs_auth.resolve_plan_docs_staff_user] = override_staff_user
+        self.app.dependency_overrides[plan_docs_auth.resolve_plan_docs_staff_user] = (
+            override_staff_user
+        )
         self.client = TestClient(self.app)
 
     def tearDown(self):
@@ -328,7 +334,9 @@ class PlanDocsIntegrationTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 401)
         self.assertIn("HX-Redirect", response.headers)
-        self.assertTrue(response.headers["HX-Redirect"].startswith("/staff/login?redirect="))
+        self.assertTrue(
+            response.headers["HX-Redirect"].startswith("/staff/login?redirect=")
+        )
 
     def test_healthz(self):
         response = self.client.get("/healthz")
@@ -347,7 +355,9 @@ class PlanDocsIntegrationTests(unittest.TestCase):
                 )
             ).one()
             revisions = session.exec(
-                select(PlanRevisionRow).where(PlanRevisionRow.document_id == document_id)
+                select(PlanRevisionRow).where(
+                    PlanRevisionRow.document_id == document_id
+                )
             ).all()
 
         self.assertIsNotNone(row)
@@ -370,9 +380,7 @@ class PlanDocsIntegrationTests(unittest.TestCase):
             section["section_key"]: section["body"]
             for section in response.json()["sections"]
         }
-        self.assertEqual(
-            section_bodies["daily_goal"], "水の冷たさや感触を味わう"
-        )
+        self.assertEqual(section_bodies["daily_goal"], "水の冷たさや感触を味わう")
         self.assertEqual(section_bodies["daily_content"], "園庭で水遊びをする")
         self.assertEqual(
             [column["key"] for column in response.json()["schedule"]["columns"]],
@@ -562,8 +570,10 @@ class PlanDocsIntegrationTests(unittest.TestCase):
             current_version = draft_for(session, document_id, -1).version
         edited_after_submit = self.client.post(
             f"/plans/documents/{document_id}/reflection/draft",
-            data={"reflection_body": "水遊びの時間配分を明日は短くする。",
-                  "reflection_version": str(current_version)},
+            data={
+                "reflection_body": "水遊びの時間配分を明日は短くする。",
+                "reflection_version": str(current_version),
+            },
         )
         self.assertIn("振り返り下書き", edited_after_submit.text)
         with Session(self.engine) as session:
@@ -711,7 +721,9 @@ class PlanDocsIntegrationTests(unittest.TestCase):
                 )
             ).one()
             revisions = session.exec(
-                select(PlanRevisionRow).where(PlanRevisionRow.document_id == document_id)
+                select(PlanRevisionRow).where(
+                    PlanRevisionRow.document_id == document_id
+                )
             ).all()
         self.assertEqual(row.title, "雨天候補を含む日案")
         self.assertEqual(head.lock_version, 2)
@@ -871,7 +883,9 @@ class PlanDocsIntegrationTests(unittest.TestCase):
         ).json()["items"]
         self.assertEqual(len(corrected_payload), 2)
         self.assertEqual(corrected_payload[1]["corrects_change_id"], change.id)
-        self.assertEqual(corrected_payload[1]["after_snapshot"]["time_label"], "10:00〜10:30")
+        self.assertEqual(
+            corrected_payload[1]["after_snapshot"]["time_label"], "10:00〜10:30"
+        )
 
         detail = self.client.get(f"/plans/documents/{document_id}")
         self.assertEqual(detail.status_code, 200)
@@ -891,9 +905,9 @@ class PlanDocsIntegrationTests(unittest.TestCase):
             data={"status": "approved", "lock_version": "2"},
             follow_redirects=False,
         )
-        public_id = self.client.get(
-            f"/plans/api/documents/{document_id}"
-        ).json()["public_id"]
+        public_id = self.client.get(f"/plans/api/documents/{document_id}").json()[
+            "public_id"
+        ]
 
         created = self.client.post(
             f"/plans/api/daily/{public_id}/execution-changes",
@@ -911,11 +925,11 @@ class PlanDocsIntegrationTests(unittest.TestCase):
         self.assertEqual(created.status_code, 201, created.text)
         self.assertEqual(created.json()["confirmation_status"], "not_required")
 
-        listed = self.client.get(
-            f"/plans/api/daily/{public_id}/execution-changes"
-        )
+        listed = self.client.get(f"/plans/api/daily/{public_id}/execution-changes")
         self.assertEqual(listed.status_code, 200)
-        self.assertEqual(listed.json()["items"][0]["after_snapshot"]["heading"], "室内で表現遊び")
+        self.assertEqual(
+            listed.json()["items"][0]["after_snapshot"]["heading"], "室内で表現遊び"
+        )
 
     def test_return_requires_reason(self):
         document_id = self.create_daily_plan()
@@ -1005,7 +1019,9 @@ class PlanDocsIntegrationTests(unittest.TestCase):
             {item.recipient_user_id for item in notifications},
             {principal_id, chief_id},
         )
-        self.assertTrue(all(item.requested_by_name == "Review Applicant" for item in notifications))
+        self.assertTrue(
+            all(item.requested_by_name == "Review Applicant" for item in notifications)
+        )
 
         principal_notification = next(
             item for item in notifications if item.recipient_user_id == principal_id
@@ -1030,7 +1046,9 @@ class PlanDocsIntegrationTests(unittest.TestCase):
         self.assertEqual(opened.headers["location"], f"/plans/documents/{document_id}")
         with Session(self.engine) as session:
             self.assertIsNotNone(
-                session.get(PlanReviewNotificationRow, principal_notification.id).read_at
+                session.get(
+                    PlanReviewNotificationRow, principal_notification.id
+                ).read_at
             )
 
         approved = self.client.post(
@@ -1055,7 +1073,9 @@ class PlanDocsIntegrationTests(unittest.TestCase):
             for item in all_notifications
             if item.notification_kind == "review_outcome"
         )
-        self.assertTrue(all(item.resolved_at is not None for item in request_notifications))
+        self.assertTrue(
+            all(item.resolved_at is not None for item in request_notifications)
+        )
         self.assertEqual(outcome.recipient_user_id, editor_id)
         self.assertEqual(outcome.decision_status, "approved")
         self.assertEqual(outcome.decided_by_name, "Principal")
@@ -1177,11 +1197,13 @@ class PlanDocsIntegrationTests(unittest.TestCase):
             ).first()
             from models import StaffClassroomAssignment
 
-            session.add(StaffClassroomAssignment(
-                staff_user_id=creator_id,
-                classroom_id=classroom.id,
-                starts_on=date(2020, 1, 1),
-            ))
+            session.add(
+                StaffClassroomAssignment(
+                    staff_user_id=creator_id,
+                    classroom_id=classroom.id,
+                    starts_on=date(2020, 1, 1),
+                )
+            )
             session.commit()
         creator_cookies = self.staff_cookies(
             role="can_edit",
@@ -1232,33 +1254,69 @@ class PlanDocsIntegrationTests(unittest.TestCase):
     def test_admin_creator_sees_child_record_rejection_reason_on_detail(self):
         creator_id, reviewer_id = uuid4(), uuid4()
         with Session(self.engine) as session:
-            session.add_all([
-                User(id=creator_id, email="record-author@example.test", display_name="作成管理者", staff_role="admin"),
-                User(id=reviewer_id, email="record-reviewer@example.test", display_name="確認管理者", staff_role="admin"),
-            ])
-            child = Child(last_name="検証", first_name="花子", last_name_kana="ケンショウ", first_name_kana="ハナコ",
-                          birth_date=date(2023, 4, 2), enrollment_date=date(2024, 4, 1))
+            session.add_all(
+                [
+                    User(
+                        id=creator_id,
+                        email="record-author@example.test",
+                        display_name="作成管理者",
+                        staff_role="admin",
+                    ),
+                    User(
+                        id=reviewer_id,
+                        email="record-reviewer@example.test",
+                        display_name="確認管理者",
+                        staff_role="admin",
+                    ),
+                ]
+            )
+            child = Child(
+                last_name="検証",
+                first_name="花子",
+                last_name_kana="ケンショウ",
+                first_name_kana="ハナコ",
+                birth_date=date(2023, 4, 2),
+                enrollment_date=date(2024, 4, 1),
+            )
             session.add(child)
             session.flush()
             document = PlanDocumentRow(
-                document_type=DocumentType.CHILD_PROGRESS_RECORD.value, status="draft",
-                title="検証 花子 児童票", nursery_ref=DEFAULT_NURSERY_REF, classroom_ref="ひよこ組",
-                owner_name="作成管理者", actor_ref=f"staff:{creator_id}", child_id=child.id,
-                child_ref=str(child.id), child_name=child.full_name, sections=[],
+                document_type=DocumentType.CHILD_PROGRESS_RECORD.value,
+                status="draft",
+                title="検証 花子 児童票",
+                nursery_ref=DEFAULT_NURSERY_REF,
+                classroom_ref="ひよこ組",
+                owner_name="作成管理者",
+                actor_ref=f"staff:{creator_id}",
+                child_id=child.id,
+                child_ref=str(child.id),
+                child_name=child.full_name,
+                sections=[],
             )
             session.add(document)
             session.commit()
             document_id = document.id
         author_cookies = self.staff_cookies(staff_id=creator_id, name="Author")
         self.client.cookies.update(author_cookies)
-        submitted = self.client.post(f"/plans/documents/{document_id}/status",
-                                     data={"status": "in_review", "lock_version": "1"}, follow_redirects=False)
+        submitted = self.client.post(
+            f"/plans/documents/{document_id}/status",
+            data={"status": "in_review", "lock_version": "1"},
+            follow_redirects=False,
+        )
         self.assertEqual(submitted.status_code, 303, submitted.text)
-        self.client.cookies.update(self.staff_cookies(staff_id=reviewer_id, name="Reviewer"))
+        self.client.cookies.update(
+            self.staff_cookies(staff_id=reviewer_id, name="Reviewer")
+        )
         reason = "家庭での様子を追記してください。\n<script>alert('test')</script>"
-        rejected = self.client.post(f"/plans/documents/{document_id}/status", data={
-            "status": "rejected", "lock_version": "2", "comment": reason,
-        }, follow_redirects=False)
+        rejected = self.client.post(
+            f"/plans/documents/{document_id}/status",
+            data={
+                "status": "rejected",
+                "lock_version": "2",
+                "comment": reason,
+            },
+            follow_redirects=False,
+        )
         self.assertEqual(rejected.status_code, 303, rejected.text)
         # The document keeps the reason visible even after its notification is dismissed.
         with Session(self.engine) as session:
@@ -1272,10 +1330,16 @@ class PlanDocsIntegrationTests(unittest.TestCase):
         self.assertIn("差戻し者: Reviewer", detail.text)
         self.assertIn("&lt;script&gt;", detail.text)
         self.assertNotIn("<script>alert", detail.text)
-        submitted = self.client.post(f"/plans/documents/{document_id}/status",
-                                     data={"status": "in_review", "lock_version": "3"}, follow_redirects=False)
+        submitted = self.client.post(
+            f"/plans/documents/{document_id}/status",
+            data={"status": "in_review", "lock_version": "3"},
+            follow_redirects=False,
+        )
         self.assertEqual(submitted.status_code, 303, submitted.text)
-        self.assertNotIn("家庭での様子を追記してください。", self.client.get(f"/plans/documents/{document_id}").text)
+        self.assertNotIn(
+            "家庭での様子を追記してください。",
+            self.client.get(f"/plans/documents/{document_id}").text,
+        )
 
     def test_all_staff_can_view_other_class_progress_record_but_cannot_edit_it(self):
         staff_id = uuid4()

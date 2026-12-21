@@ -34,7 +34,9 @@ class DocumentExportsTests(unittest.TestCase):
             session.add(admin)
             session.commit()
 
-        authenticate_mock_staff(self.client, role=Role.ADMIN, user_id=self.admin_user_id)
+        authenticate_mock_staff(
+            self.client, role=Role.ADMIN, user_id=self.admin_user_id
+        )
 
     def test_dashboard_displays_export_statistics(self):
         """ダッシュボードが表示され、過去ログの集計が反映されること。"""
@@ -64,7 +66,9 @@ class DocumentExportsTests(unittest.TestCase):
 
     def test_history_pagination_and_filters(self):
         """履歴画面でフィルタおよびページネーションが正しく機能すること。"""
-        resp = self.client.get("/document-exports/history?export_type=attendance&status=success")
+        resp = self.client.get(
+            "/document-exports/history?export_type=attendance&status=success"
+        )
         self.assertEqual(resp.status_code, 200)
         self.assertIn("帳票出力履歴", resp.text)
 
@@ -77,7 +81,9 @@ class DocumentExportsTests(unittest.TestCase):
 
     def test_preview_endpoint_returns_layout_and_metadata(self):
         """帳票プレビューAPIがレイアウトとメタデータを正しく返却すること。"""
-        resp = self.client.get("/document-exports/preview/attendance?target_month=2026-11")
+        resp = self.client.get(
+            "/document-exports/preview/attendance?target_month=2026-11"
+        )
         self.assertEqual(resp.status_code, 200)
         data = resp.json()
         self.assertEqual(data["export_type"], "attendance")
@@ -88,7 +94,9 @@ class DocumentExportsTests(unittest.TestCase):
         self.assertIn("sample_headers", data["preview_data"])
 
         # 月案プレビュー
-        resp_plan = self.client.get("/document-exports/preview/monthly_plan?target_month=2026-11")
+        resp_plan = self.client.get(
+            "/document-exports/preview/monthly_plan?target_month=2026-11"
+        )
         self.assertEqual(resp_plan.status_code, 200)
         data_plan = resp_plan.json()
         self.assertEqual(data_plan["export_type"], "monthly_plan")

@@ -114,5 +114,12 @@ def test_serverless_client_integration_with_profile():
         assert is_serverless_configured() is False
 
     # cloud なら URL があれば True
-    with mock.patch.dict(os.environ, {"HOIKUICT_PROFILE": "cloud", "HOIKUICT_SERVERLESS_SOLVER_URL": "https://solver.example.com"}, clear=True):
+    with mock.patch.dict(
+        os.environ,
+        {
+            "HOIKUICT_PROFILE": "cloud",
+            "HOIKUICT_SERVERLESS_SOLVER_URL": "https://solver.example.com",
+        },
+        clear=True,
+    ):
         assert is_serverless_configured() is True

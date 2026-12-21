@@ -12,11 +12,12 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from uuid import uuid4
+
 from sqlmodel import Session, select
 
-from database_tenants.registry import TenantEngineRegistry
 from database_tenants.migration import provision_tenant_from_template
-from models.core import Child, Classroom, AttendanceRecord
+from database_tenants.registry import TenantEngineRegistry
+from models.core import AttendanceRecord, Child, Classroom
 from time_utils import local_today, utc_now
 
 
@@ -98,7 +99,9 @@ def test_50_facilities_concurrent_write_zero_lock_conflicts():
 
         # (3) 50園並列書き込みが短時間（10秒以内）、平均1秒未満で完了すること
         avg_ms = sum(timings) / len(timings) if timings else 0.0
-        assert total_duration_sec < 10.0, f"Total execution took too long: {total_duration_sec:.2f}s"
+        assert total_duration_sec < 10.0, (
+            f"Total execution took too long: {total_duration_sec:.2f}s"
+        )
         assert avg_ms < 1000.0, f"Average transaction took too long: {avg_ms:.2f}ms"
     finally:
         registry.close_all()

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import csv
 import base64
+import csv
 import hashlib
 import io
 import os
@@ -12,8 +12,8 @@ from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from xml.sax.saxutils import escape
 from xml.etree import ElementTree as ET
+from xml.sax.saxutils import escape
 
 from rust_core_bridge import get_core as _get_rust_core
 
@@ -27,7 +27,6 @@ from ..contracts import (
     evidence_tags_for,
 )
 from ..models import PlanDocument, SectionBlock
-
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DB_PATHS = (
@@ -322,7 +321,9 @@ def add_facility_example(
     if not clean_text:
         raise ValueError("文例本文を入力してください")
     masked_text, masked = _mask_facility_text(clean_text)
-    example_id = _facility_row_id(nursery_ref, plan_type, age_class, month, item, ryoiki, masked_text)
+    example_id = _facility_row_id(
+        nursery_ref, plan_type, age_class, month, item, ryoiki, masked_text
+    )
     now = datetime.now(UTC).isoformat()
     path = _facility_db_write_path()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -386,7 +387,13 @@ def _facility_row_id(
             return str(
                 _json.loads(
                     core.plandocs_facility_row_id(
-                        nursery_ref, plan_type, age_class, item, text, month=month, ryoiki=ryoiki
+                        nursery_ref,
+                        plan_type,
+                        age_class,
+                        item,
+                        text,
+                        month=month,
+                        ryoiki=ryoiki,
                     )
                 )
             )
@@ -431,7 +438,9 @@ def import_facility_examples(
         try:
             month = _parse_month(normalized.get("month"), default_month)
         except ValueError:
-            warnings.append(f"{line_no}行目: 月を読み取れなかったため既定値を使いました")
+            warnings.append(
+                f"{line_no}行目: 月を読み取れなかったため既定値を使いました"
+            )
             month = default_month
         example = add_facility_example(
             nursery_ref=nursery_ref,
@@ -446,7 +455,9 @@ def import_facility_examples(
         imported += 1
         if example.masked:
             masked_rows += 1
-    return FacilityImportResult(imported=imported, skipped=skipped, masked_rows=masked_rows, warnings=warnings)
+    return FacilityImportResult(
+        imported=imported, skipped=skipped, masked_rows=masked_rows, warnings=warnings
+    )
 
 
 def _read_facility_import_rows(filename: str, content: bytes) -> list[dict[str, str]]:
@@ -465,7 +476,9 @@ def _read_csv_rows(content: bytes) -> list[dict[str, str]]:
 
         try:
             rows = _json.loads(
-                core.tabular_read_csv_matrix_json(base64.b64encode(content).decode("ascii"))
+                core.tabular_read_csv_matrix_json(
+                    base64.b64encode(content).decode("ascii")
+                )
             )
             # csv.DictReader と同様に空行は読み飛ばす
             rows = [row for row in rows if row]
@@ -475,7 +488,11 @@ def _read_csv_rows(content: bytes) -> list[dict[str, str]]:
             if not headers:
                 return []
             return [
-                {headers[i]: (row[i] if i < len(row) else "") for i in range(len(headers)) if headers[i]}
+                {
+                    headers[i]: (row[i] if i < len(row) else "")
+                    for i in range(len(headers))
+                    if headers[i]
+                }
                 for row in rows[1:]
             ]
         except ValueError:
@@ -503,7 +520,9 @@ def _read_xlsx_rows(content: bytes) -> list[dict[str, str]]:
 
         try:
             rows = _json.loads(
-                core.tabular_read_xlsx_matrix_json(base64.b64encode(content).decode("ascii"))
+                core.tabular_read_xlsx_matrix_json(
+                    base64.b64encode(content).decode("ascii")
+                )
             )
             if not rows:
                 return []
@@ -540,7 +559,11 @@ def _read_xlsx_rows(content: bytes) -> list[dict[str, str]]:
         return []
     headers = [value.strip() for value in rows[0]]
     return [
-        {headers[index]: value.strip() for index, value in enumerate(row) if index < len(headers) and headers[index]}
+        {
+            headers[index]: value.strip()
+            for index, value in enumerate(row)
+            if index < len(headers) and headers[index]
+        }
         for row in rows[1:]
     ]
 
@@ -553,7 +576,10 @@ def _build_xlsx(rows: list[list[str]]) -> bytes:
         try:
             # Rust 側のシグネチャ: (rows_json: str, sheet_name: str) -> base64 文字列
             rows_json = _json.dumps(
-                [["" if value is None else str(value) for value in row] for row in rows],
+                [
+                    ["" if value is None else str(value) for value in row]
+                    for row in rows
+                ],
                 ensure_ascii=False,
             )
             return base64.b64decode(core.tabular_build_xlsx_bytes(rows_json, "Sheet1"))
@@ -778,7 +804,12 @@ def _fetch_examples(
                     "age_class = ?",
                     f"item in ({placeholders})",
                 ]
-                facility_params: list[object] = [nursery_ref, plan_type, age_class, *items]
+                facility_params: list[object] = [
+                    nursery_ref,
+                    plan_type,
+                    age_class,
+                    *items,
+                ]
                 if month is not None:
                     facility_where.append("(month = ? or month is null)")
                     facility_params.append(month)
@@ -938,7 +969,9 @@ def build_document_from_bunrei(
             body = "\n".join(example.text for example in examples)
             source_refs = [example.source_ref for example in examples]
             needs_confirmation = any(example.needs_review for example in examples)
-            editor_note = "文例から作成しています。園やクラスの実態に合わせて修正してください。"
+            editor_note = (
+                "文例から作成しています。園やクラスの実態に合わせて修正してください。"
+            )
         else:
             body = ""
             source_refs = ["bunrei.unselected"]

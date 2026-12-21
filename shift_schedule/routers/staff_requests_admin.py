@@ -14,6 +14,7 @@ from sqlmodel import col, select
 from audit_logger import record_audit_event
 from auth import StaffUser, get_current_staff_user, require_admin
 from models import User
+
 from ..db_models import StaffShiftUnavailability
 from ..store import ShiftRepository, ShiftRepositoryDep
 
@@ -36,11 +37,14 @@ def admin_shift_requests_list(
         user_name_map[u.id.hex] = name
 
     requests = repo.session.exec(
-        select(StaffShiftUnavailability)
-        .order_by(col(StaffShiftUnavailability.target_date).desc(), col(StaffShiftUnavailability.id).desc())
+        select(StaffShiftUnavailability).order_by(
+            col(StaffShiftUnavailability.target_date).desc(),
+            col(StaffShiftUnavailability.id).desc(),
+        )
     ).all()
 
     from template_utils import create_templates
+
     templates = create_templates()
     return templates.TemplateResponse(
         request,
@@ -72,12 +76,17 @@ def admin_approve_shift_request(
 
     record_audit_event(
         actor_user_id=str(current_user.user_id),
-        actor_role=current_user.role.value if hasattr(current_user.role, "value") else str(current_user.role),
+        actor_role=current_user.role.value
+        if hasattr(current_user.role, "value")
+        else str(current_user.role),
         target_resource="staff_shift_unavailability",
         resource_id=req_id,
         action="shift_request_approved",
         ip_address=request.client.host if request.client else None,
-        detail={"target_date": item.target_date.isoformat(), "staff_user_id": item.staff_user_id},
+        detail={
+            "target_date": item.target_date.isoformat(),
+            "staff_user_id": item.staff_user_id,
+        },
     )
     return RedirectResponse(url="/shifts/requests", status_code=303)
 
@@ -101,12 +110,16 @@ def admin_reject_shift_request(
 
     record_audit_event(
         actor_user_id=str(current_user.user_id),
-        actor_role=current_user.role.value if hasattr(current_user.role, "value") else str(current_user.role),
+        actor_role=current_user.role.value
+        if hasattr(current_user.role, "value")
+        else str(current_user.role),
         target_resource="staff_shift_unavailability",
         resource_id=req_id,
         action="shift_request_rejected",
         ip_address=request.client.host if request.client else None,
-        detail={"target_date": item.target_date.isoformat(), "staff_user_id": item.staff_user_id},
+        detail={
+            "target_date": item.target_date.isoformat(),
+            "staff_user_id": item.staff_user_id,
+        },
     )
     return RedirectResponse(url="/shifts/requests", status_code=303)
-

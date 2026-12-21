@@ -48,7 +48,9 @@ def _identity_key(value: Optional[str]) -> str:
 
 
 def _phone_key(value: Optional[str]) -> str:
-    return "".join(character for character in normalized_text(value) if character.isdigit())
+    return "".join(
+        character for character in normalized_text(value) if character.isdigit()
+    )
 
 
 def _email_key(value: Optional[str]) -> str:
@@ -93,8 +95,11 @@ def normalize_guardian_profile(
         "first_name": normalized_text(str(source.get("first_name", ""))),
         "last_name_kana": normalized_text(str(source.get("last_name_kana", ""))),
         "first_name_kana": normalized_text(str(source.get("first_name_kana", ""))),
-        "relationship": normalized_text(str(source.get("relationship", ""))) or default_relationship,
-        "parent_account_id": _normalized_parent_account_id(source.get("parent_account_id")),
+        "relationship": normalized_text(str(source.get("relationship", "")))
+        or default_relationship,
+        "parent_account_id": _normalized_parent_account_id(
+            source.get("parent_account_id")
+        ),
         "email": normalized_text(str(source.get("email", ""))),
         "phone": normalized_text(str(source.get("phone", ""))),
         "workplace": normalized_text(str(source.get("workplace", ""))),
@@ -122,7 +127,9 @@ def normalize_guardians_data(guardians_data: Any) -> list[dict[str, Any]]:
         if not normalized["last_name"] or not normalized["first_name"]:
             continue
         if normalized["order"] in seen_orders:
-            raise HTTPException(400, "保護者の番号が重複しています。家族の登録情報を確認してください")
+            raise HTTPException(
+                400, "保護者の番号が重複しています。家族の登録情報を確認してください"
+            )
         seen_orders.add(normalized["order"])
         normalized_guardians.append(normalized)
 
@@ -131,7 +138,9 @@ def normalize_guardians_data(guardians_data: Any) -> list[dict[str, Any]]:
 
 def flatten_guardians_data(guardians_data: list[dict[str, Any]]) -> dict[str, str]:
     flattened: dict[str, str] = {}
-    by_order = {item["order"]: item for item in normalize_guardians_data(guardians_data)}
+    by_order = {
+        item["order"]: item for item in normalize_guardians_data(guardians_data)
+    }
     for index, (prefix, default_relationship) in enumerate(LEGACY_GUARDIAN_SLOTS):
         guardian = normalize_guardian_profile(
             by_order.get(index + 1),
@@ -159,14 +168,22 @@ def merge_guardian_profiles(existing: Any, updates: Any) -> list[dict[str, Any]]
     return [by_order[order] for order in sorted(by_order)]
 
 
-def set_family_guardian_profiles(family: Family, profiles: list[dict[str, Any]]) -> None:
-    shared = deepcopy(family.shared_profile) if isinstance(family.shared_profile, dict) else {}
+def set_family_guardian_profiles(
+    family: Family, profiles: list[dict[str, Any]]
+) -> None:
+    shared = (
+        deepcopy(family.shared_profile)
+        if isinstance(family.shared_profile, dict)
+        else {}
+    )
     family.shared_profile = {**shared, "guardians": deepcopy(profiles)}
 
 
 def guardians_data_from_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
     if "guardians_data" in payload or "guardians" in payload:
-        return normalize_guardians_data(payload.get("guardians_data", payload.get("guardians")))
+        return normalize_guardians_data(
+            payload.get("guardians_data", payload.get("guardians"))
+        )
 
     profiles: list[dict[str, Any]] = []
     for index, (prefix, default_relationship) in enumerate(LEGACY_GUARDIAN_SLOTS):
@@ -191,13 +208,18 @@ def empty_guardian_form(default_relationship: str) -> dict[str, str]:
     }
 
 
-def guardian_form_from_profile(profile: Optional[dict[str, Any]], default_relationship: str) -> dict[str, str]:
+def guardian_form_from_profile(
+    profile: Optional[dict[str, Any]], default_relationship: str
+) -> dict[str, str]:
     normalized = normalize_guardian_profile(
         profile,
         default_relationship=default_relationship,
         fallback_order=1,
     )
-    return {field_name: str(normalized.get(field_name, "")) for field_name in GUARDIAN_FIELD_NAMES}
+    return {
+        field_name: str(normalized.get(field_name, ""))
+        for field_name in GUARDIAN_FIELD_NAMES
+    }
 
 
 def guardian_profiles_from_child(child: Child) -> list[dict[str, Any]]:
@@ -302,13 +324,21 @@ def guardian_profiles_from_payload(payload: dict[str, Any]) -> list[dict[str, An
     return normalize_family_payload(payload)["guardians_data"]
 
 
-def infer_family_name(children: list[Child], parent_accounts: list[ParentAccount]) -> str:
-    last_names = [child.last_name.strip() for child in children if child.last_name.strip()]
+def infer_family_name(
+    children: list[Child], parent_accounts: list[ParentAccount]
+) -> str:
+    last_names = [
+        child.last_name.strip() for child in children if child.last_name.strip()
+    ]
     if last_names:
         common_last_name = Counter(last_names).most_common(1)[0][0]
         return f"{common_last_name}家"
 
-    parent_last_names = [account.display_name.strip().split()[0] for account in parent_accounts if account.display_name.strip()]
+    parent_last_names = [
+        account.display_name.strip().split()[0]
+        for account in parent_accounts
+        if account.display_name.strip()
+    ]
     if parent_last_names:
         common_last_name = Counter(parent_last_names).most_common(1)[0][0]
         return f"{common_last_name}家"
@@ -347,7 +377,11 @@ def backfill_family_guardian_account_links(session: Session, family: Family) -> 
     used_account_ids = {
         account_id
         for profile in profiles
-        if (account_id := _normalized_parent_account_id(profile.get("parent_account_id")))
+        if (
+            account_id := _normalized_parent_account_id(
+                profile.get("parent_account_id")
+            )
+        )
         is not None
     }
     changed = 0
@@ -402,7 +436,15 @@ def backfill_family_guardian_account_links(session: Session, family: Family) -> 
     return changed
 
 
-def sync_family_to_children(session: Session, family: Family, *, updated_at: Optional[datetime] = None, child_ids: set[int] | None = None, preserve_empty_contacts: bool = False, preserve_empty_guardians: bool = False) -> None:
+def sync_family_to_children(
+    session: Session,
+    family: Family,
+    *,
+    updated_at: Optional[datetime] = None,
+    child_ids: set[int] | None = None,
+    preserve_empty_contacts: bool = False,
+    preserve_empty_guardians: bool = False,
+) -> None:
     now = updated_at or utc_now()
     children = session.exec(
         select(Child)
@@ -436,17 +478,28 @@ def sync_family_to_children(session: Session, family: Family, *, updated_at: Opt
                     photo_id=profile.get("photo_id"),
                     last_name=normalized_text(str(profile.get("last_name", ""))),
                     first_name=normalized_text(str(profile.get("first_name", ""))),
-                    last_name_kana=normalized_optional_text(str(profile.get("last_name_kana", ""))),
-                    first_name_kana=normalized_optional_text(str(profile.get("first_name_kana", ""))),
-                    relationship=normalized_text(str(profile.get("relationship", ""))) or "保護者",
+                    last_name_kana=normalized_optional_text(
+                        str(profile.get("last_name_kana", ""))
+                    ),
+                    first_name_kana=normalized_optional_text(
+                        str(profile.get("first_name_kana", ""))
+                    ),
+                    relationship=normalized_text(str(profile.get("relationship", "")))
+                    or "保護者",
                     parent_account_id=_normalized_parent_account_id(
                         profile.get("parent_account_id")
                     ),
                     email=normalized_optional_text(str(profile.get("email", ""))),
                     phone=normalized_optional_text(str(profile.get("phone", ""))),
-                    workplace=normalized_optional_text(str(profile.get("workplace", ""))),
-                    workplace_address=normalized_optional_text(str(profile.get("workplace_address", ""))),
-                    workplace_phone=normalized_optional_text(str(profile.get("workplace_phone", ""))),
+                    workplace=normalized_optional_text(
+                        str(profile.get("workplace", ""))
+                    ),
+                    workplace_address=normalized_optional_text(
+                        str(profile.get("workplace_address", ""))
+                    ),
+                    workplace_phone=normalized_optional_text(
+                        str(profile.get("workplace_phone", ""))
+                    ),
                     order=int(profile.get("order", 1)),
                 )
             )
@@ -468,7 +521,9 @@ def apply_family_shared_data(
     )
     normalized.update(flatten_guardians_data(normalized["guardians_data"]))
     previous_address = family.home_address
-    previous_account_ids = {item.get("parent_account_id") for item in family.guardian_profiles()}
+    previous_account_ids = {
+        item.get("parent_account_id") for item in family.guardian_profiles()
+    }
     family.family_name = normalized["family_name"] or family.family_name
     family.home_address = normalized_optional_text(normalized["home_address"])
     family.home_phone = normalized_optional_text(normalized["home_phone"])
@@ -476,34 +531,63 @@ def apply_family_shared_data(
     family.updated_at = updated_at or utc_now()
     session.add(family)
     session.flush()
-    sync_family_to_parent_accounts(session, family, previous_address=previous_address, previous_account_ids=previous_account_ids)
-    sync_family_to_children(session, family, updated_at=family.updated_at,
-                            preserve_empty_contacts=preserve_missing_data,
-                            preserve_empty_guardians=preserve_missing_data)
+    sync_family_to_parent_accounts(
+        session,
+        family,
+        previous_address=previous_address,
+        previous_account_ids=previous_account_ids,
+    )
+    sync_family_to_children(
+        session,
+        family,
+        updated_at=family.updated_at,
+        preserve_empty_contacts=preserve_missing_data,
+        preserve_empty_guardians=preserve_missing_data,
+    )
     sync_parent_child_links(session, family)
     return normalized
 
 
-SHARED_ACCOUNT_FIELDS = ("email", "phone", "workplace", "workplace_address", "workplace_phone")
+SHARED_ACCOUNT_FIELDS = (
+    "email",
+    "phone",
+    "workplace",
+    "workplace_address",
+    "workplace_phone",
+)
 
 
-def validate_parent_contact_email(session: Session, email: str, account_id: int | None = None) -> str:
+def validate_parent_contact_email(
+    session: Session, email: str, account_id: int | None = None
+) -> str:
     email = normalized_text(email)
-    if not email or len(email) > 255 or "@" not in email or any(c.isspace() for c in email):
+    if (
+        not email
+        or len(email) > 255
+        or "@" not in email
+        or any(c.isspace() for c in email)
+    ):
         raise HTTPException(400, "受信可能なメールアドレスを入力してください")
     with session.no_autoflush:
-        duplicate = session.exec(select(ParentAccount).where(
-            func.lower(ParentAccount.email) == email.lower(),
-            ParentAccount.id != account_id if account_id is not None else True,
-        )).first()
+        duplicate = session.exec(
+            select(ParentAccount).where(
+                func.lower(ParentAccount.email) == email.lower(),
+                ParentAccount.id != account_id if account_id is not None else True,
+            )
+        ).first()
     if duplicate:
-        raise HTTPException(400, "このメールアドレスは別の保護者アカウントで利用されています")
+        raise HTTPException(
+            400, "このメールアドレスは別の保護者アカウントで利用されています"
+        )
     return email
 
 
 def guardian_account_values(family: Family, profile: dict[str, Any]) -> dict[str, Any]:
     """Prefill a registration form; this does not create an account or grant access."""
-    kana = " ".join(normalized_text(profile.get(key)) for key in ("last_name_kana", "first_name_kana")).strip()
+    kana = " ".join(
+        normalized_text(profile.get(key))
+        for key in ("last_name_kana", "first_name_kana")
+    ).strip()
     return {
         "display_name": f"{profile['last_name']} {profile['first_name']}",
         **{key: normalized_text(profile.get(key)) for key in SHARED_ACCOUNT_FIELDS},
@@ -513,7 +597,13 @@ def guardian_account_values(family: Family, profile: dict[str, Any]) -> dict[str
     }
 
 
-def sync_family_to_parent_accounts(session: Session, family: Family, *, previous_address: str | None, previous_account_ids: set) -> None:
+def sync_family_to_parent_accounts(
+    session: Session,
+    family: Family,
+    *,
+    previous_address: str | None,
+    previous_account_ids: set,
+) -> None:
     from parent_auth import cancel_open_parent_registrations
 
     profiles = [dict(item) for item in family.guardian_profiles()]
@@ -524,7 +614,9 @@ def sync_family_to_parent_accounts(session: Session, family: Family, *, previous
             continue
         account = session.get(ParentAccount, account_id)
         if account is None or account.family_id != family.id or account_id in seen:
-            raise HTTPException(400, "保護者アカウントの紐付けを家族の編集画面で確認してください")
+            raise HTTPException(
+                400, "保護者アカウントの紐付けを家族の編集画面で確認してください"
+            )
         seen.add(account_id)
         old_email = account.email
         if account.id not in previous_account_ids:
@@ -535,14 +627,18 @@ def sync_family_to_parent_accounts(session: Session, family: Family, *, previous
         if account.email_removed and not profile.get("email"):
             profile["email"] = ""
         else:
-            profile["email"] = validate_parent_contact_email(session, profile.get("email") or account.email, account.id)
+            profile["email"] = validate_parent_contact_email(
+                session, profile.get("email") or account.email, account.id
+            )
         account.display_name = f"{profile['last_name']} {profile['first_name']}"
         for key in SHARED_ACCOUNT_FIELDS:
             if key == "email" and account.email_removed and not profile.get(key):
                 continue
             setattr(account, key, normalized_optional_text(profile.get(key)))
         # Preserve an explicitly different address (for example a separate household).
-        if not account.home_address or normalized_text(account.home_address) == normalized_text(previous_address):
+        if not account.home_address or normalized_text(
+            account.home_address
+        ) == normalized_text(previous_address):
             account.home_address = family.home_address
         if old_email != account.email:
             cancel_open_parent_registrations(session, account.id)
@@ -552,29 +648,52 @@ def sync_family_to_parent_accounts(session: Session, family: Family, *, previous
     session.add(family)
 
 
-def sync_parent_account_to_family(session: Session, account: ParentAccount, *, previous_address: str | None = None) -> None:
+def sync_parent_account_to_family(
+    session: Session, account: ParentAccount, *, previous_address: str | None = None
+) -> None:
     family = session.get(Family, account.family_id) if account.family_id else None
     if family is None:
         return
     profiles = [dict(item) for item in family.guardian_profiles()]
-    linked = [item for item in profiles if _normalized_parent_account_id(item.get("parent_account_id")) == account.id]
+    linked = [
+        item
+        for item in profiles
+        if _normalized_parent_account_id(item.get("parent_account_id")) == account.id
+    ]
     if len(linked) > 1:
-        raise HTTPException(400, "同じアカウントが複数の保護者へ紐付いています。家族の編集画面で確認してください")
+        raise HTTPException(
+            400,
+            "同じアカウントが複数の保護者へ紐付いています。家族の編集画面で確認してください",
+        )
     if not linked:
         return
     profile = linked[0]
     parts = account.display_name.split(maxsplit=1)
     if len(parts) == 2:
         profile["last_name"], profile["first_name"] = parts
-    elif _identity_key(account.display_name) != _identity_key(f"{profile['last_name']} {profile['first_name']}"):
-        raise HTTPException(400, "家族と紐付ける保護者の氏名は、姓と名をスペースで区切ってください")
-    profile.update({key: (account.contact_email if key == "email" else getattr(account, key)) or "" for key in SHARED_ACCOUNT_FIELDS})
+    elif _identity_key(account.display_name) != _identity_key(
+        f"{profile['last_name']} {profile['first_name']}"
+    ):
+        raise HTTPException(
+            400, "家族と紐付ける保護者の氏名は、姓と名をスペースで区切ってください"
+        )
+    profile.update(
+        {
+            key: (account.contact_email if key == "email" else getattr(account, key))
+            or ""
+            for key in SHARED_ACCOUNT_FIELDS
+        }
+    )
     set_family_guardian_profiles(family, profiles)
     if normalized_text(previous_address) == normalized_text(family.home_address):
         old_address = family.home_address
         family.home_address = account.home_address
-        for other in session.exec(select(ParentAccount).where(ParentAccount.family_id == family.id)).all():
-            if other.id != account.id and normalized_text(other.home_address) == normalized_text(old_address):
+        for other in session.exec(
+            select(ParentAccount).where(ParentAccount.family_id == family.id)
+        ).all():
+            if other.id != account.id and normalized_text(
+                other.home_address
+            ) == normalized_text(old_address):
                 other.home_address = family.home_address
                 other.updated_at = utc_now()
                 session.add(other)
@@ -584,7 +703,13 @@ def sync_parent_account_to_family(session: Session, account: ParentAccount, *, p
     sync_family_to_children(session, family)
 
 
-def bind_parent_account_guardian(session: Session, account: ParentAccount, link: str | None, *, old_family_id: int | None = None) -> None:
+def bind_parent_account_guardian(
+    session: Session,
+    account: ParentAccount,
+    link: str | None,
+    *,
+    old_family_id: int | None = None,
+) -> None:
     """Bind only an explicitly selected guardian; never infer child permissions."""
     if link == "none":
         link = ""
@@ -593,20 +718,39 @@ def bind_parent_account_guardian(session: Session, account: ParentAccount, link:
         try:
             target_family_id, target_order = map(int, link.split(":"))
         except (ValueError, TypeError):
-            raise HTTPException(400, "紐付ける家族の保護者を選び直してください") from None
+            raise HTTPException(
+                400, "紐付ける家族の保護者を選び直してください"
+            ) from None
         if target_family_id != account.family_id:
             raise HTTPException(400, "所属家族と紐付ける保護者の家族が一致していません")
         family = session.get(Family, target_family_id)
-        matches = [item for item in family.guardian_profiles() if item.get("order") == target_order] if family else []
-        if len(matches) != 1 or matches[0].get("parent_account_id") not in (None, account.id):
-            raise HTTPException(400, "この保護者は既に別のアカウントと紐付いているか、変更されています")
-    for family_id in {value for value in (old_family_id, account.family_id) if value is not None}:
+        matches = (
+            [
+                item
+                for item in family.guardian_profiles()
+                if item.get("order") == target_order
+            ]
+            if family
+            else []
+        )
+        if len(matches) != 1 or matches[0].get("parent_account_id") not in (
+            None,
+            account.id,
+        ):
+            raise HTTPException(
+                400, "この保護者は既に別のアカウントと紐付いているか、変更されています"
+            )
+    for family_id in {
+        value for value in (old_family_id, account.family_id) if value is not None
+    }:
         family = session.get(Family, family_id)
         if not family:
             raise HTTPException(400, "所属家族が見つかりません")
         profiles = [dict(item) for item in family.guardian_profiles()]
         for profile in profiles:
-            if profile.get("parent_account_id") == account.id and (link is not None or family_id != account.family_id):
+            if profile.get("parent_account_id") == account.id and (
+                link is not None or family_id != account.family_id
+            ):
                 profile["parent_account_id"] = None
             if family_id == account.family_id and target_order == profile.get("order"):
                 profile["parent_account_id"] = account.id
@@ -663,13 +807,21 @@ def move_child_to_family(session: Session, child: Child, family: Family) -> None
     sync_parent_child_links(session, family)
 
 
-def _new_family_from_members(session: Session, children: list[Child], parent_accounts: list[ParentAccount]) -> Family:
+def _new_family_from_members(
+    session: Session, children: list[Child], parent_accounts: list[ParentAccount]
+) -> Family:
     base_child = children[0] if children else None
     family = Family(
         family_name=infer_family_name(children, parent_accounts),
-        home_address=base_child.home_address if base_child and base_child.home_address else None,
-        home_phone=base_child.home_phone if base_child and base_child.home_phone else None,
-        shared_profile={"guardians": guardian_profiles_from_child(base_child)} if base_child else {"guardians": []},
+        home_address=base_child.home_address
+        if base_child and base_child.home_address
+        else None,
+        home_phone=base_child.home_phone
+        if base_child and base_child.home_phone
+        else None,
+        shared_profile={"guardians": guardian_profiles_from_child(base_child)}
+        if base_child
+        else {"guardians": []},
     )
     session.add(family)
     session.flush()
@@ -678,10 +830,14 @@ def _new_family_from_members(session: Session, children: list[Child], parent_acc
 
 def bootstrap_family_data(session: Session) -> None:
     from models import ParentEnrollment, ParentRegistrationRequest
-    pending_intake_accounts = set(session.exec(
-        select(ParentRegistrationRequest.parent_account_id).join(ParentEnrollment)
-        .where(ParentEnrollment.applied_at.is_(None))
-    ).all())
+
+    pending_intake_accounts = set(
+        session.exec(
+            select(ParentRegistrationRequest.parent_account_id)
+            .join(ParentEnrollment)
+            .where(ParentEnrollment.applied_at.is_(None))
+        ).all()
+    )
     children = session.exec(
         select(Child)
         .options(selectinload(Child.guardians), selectinload(Child.parent_links))
@@ -692,17 +848,25 @@ def bootstrap_family_data(session: Session) -> None:
         .options(selectinload(ParentAccount.child_links))
         .order_by(ParentAccount.id)
     ).all()
-    accounts = [account for account in accounts if account.id not in pending_intake_accounts or account.child_links]
+    accounts = [
+        account
+        for account in accounts
+        if account.id not in pending_intake_accounts or account.child_links
+    ]
     if not children and not accounts:
         return
 
     children_by_id = {child.id: child for child in children if child.id is not None}
-    accounts_by_id = {account.id: account for account in accounts if account.id is not None}
+    accounts_by_id = {
+        account.id: account for account in accounts if account.id is not None
+    }
     visited_children: set[int] = set()
     visited_accounts: set[int] = set()
     touched_family_ids: set[int] = set()
 
-    def explore(start_child_id: Optional[int], start_account_id: Optional[int]) -> tuple[list[Child], list[ParentAccount]]:
+    def explore(
+        start_child_id: Optional[int], start_account_id: Optional[int]
+    ) -> tuple[list[Child], list[ParentAccount]]:
         queue: deque[tuple[str, int]] = deque()
         if start_child_id is not None:
             queue.append(("child", start_child_id))
@@ -752,19 +916,42 @@ def bootstrap_family_data(session: Session) -> None:
                 if getattr(item, "family_id", None) is not None
             }
         )
-        family = session.get(Family, existing_family_ids[0]) if existing_family_ids else None
+        family = (
+            session.get(Family, existing_family_ids[0]) if existing_family_ids else None
+        )
         if not family:
-            family = _new_family_from_members(session, component_children, component_accounts)
+            family = _new_family_from_members(
+                session, component_children, component_accounts
+            )
 
         if not family.family_name:
-            family.family_name = infer_family_name(component_children, component_accounts)
+            family.family_name = infer_family_name(
+                component_children, component_accounts
+            )
         if not family.home_address:
-            family.home_address = next((child.home_address for child in component_children if child.home_address), None)
+            family.home_address = next(
+                (
+                    child.home_address
+                    for child in component_children
+                    if child.home_address
+                ),
+                None,
+            )
         if not family.home_phone:
-            family.home_phone = next((child.home_phone for child in component_children if child.home_phone), None)
-        if not isinstance(family.shared_profile, dict) or "guardians" not in family.shared_profile:
+            family.home_phone = next(
+                (child.home_phone for child in component_children if child.home_phone),
+                None,
+            )
+        if (
+            not isinstance(family.shared_profile, dict)
+            or "guardians" not in family.shared_profile
+        ):
             base_child = component_children[0] if component_children else None
-            family.shared_profile = {"guardians": guardian_profiles_from_child(base_child)} if base_child else {"guardians": []}
+            family.shared_profile = (
+                {"guardians": guardian_profiles_from_child(base_child)}
+                if base_child
+                else {"guardians": []}
+            )
 
         family.updated_at = utc_now()
         session.add(family)
@@ -796,9 +983,13 @@ def bootstrap_family_data(session: Session) -> None:
                 if getattr(item, "family_id", None) is not None
             }
         )
-        family = session.get(Family, existing_family_ids[0]) if existing_family_ids else None
+        family = (
+            session.get(Family, existing_family_ids[0]) if existing_family_ids else None
+        )
         if not family:
-            family = _new_family_from_members(session, component_children, component_accounts)
+            family = _new_family_from_members(
+                session, component_children, component_accounts
+            )
         for component_account in component_accounts:
             if component_account.family_id != family.id:
                 component_account.family_id = family.id
@@ -814,7 +1005,9 @@ def bootstrap_family_data(session: Session) -> None:
     for family_id in sorted(touched_family_ids):
         family = session.exec(
             select(Family)
-            .options(selectinload(Family.children), selectinload(Family.parent_accounts))
+            .options(
+                selectinload(Family.children), selectinload(Family.parent_accounts)
+            )
             .where(Family.id == family_id)
         ).first()
         if not family:

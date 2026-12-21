@@ -97,6 +97,7 @@ from uuid import UUID
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
 
+
 class TenantEngineRegistry:
     def __init__(self, base_dir: Path, max_cached_engines: int = 100):
         self.base_dir = base_dir
@@ -161,15 +162,19 @@ from sqlmodel import Session
 from security.tenant import get_current_facility_id
 from models.organization import DEFAULT_FACILITY_ID
 
+
 def get_tenant_session() -> Generator[Session, None, None]:
     from database_tenants import tenant_registry
+
     facility_id = get_current_facility_id()
     engine = tenant_registry.get_engine(facility_id)
     with Session(engine) as session:
         yield session
 
+
 def get_master_session() -> Generator[Session, None, None]:
     from database_tenants import master_engine
+
     with Session(master_engine) as session:
         yield session
 ```
@@ -189,10 +194,12 @@ from pathlib import Path
 from sqlmodel import SQLModel
 from database import _sqlite_migrations, _applied_migrations
 
+
 def migrate_single_tenant(db_path: Path) -> None:
     """単一テナントDBに対する組み込みマイグレーションの適用"""
     # 接続・PRAGMA・マイグレーション適用処理
     ...
+
 
 def migrate_all_tenants_parallel(tenants_dir: Path, max_workers: int = 8) -> int:
     """全テナントDBの一括並列マイグレーション"""
@@ -200,6 +207,7 @@ def migrate_all_tenants_parallel(tenants_dir: Path, max_workers: int = 8) -> int
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         list(executor.map(migrate_single_tenant, db_files))
     return len(db_files)
+
 
 def create_tenant_from_template(template_path: Path, target_path: Path) -> None:
     """最新マイグレーション済みのテンプレートDBから新規園DBを瞬時に複製"""
@@ -219,6 +227,7 @@ from __future__ import annotations
 import duckdb
 from pathlib import Path
 from typing import Any, Sequence
+
 
 class CrossTenantAnalytics:
     def __init__(self, tenants_dir: Path):

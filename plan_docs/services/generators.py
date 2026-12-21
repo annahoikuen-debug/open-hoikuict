@@ -2,20 +2,27 @@ from __future__ import annotations
 
 from datetime import date
 
-from .text import clean_text, confirmation_items
 from ..auth_adapter import StaffUser
 from ..contracts import (
     ANNUAL_TERM_ORDER,
     DAILY_SECTIONS,
+    MONTHLY_SECTIONS,
+    WEEKLY_SECTIONS,
     DocumentStatus,
     DocumentType,
-    MONTHLY_SECTIONS,
     SectionDefinition,
-    WEEKLY_SECTIONS,
     annual_section_definitions,
     evidence_tags_for,
 )
-from ..models import PlanDocument, PlanSchedule, ScheduleCell, ScheduleColumn, ScheduleRow, SectionBlock
+from ..models import (
+    PlanDocument,
+    PlanSchedule,
+    ScheduleCell,
+    ScheduleColumn,
+    ScheduleRow,
+    SectionBlock,
+)
+from .text import clean_text, confirmation_items
 
 
 def _section(
@@ -102,7 +109,9 @@ def _weekly_columns() -> list[ScheduleColumn]:
     ]
 
 
-def attach_daily_schedule(document: PlanDocument, age_class: str, main_activity_note: str) -> PlanDocument:
+def attach_daily_schedule(
+    document: PlanDocument, age_class: str, main_activity_note: str
+) -> PlanDocument:
     columns = _daily_columns()
     core_missing = not bool(main_activity_note)
     main_children = main_activity_note or "主な活動を、子どもの姿と結び付けて追記する。"
@@ -115,27 +124,111 @@ def attach_daily_schedule(document: PlanDocument, age_class: str, main_activity_
 
     if _is_infant_age(age_class):
         row_specs = [
-            ("t_arrival", 10, "08:00", "順次登園・視診", "安心できる保育者と関わりながら身支度をする。"),
-            ("t_health_check", 20, "08:30", "健康観察", "機嫌、睡眠、食事、体調を保育者と一緒に確認する。"),
-            ("t_care_am", 30, "09:00", "授乳・排泄・個別の生活", "一人ひとりの生活リズムに合わせて過ごす。"),
-            ("t_free_am", 40, "09:30", "午前の遊び", "興味を向けた玩具や素材に触れて遊ぶ。"),
-            ("t_lunch", 50, "11:00", "昼食・給食", "体調や発達に合わせて食事を楽しむ。"),
+            (
+                "t_arrival",
+                10,
+                "08:00",
+                "順次登園・視診",
+                "安心できる保育者と関わりながら身支度をする。",
+            ),
+            (
+                "t_health_check",
+                20,
+                "08:30",
+                "健康観察",
+                "機嫌、睡眠、食事、体調を保育者と一緒に確認する。",
+            ),
+            (
+                "t_care_am",
+                30,
+                "09:00",
+                "授乳・排泄・個別の生活",
+                "一人ひとりの生活リズムに合わせて過ごす。",
+            ),
+            (
+                "t_free_am",
+                40,
+                "09:30",
+                "午前の遊び",
+                "興味を向けた玩具や素材に触れて遊ぶ。",
+            ),
+            (
+                "t_lunch",
+                50,
+                "11:00",
+                "昼食・給食",
+                "体調や発達に合わせて食事を楽しむ。",
+            ),
             ("t_nap", 60, "12:00", "午睡", "安心して休息する。"),
-            ("t_care_pm", 70, "14:30", "授乳・排泄・個別の生活", "目覚めや体調に合わせてゆったり過ごす。"),
-            ("t_free_pm", 80, "15:00", "午後の遊び", "落ち着いた環境で好きな遊びを楽しむ。"),
-            ("t_departure", 90, "16:30", "順次降園", "保育者と一日の安心できた場面を振り返る。"),
+            (
+                "t_care_pm",
+                70,
+                "14:30",
+                "授乳・排泄・個別の生活",
+                "目覚めや体調に合わせてゆったり過ごす。",
+            ),
+            (
+                "t_free_pm",
+                80,
+                "15:00",
+                "午後の遊び",
+                "落ち着いた環境で好きな遊びを楽しむ。",
+            ),
+            (
+                "t_departure",
+                90,
+                "16:30",
+                "順次降園",
+                "保育者と一日の安心できた場面を振り返る。",
+            ),
         ]
         care_support = "授乳・離乳食、排泄、睡眠のリズムを個別に記録し、体調に応じて無理なく関わる。"
     else:
         row_specs = [
-            ("t_arrival", 10, "08:00", "順次登園・視診", "健康観察、持ち物の始末をする。"),
-            ("t_free_am", 20, "09:00", "午前の遊び", "好きな遊びを選び、友だちとの関わりを広げる。"),
-            ("t_meeting", 30, "10:00", "朝の集まり", "出席、歌、今日の予定を共有する。"),
+            (
+                "t_arrival",
+                10,
+                "08:00",
+                "順次登園・視診",
+                "健康観察、持ち物の始末をする。",
+            ),
+            (
+                "t_free_am",
+                20,
+                "09:00",
+                "午前の遊び",
+                "好きな遊びを選び、友だちとの関わりを広げる。",
+            ),
+            (
+                "t_meeting",
+                30,
+                "10:00",
+                "朝の集まり",
+                "出席、歌、今日の予定を共有する。",
+            ),
             ("t_main", 40, "10:15", "主な活動", main_children),
-            ("t_lunch", 50, "11:30", "昼食・給食", "手洗い、配膳、食事を通して生活の見通しを持つ。"),
+            (
+                "t_lunch",
+                50,
+                "11:30",
+                "昼食・給食",
+                "手洗い、配膳、食事を通して生活の見通しを持つ。",
+            ),
             ("t_nap", 60, "12:45", "午睡", "体を休め、午後の生活へ向かう。"),
-            ("t_free_pm", 70, "15:00", "午後の遊び", "落ち着いた雰囲気の中で好きな遊びを続ける。"),
-            ("t_departure", 80, "16:30", "順次降園", "片付け、降園準備、保護者への伝達を行う。"),
+            (
+                "t_free_pm",
+                70,
+                "15:00",
+                "午後の遊び",
+                "落ち着いた雰囲気の中で好きな遊びを続ける。",
+            ),
+            (
+                "t_departure",
+                80,
+                "16:30",
+                "順次降園",
+                "片付け、降園準備、保護者への伝達を行う。",
+            ),
         ]
         care_support = ""
 
@@ -151,9 +244,13 @@ def attach_daily_schedule(document: PlanDocument, age_class: str, main_activity_
             editor_note = main_note
         elif row_key in {"t_care_am", "t_care_pm"}:
             support_body = care_support
-            considerations_body = "個別の生活リズムに合わせて、落ち着いて関われる場を整える。"
+            considerations_body = (
+                "個別の生活リズムに合わせて、落ち着いて関われる場を整える。"
+            )
         elif row_key == "t_lunch":
-            support_body = "手洗い、姿勢、食具、食材への関心を一人ひとりのペースに合わせて支える。"
+            support_body = (
+                "手洗い、姿勢、食具、食材への関心を一人ひとりのペースに合わせて支える。"
+            )
         elif row_key == "t_departure":
             support_body = "保護者へ体調、遊び、印象的な姿を簡潔に共有する。"
         rows.append(
@@ -163,18 +260,33 @@ def attach_daily_schedule(document: PlanDocument, age_class: str, main_activity_
                 order=order,
                 start_time=start_time,
                 cells={
-                    "children": _cell(children_body, needs_confirmation=needs_confirmation, editor_note=editor_note),
-                    "support": _cell(support_body, needs_confirmation=needs_confirmation, editor_note=editor_note),
+                    "children": _cell(
+                        children_body,
+                        needs_confirmation=needs_confirmation,
+                        editor_note=editor_note,
+                    ),
+                    "support": _cell(
+                        support_body,
+                        needs_confirmation=needs_confirmation,
+                        editor_note=editor_note,
+                    ),
                     "considerations": _cell(considerations_body),
                 },
             )
         )
 
-    document.schedule = PlanSchedule(layout="daily_timeline", columns=columns, rows=rows)
+    document.schedule = PlanSchedule(
+        layout="daily_timeline", columns=columns, rows=rows
+    )
     return document
 
 
-def attach_weekly_grid(document: PlanDocument, *, include_saturday: bool = False, weekly_activities_note: str = "") -> PlanDocument:
+def attach_weekly_grid(
+    document: PlanDocument,
+    *,
+    include_saturday: bool = False,
+    weekly_activities_note: str = "",
+) -> PlanDocument:
     day_specs = [
         ("mon", 10, "月"),
         ("tue", 20, "火"),
@@ -186,7 +298,11 @@ def attach_weekly_grid(document: PlanDocument, *, include_saturday: bool = False
         day_specs.append(("sat", 60, "土"))
     rows = []
     for row_key, order, label in day_specs:
-        activity = weekly_activities_note if row_key == "mon" and weekly_activities_note else ""
+        activity = (
+            weekly_activities_note
+            if row_key == "mon" and weekly_activities_note
+            else ""
+        )
         rows.append(
             ScheduleRow(
                 row_key=row_key,
@@ -198,7 +314,9 @@ def attach_weekly_grid(document: PlanDocument, *, include_saturday: bool = False
                 },
             )
         )
-    document.schedule = PlanSchedule(layout="weekly_grid", columns=_weekly_columns(), rows=rows)
+    document.schedule = PlanSchedule(
+        layout="weekly_grid", columns=_weekly_columns(), rows=rows
+    )
     return document
 
 
@@ -233,12 +351,18 @@ def generate_annual_plan(data: dict[str, str], user: StaffUser) -> PlanDocument:
             )
             if preferred_expressions:
                 body += f" 表現は「{preferred_expressions}」を意識して整える。"
-            needs_confirmation, editor_note = _needs_note(focus_growth and class_outlook, "年間の中心情報")
+            needs_confirmation, editor_note = _needs_note(
+                focus_growth and class_outlook, "年間の中心情報"
+            )
             sections.append(
                 _section(
                     definition,
                     body,
-                    ["profile.childcare_goal", "form.focus_growth", "form.class_outlook"],
+                    [
+                        "profile.childcare_goal",
+                        "form.focus_growth",
+                        "form.class_outlook",
+                    ],
                     needs_confirmation=needs_confirmation,
                     editor_note=editor_note,
                 )
@@ -255,7 +379,11 @@ def generate_annual_plan(data: dict[str, str], user: StaffUser) -> PlanDocument:
                 f"{term_label}は、{term_note or seasonal_context or '季節や行事を踏まえた子どもの姿'}を捉え、"
                 f"{focus_growth or '年間のねらい'}につながる経験を積み重ねる。"
             )
-            refs = ["form.seasonal_context", f"form.{term_key}_note", "form.focus_growth"]
+            refs = [
+                "form.seasonal_context",
+                f"form.{term_key}_note",
+                "form.focus_growth",
+            ]
         elif suffix == "environment":
             body = (
                 f"{term_label}の環境は、子どもが選び、試し、友だちと関わり直せる余白を残して構成する。"
@@ -273,7 +401,10 @@ def generate_annual_plan(data: dict[str, str], user: StaffUser) -> PlanDocument:
                 f"家庭には{term_label}の育ちの見通しを共有し、"
                 f"{family_policy or '園での姿と家庭での姿を相互に伝え合う'}。"
             )
-            refs = ["profile.family_collaboration_policy", "form.family_collaboration_policy"]
+            refs = [
+                "profile.family_collaboration_policy",
+                "form.family_collaboration_policy",
+            ]
         else:
             body = (
                 f"{term_label}の終わりに、ねらいに対する子どもの変化、環境の働き、"
@@ -281,7 +412,9 @@ def generate_annual_plan(data: dict[str, str], user: StaffUser) -> PlanDocument:
             )
             refs = ["knowledge.health_and_safety", "form.health_safety_policy"]
 
-        needs_confirmation, editor_note = _needs_note(term_note or seasonal_context or annual_events, f"{term_label}の具体情報")
+        needs_confirmation, editor_note = _needs_note(
+            term_note or seasonal_context or annual_events, f"{term_label}の具体情報"
+        )
         sections.append(
             _section(
                 definition,
@@ -339,9 +472,15 @@ def generate_monthly_plan(data: dict[str, str], user: StaffUser) -> PlanDocument
                 f"{previous_reflection or '前月の姿'}から見えた課題を受けて、"
                 f"{current_children_snapshot or '現在の子どもの姿'}を次の経験につなげる。"
             ),
-            ["annual.related_context", "monthly.previous_reflection", "form.current_children_snapshot"],
+            [
+                "annual.related_context",
+                "monthly.previous_reflection",
+                "form.current_children_snapshot",
+            ],
             needs_confirmation=needs_core_confirmation,
-            editor_note="年間計画、前月反省、現在の姿を確認してください。" if needs_core_confirmation else None,
+            editor_note="年間計画、前月反省、現在の姿を確認してください。"
+            if needs_core_confirmation
+            else None,
         ),
         _section(
             definitions["children_snapshot"],
@@ -351,7 +490,9 @@ def generate_monthly_plan(data: dict[str, str], user: StaffUser) -> PlanDocument
             ),
             ["form.current_children_snapshot", "form.play_interests"],
             needs_confirmation=not bool(current_children_snapshot),
-            editor_note="現在の姿が未入力です。" if not current_children_snapshot else None,
+            editor_note="現在の姿が未入力です。"
+            if not current_children_snapshot
+            else None,
         ),
         _section(
             definitions["monthly_environment"],
@@ -359,7 +500,11 @@ def generate_monthly_plan(data: dict[str, str], user: StaffUser) -> PlanDocument
                 f"{seasonal_context or '季節や行事'}を取り入れながら、子どもが選択できる素材と場を用意する。"
                 f" {play_interests or '興味のある遊び'}が広がるよう、少人数で試せる環境を整える。"
             ),
-            ["form.seasonal_context", "form.play_interests", "profile.indoor_environment"],
+            [
+                "form.seasonal_context",
+                "form.play_interests",
+                "profile.indoor_environment",
+            ],
         ),
         _section(
             definitions["monthly_support"],
@@ -411,7 +556,8 @@ def generate_monthly_plan(data: dict[str, str], user: StaffUser) -> PlanDocument
         ),
         _section(
             definitions["monthly_reflection_viewpoint"],
-            previous_reflection or "月末には、ねらいに対する子どもの変化、環境の働き、保育者の関わり、家庭連携の手応えを確認する。\n次月へ残す課題は、具体的な場面とともに記録する。",
+            previous_reflection
+            or "月末には、ねらいに対する子どもの変化、環境の働き、保育者の関わり、家庭連携の手応えを確認する。\n次月へ残す課題は、具体的な場面とともに記録する。",
             ["monthly.reflection_viewpoint", "linking.next_month"],
         ),
     ]
@@ -450,11 +596,20 @@ def generate_weekly_plan(data: dict[str, str], user: StaffUser) -> PlanDocument:
     seasonal_context = clean_text(data.get("seasonal_context"))
     family_context = clean_text(data.get("family_context"))
     class_notes = clean_text(data.get("class_notes"))
-    include_saturday = clean_text(data.get("include_saturday")).lower() in {"on", "true", "1", "yes"}
+    include_saturday = clean_text(data.get("include_saturday")).lower() in {
+        "on",
+        "true",
+        "1",
+        "yes",
+    }
 
     required = confirmation_items(
         [
-            ("月案との接続", related_monthly_summary or (str(parent_document_id) if parent_document_id else "")),
+            (
+                "月案との接続",
+                related_monthly_summary
+                or (str(parent_document_id) if parent_document_id else ""),
+            ),
             ("前週の振り返り", previous_week_reflection),
             ("現在の子どもの姿", current_children_snapshot),
         ]
@@ -474,9 +629,15 @@ def generate_weekly_plan(data: dict[str, str], user: StaffUser) -> PlanDocument:
                 f"{current_children_snapshot or '今の子どもの姿'}をつなげ、"
                 "子どもが自分で選び、友だちや環境と関わって遊びを深められるようにする。"
             ),
-            ["monthly.related_context", "weekly.previous_reflection", "form.current_children_snapshot"],
+            [
+                "monthly.related_context",
+                "weekly.previous_reflection",
+                "form.current_children_snapshot",
+            ],
             needs_confirmation=needs_core_confirmation,
-            editor_note="月案、前週の振り返り、現在の姿を確認してください。" if needs_core_confirmation else None,
+            editor_note="月案、前週の振り返り、現在の姿を確認してください。"
+            if needs_core_confirmation
+            else None,
         ),
         _section(
             definitions["weekly_children_snapshot"],
@@ -486,7 +647,9 @@ def generate_weekly_plan(data: dict[str, str], user: StaffUser) -> PlanDocument:
             ),
             ["form.current_children_snapshot", "weekly.previous_reflection"],
             needs_confirmation=not bool(current_children_snapshot),
-            editor_note="子どもの姿を具体的な場面で確認してください。" if not current_children_snapshot else None,
+            editor_note="子どもの姿を具体的な場面で確認してください。"
+            if not current_children_snapshot
+            else None,
         ),
         _section(
             definitions["weekly_activities"],
@@ -530,7 +693,8 @@ def generate_weekly_plan(data: dict[str, str], user: StaffUser) -> PlanDocument:
         ),
         _section(
             definitions["weekly_reflection_viewpoint"],
-            previous_week_reflection or "週末には、ねらいに対する子どもの変化、環境の働き、保育者の援助、家庭連携の手応えを振り返る。\n次週へ残す問いを、具体的な場面とともに記録する。",
+            previous_week_reflection
+            or "週末には、ねらいに対する子どもの変化、環境の働き、保育者の援助、家庭連携の手応えを振り返る。\n次週へ残す問いを、具体的な場面とともに記録する。",
             ["weekly.reflection_viewpoint", "linking.next_week"],
         ),
     ]
@@ -552,7 +716,11 @@ def generate_weekly_plan(data: dict[str, str], user: StaffUser) -> PlanDocument:
         age_class=age_class or None,
         parent_document_id=parent_document_id,
     )
-    return attach_weekly_grid(document, include_saturday=include_saturday, weekly_activities_note=weekly_activities_note)
+    return attach_weekly_grid(
+        document,
+        include_saturday=include_saturday,
+        weekly_activities_note=weekly_activities_note,
+    )
 
 
 def generate_daily_plan(data: dict[str, str], user: StaffUser) -> PlanDocument:
@@ -578,7 +746,11 @@ def generate_daily_plan(data: dict[str, str], user: StaffUser) -> PlanDocument:
 
     required = confirmation_items(
         [
-            ("週案との接続", related_weekly_summary or (str(parent_document_id) if parent_document_id else "")),
+            (
+                "週案との接続",
+                related_weekly_summary
+                or (str(parent_document_id) if parent_document_id else ""),
+            ),
             ("前日までの子どもの姿", current_children_snapshot),
             ("本日の主な活動", daily_main_activity_note),
         ]
@@ -599,9 +771,15 @@ def generate_daily_plan(data: dict[str, str], user: StaffUser) -> PlanDocument:
                 f"{current_children_snapshot or '前日までの子どもの姿'}を受けて、"
                 f"{daily_main_activity_note or '本日の主な活動'}を通して子どもが自分なりに試し、表現できるようにする。"
             ),
-            ["weekly.related_context", "form.current_children_snapshot", "form.daily_main_activity_note"],
+            [
+                "weekly.related_context",
+                "form.current_children_snapshot",
+                "form.daily_main_activity_note",
+            ],
             needs_confirmation=needs_core_confirmation,
-            editor_note="週案、子どもの姿、主活動を確認してください。" if needs_core_confirmation else None,
+            editor_note="週案、子どもの姿、主活動を確認してください。"
+            if needs_core_confirmation
+            else None,
         ),
         _section(
             definitions["daily_children_snapshot"],
@@ -611,7 +789,9 @@ def generate_daily_plan(data: dict[str, str], user: StaffUser) -> PlanDocument:
             ),
             ["form.current_children_snapshot", "daily.observation"],
             needs_confirmation=not bool(current_children_snapshot),
-            editor_note="子どもの姿を具体的な場面で確認してください。" if not current_children_snapshot else None,
+            editor_note="子どもの姿を具体的な場面で確認してください。"
+            if not current_children_snapshot
+            else None,
         ),
         _section(
             definitions["daily_main_activity"],
@@ -621,7 +801,9 @@ def generate_daily_plan(data: dict[str, str], user: StaffUser) -> PlanDocument:
             ),
             ["form.daily_main_activity_note", "weekly.related_context"],
             needs_confirmation=not bool(daily_main_activity_note),
-            editor_note="本日の主な活動を確認してください。" if not daily_main_activity_note else None,
+            editor_note="本日の主な活動を確認してください。"
+            if not daily_main_activity_note
+            else None,
         ),
         _section(
             definitions["daily_health_safety"],
@@ -629,7 +811,11 @@ def generate_daily_plan(data: dict[str, str], user: StaffUser) -> PlanDocument:
                 f"{health_notes or seasonal_context or '当日の体調、天候、活動量'}に応じて、"
                 "視診、休息、水分補給、用具と動線の安全確認を行う。"
             ),
-            ["knowledge.health_and_safety", "form.health_notes", "form.seasonal_context"],
+            [
+                "knowledge.health_and_safety",
+                "form.health_notes",
+                "form.seasonal_context",
+            ],
         ),
         _section(
             definitions["daily_food_education"],
@@ -675,7 +861,9 @@ def generate_daily_plan(data: dict[str, str], user: StaffUser) -> PlanDocument:
     return attach_daily_schedule(document, age_class, daily_main_activity_note)
 
 
-def generate_simple_daily_plan(data: dict[str, object], user: StaffUser) -> PlanDocument:
+def generate_simple_daily_plan(
+    data: dict[str, object], user: StaffUser
+) -> PlanDocument:
     """匿名化コーパスの時系列を、独立した編集可能な下書きとして作る。"""
     target_date = clean_text(data.get("target_date"))
     if not target_date:

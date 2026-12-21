@@ -15,14 +15,18 @@ logger = logging.getLogger(__name__)
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse
-from sqlmodel import Session, func, select
+from sqlmodel import Session, col, func, select
 
 from auth import get_current_staff_user
 from database import get_session
 from models import Child, ChildStatus, Classroom, DocumentExportLog, User
 from models.organization import Facility
 from plan_docs.contracts import DocumentType
-from plan_docs.db_models import PlanDailyReflectionRow, PlanDocumentAttachmentRow, PlanDocumentRow
+from plan_docs.db_models import (
+    PlanDailyReflectionRow,
+    PlanDocumentAttachmentRow,
+    PlanDocumentRow,
+)
 from plan_docs.services.monthly_export import pdf_bytes
 from plan_docs.services.monthly_export_layout import FONT_PATH, make_layout
 from plan_docs.services.monthly_library import new_sheet
@@ -85,7 +89,9 @@ def document_export_dashboard(
     success_count = sum(1 for log in logs if log.status == "success")
     error_count = sum(1 for log in logs if log.status == "error")
 
-    classrooms = session.exec(select(Classroom).order_by(Classroom.display_order, Classroom.id)).all()
+    classrooms = session.exec(
+        select(Classroom).order_by(col(Classroom.display_order), col(Classroom.id))
+    ).all()
 
     return templates.TemplateResponse(
         request,
@@ -120,7 +126,7 @@ def document_export_history(
     require_document_exporter(session, current_user)
 
     base_query = select(DocumentExportLog)
-    count_query = select(func.count(DocumentExportLog.id))
+    count_query = select(func.count(col(DocumentExportLog.id)))
     if export_type:
         base_query = base_query.where(DocumentExportLog.export_type == export_type)
         count_query = count_query.where(DocumentExportLog.export_type == export_type)
@@ -128,12 +134,20 @@ def document_export_history(
         base_query = base_query.where(DocumentExportLog.status == status)
         count_query = count_query.where(DocumentExportLog.status == status)
     if target_month:
-        base_query = base_query.where(DocumentExportLog.target_month == target_month.strip())
-        count_query = count_query.where(DocumentExportLog.target_month == target_month.strip())
+        base_query = base_query.where(
+            DocumentExportLog.target_month == target_month.strip()
+        )
+        count_query = count_query.where(
+            DocumentExportLog.target_month == target_month.strip()
+        )
     if exported_by:
         actor_kw = f"%{exported_by.strip()}%"
-        base_query = base_query.where(DocumentExportLog.exported_by_name.ilike(actor_kw))
-        count_query = count_query.where(DocumentExportLog.exported_by_name.ilike(actor_kw))
+        base_query = base_query.where(
+            col(DocumentExportLog.exported_by_name).ilike(actor_kw)
+        )
+        count_query = count_query.where(
+            col(DocumentExportLog.exported_by_name).ilike(actor_kw)
+        )
 
     total = session.exec(count_query).one()
 
@@ -141,7 +155,9 @@ def document_export_history(
     start = (page - 1) * per_page
     end = start + per_page
     paginated_logs = session.exec(
-        base_query.order_by(DocumentExportLog.created_at.desc()).offset(start).limit(per_page)
+        base_query.order_by(col(DocumentExportLog.created_at).desc())
+        .offset(start)
+        .limit(per_page)
     ).all()
     has_next = end < total
 
@@ -180,6 +196,7 @@ def get_document_preview(
 
     if export_type not in EXPORT_TYPE_LABELS:
         from fastapi import HTTPException
+
         raise HTTPException(status_code=400, detail="未対応の帳票種別です")
 
     month_str = target_month or utc_now().strftime("%Y-%m")
@@ -199,76 +216,141 @@ def get_document_preview(
     }
 
     if export_type == "attendance":
-        active_staff_count = session.exec(select(func.count(User.id)).where(User.is_active == True)).one()  # noqa: E712
+        active_staff_count = session.exec(
+            select(func.count(col(User.id))).where(User.is_active == True)
+        ).one()  # noqa: E712
         preview_data["is_sample"] = True
-        preview_data["sample_notice"] = "※表示されている明細行は書式レイアウト確認用のサンプルプレビューです。"
+        preview_data["sample_notice"] = (
+            "※表示されている明細行は書式レイアウト確認用のサンプルプレビューです。"
+        )
         preview_data["title"] = "勤 務 割 実 績 表（監 査 提 出 用）"
         preview_data["sections"] = [
             {"label": "対象期間", "value": f"{month_str} (1日〜末日)"},
             {"label": "集計対象職員", "value": f"有効職員 全{active_staff_count}名"},
             {"label": "配置基準連動", "value": "厚生労働省告示第49号 準拠"},
         ]
-        preview_data["sample_headers"] = ["日付・曜日", "早番 (7:00-)", "日勤 (8:30-)", "遅番 (10:00-)", "配置充足率"]
+        preview_data["sample_headers"] = [
+            "日付・曜日",
+            "早番 (7:00-)",
+            "日勤 (8:30-)",
+            "遅番 (10:00-)",
+            "配置充足率",
+        ]
         preview_data["sample_rows"] = [
             [f"{month_str}-01 (月)", "2名", "6名", "3名", "100% (基準クリア)"],
             [f"{month_str}-02 (火)", "2名", "7名", "2名", "100% (基準クリア)"],
         ]
 
     elif export_type == "monthly_plan":
-        doc_stmt = select(PlanDocumentRow).where(PlanDocumentRow.document_type == DocumentType.MONTHLY_PLAN)
+        doc_stmt = select(PlanDocumentRow).where(
+            PlanDocumentRow.document_type == DocumentType.MONTHLY_PLAN
+        )
         if classroom_id:
-            doc_stmt = doc_stmt.where(PlanDocumentRow.classroom_id == classroom_id)
-        doc = session.exec(doc_stmt.order_by(PlanDocumentRow.updated_at.desc())).first()
+            doc_stmt = doc_stmt.where(
+                PlanDocumentRow.classroom_ref == str(classroom_id)
+            )
+        doc = session.exec(
+            doc_stmt.order_by(col(PlanDocumentRow.updated_at).desc())
+        ).first()
         preview_data["title"] = doc.title if doc else "月 次 指 導 計 画 書（月 案）"
         preview_data["sections"] = [
             {"label": "対象クラス", "value": cls_name},
-            {"label": "対象月", "value": doc.target_period if doc and doc.target_period else month_str},
-            {"label": "作成担当者", "value": (doc.owner_name if doc else None) or current_user.name or "担任保育士"},
+            {
+                "label": "対象月",
+                "value": getattr(doc, "target_period", None) or month_str,
+            },
+            {
+                "label": "作成担当者",
+                "value": (doc.owner_name if doc else None)
+                or current_user.name
+                or "担任保育士",
+            },
         ]
         if doc and doc.sections:
             preview_data["fields"] = [
-                {"name": str(s.get("title") or "項目"), "content": str(s.get("content") or "")}
+                {
+                    "name": str(s.get("title") or "項目"),
+                    "content": str(s.get("content") or ""),
+                }
                 for s in doc.sections[:6]
                 if isinstance(s, dict)
             ]
         else:
             preview_data["is_sample"] = True
-            preview_data["sample_notice"] = "※対象月の月案データ未登録のため、書式サンプルプレビューを表示しています。"
+            preview_data["sample_notice"] = (
+                "※対象月の月案データ未登録のため、書式サンプルプレビューを表示しています。"
+            )
             preview_data["fields"] = [
-                {"name": "今月のねらい", "content": "季節の自然物に触れ、見立て遊びや集団遊びを楽しむ。"},
-                {"name": "養護（生命・情緒）", "content": "手洗い・うがいを丁寧に行い、衣服の調節を自分で試みる。"},
-                {"name": "教育（5領域）", "content": "自然物を使った造形遊びを通じ、形や色の違いに気づく機会を設ける。"},
+                {
+                    "name": "今月のねらい",
+                    "content": "季節の自然物に触れ、見立て遊びや集団遊びを楽しむ。",
+                },
+                {
+                    "name": "養護（生命・情緒）",
+                    "content": "手洗い・うがいを丁寧に行い、衣服の調節を自分で試みる。",
+                },
+                {
+                    "name": "教育（5領域）",
+                    "content": "自然物を使った造形遊びを通じ、形や色の違いに気づく機会を設ける。",
+                },
             ]
 
     elif export_type == "daily_plan":
-        doc_stmt = select(PlanDocumentRow).where(PlanDocumentRow.document_type == DocumentType.DAILY_PLAN)
+        doc_stmt = select(PlanDocumentRow).where(
+            PlanDocumentRow.document_type == DocumentType.DAILY_PLAN
+        )
         if classroom_id:
-            doc_stmt = doc_stmt.where(PlanDocumentRow.classroom_id == classroom_id)
-        doc = session.exec(doc_stmt.order_by(PlanDocumentRow.updated_at.desc())).first()
+            doc_stmt = doc_stmt.where(
+                PlanDocumentRow.classroom_ref == str(classroom_id)
+            )
+        doc = session.exec(
+            doc_stmt.order_by(col(PlanDocumentRow.updated_at).desc())
+        ).first()
         preview_data["title"] = doc.title if doc else "デ イ リ ー 指 導 計 画（日 案）"
         preview_data["sections"] = [
             {"label": "対象クラス", "value": cls_name},
-            {"label": "対象日", "value": doc.target_date if doc and doc.target_date else month_str},
-            {"label": "作成担当者", "value": (doc.owner_name if doc else None) or current_user.name or "担任保育士"},
+            {
+                "label": "対象日",
+                "value": doc.target_date if doc and doc.target_date else month_str,
+            },
+            {
+                "label": "作成担当者",
+                "value": (doc.owner_name if doc else None)
+                or current_user.name
+                or "担任保育士",
+            },
         ]
         if doc and doc.sections:
             preview_data["fields"] = [
-                {"name": str(s.get("title") or "項目"), "content": str(s.get("content") or "")}
+                {
+                    "name": str(s.get("title") or "項目"),
+                    "content": str(s.get("content") or ""),
+                }
                 for s in doc.sections[:6]
                 if isinstance(s, dict)
             ]
         else:
             preview_data["is_sample"] = True
-            preview_data["sample_notice"] = "※対象クラスの日案データ未登録のため、書式サンプルプレビューを表示しています。"
+            preview_data["sample_notice"] = (
+                "※対象クラスの日案データ未登録のため、書式サンプルプレビューを表示しています。"
+            )
             preview_data["fields"] = [
-                {"name": "本日のねらい", "content": "季節の自然物に親しみながら、友達と一緒に遊びを楽しむ。"},
-                {"name": "健康・安全への配慮", "content": "気温の変化に合わせた衣服の調整と手洗い・うがいを行う。"},
+                {
+                    "name": "本日のねらい",
+                    "content": "季節の自然物に親しみながら、友達と一緒に遊びを楽しむ。",
+                },
+                {
+                    "name": "健康・安全への配慮",
+                    "content": "気温の変化に合わせた衣服の調整と手洗い・うがいを行う。",
+                },
                 {"name": "1日の主な活動", "content": "戸外遊び、給食指導、午睡"},
             ]
 
     elif export_type == "billing":
         enrolled_count = session.exec(
-            select(func.count(Child.id)).where(Child.status == ChildStatus.enrolled)
+            select(func.count(col(Child.id))).where(
+                Child.status == ChildStatus.enrolled
+            )
         ).one()
         preview_data["title"] = "延 長 保 育 料 ・ 請 求 明 細 書"
         preview_data["sections"] = [
@@ -332,7 +414,9 @@ def log_export(
     session.commit()
 
 
-def _determine_classroom_age(session: Session, classroom: Classroom, target_month: str) -> int:
+def _determine_classroom_age(
+    session: Session, classroom: Classroom, target_month: str
+) -> int:
     """クラスの対象年齢（0〜5歳）を判定する。"""
     row = session.exec(
         select(PlanDocumentRow).where(
@@ -350,21 +434,31 @@ def _determine_classroom_age(session: Session, classroom: Classroom, target_mont
 
     try:
         from datetime import date
+
         y, m = map(int, target_month.split("-"))
         ref_date = date(y, m, 1)
-        children = session.exec(select(Child).where(Child.classroom_id == classroom.id)).all()
+        children = session.exec(
+            select(Child).where(Child.classroom_id == classroom.id)
+        ).all()
         if children:
             ages = []
             for child in children:
                 if child.birth_date:
-                    age = ref_date.year - child.birth_date.year - (
-                        (ref_date.month, ref_date.day) < (child.birth_date.month, child.birth_date.day)
+                    age = (
+                        ref_date.year
+                        - child.birth_date.year
+                        - (
+                            (ref_date.month, ref_date.day)
+                            < (child.birth_date.month, child.birth_date.day)
+                        )
                     )
                     ages.append(max(0, min(5, age)))
             if ages:
                 return max(set(ages), key=ages.count)
     except Exception:
-        logger.warning("Failed to determine classroom age from children birth dates", exc_info=True)
+        logger.warning(
+            "Failed to determine classroom age from children birth dates", exc_info=True
+        )
 
     return 3
 
@@ -380,7 +474,9 @@ def download_monthly_class_batch(
     require_document_exporter(session, current_user)
 
     if not classroom_ids:
-        raise HTTPException(status_code=400, detail="対象クラスを1つ以上選択してください")
+        raise HTTPException(
+            status_code=400, detail="対象クラスを1つ以上選択してください"
+        )
     unique_classroom_ids = list(dict.fromkeys(classroom_ids))
     if len(unique_classroom_ids) > MAX_BATCH_CLASSROOMS:
         raise HTTPException(
@@ -394,10 +490,14 @@ def download_monthly_class_batch(
         if not (2000 <= y <= 2100 and 1 <= m <= 12):
             raise ValueError
     except Exception:
-        raise HTTPException(status_code=400, detail="対象月の形式が正しくありません (YYYY-MM)")
+        raise HTTPException(
+            status_code=400, detail="対象月の形式が正しくありません (YYYY-MM)"
+        )
 
     classrooms = session.exec(
-        select(Classroom).where(Classroom.id.in_(unique_classroom_ids)).order_by(Classroom.display_order, Classroom.id)
+        select(Classroom)
+        .where(col(Classroom.id).in_(unique_classroom_ids))
+        .order_by(col(Classroom.display_order), col(Classroom.id))
     ).all()
     if not classrooms:
         raise HTTPException(status_code=404, detail="指定されたクラスが見つかりません")
@@ -414,7 +514,9 @@ def download_monthly_class_batch(
 
         if row and row.monthly_sheet:
             sheet = row.monthly_sheet
-            owner_name = row.owner_name or (getattr(current_user, "name", None) or "担任")
+            owner_name = row.owner_name or (
+                getattr(current_user, "name", None) or "担任"
+            )
             age = sheet.get("age", 3)
         else:
             age = _determine_classroom_age(session, classroom, month_str)
@@ -446,7 +548,9 @@ def download_monthly_class_batch(
             False,
         )
     else:
-        entries = [(item["filename"], pdf_bytes(item["layout"])) for item in layouts_for_batch]
+        entries = [
+            (item["filename"], pdf_bytes(item["layout"])) for item in layouts_for_batch
+        ]
         if core is not None:
             zip_bytes = core.build_zip_archive(entries)
         else:
@@ -462,7 +566,9 @@ def download_monthly_class_batch(
         export_type="monthly_class_batch",
         export_format="zip",
         target_month=month_str,
-        exported_by_user_id=getattr(current_user, "user_id", getattr(current_user, "id", None)),
+        exported_by_user_id=getattr(
+            current_user, "user_id", getattr(current_user, "id", None)
+        ),
         exported_by_name=getattr(current_user, "name", None),
         record_count=record_count,
         file_size_bytes=file_size,
@@ -493,17 +599,21 @@ def download_daily_plan_pdf_route(
 ):
     """日案のA4縦PDF帳票を出力・ダウンロードする (P2-1, P2-2)。"""
     require_document_exporter(session, current_user)
-    from plan_docs.services.daily_export_layout import render_daily_plan_pdf
     from plan_docs.db_models import PlanDocumentRow
+    from plan_docs.services.daily_export_layout import render_daily_plan_pdf
 
     target_date_val = date_str or utc_now().strftime("%Y-%m-%d")
     cls_name = "さくら組"
     if classroom_id:
-        cls = session.exec(select(Classroom).where(Classroom.id == classroom_id)).first()
+        cls = session.exec(
+            select(Classroom).where(Classroom.id == classroom_id)
+        ).first()
         if cls:
             cls_name = cls.name
 
-    facility_row = session.exec(select(Facility).order_by(Facility.created_at, Facility.id)).first()
+    facility_row = session.exec(
+        select(Facility).order_by(col(Facility.created_at), col(Facility.id))
+    ).first()
     facility_name = (
         (facility_row.name if facility_row and facility_row.name else "")
         or os.getenv("HOIKU_NURSERY_REF", "").strip()
@@ -556,8 +666,9 @@ def download_daily_plan_pdf_route(
             sample_plan["title"] = doc.title
             sample_plan["target_date"] = doc.target_date or target_date_val
             sample_plan["owner_name"] = doc.owner_name or sample_plan["owner_name"]
-            if doc.classroom_id:
-                doc_cls = session.get(Classroom, doc.classroom_id)
+            doc_classroom_id = getattr(doc, "classroom_id", None)
+            if doc_classroom_id:
+                doc_cls = session.get(Classroom, doc_classroom_id)
                 if doc_cls:
                     sample_plan["classroom_name"] = doc_cls.name
             # 実DBのセクション内容を日案帳票へ反映
@@ -597,13 +708,18 @@ def download_daily_plan_pdf_route(
                 sample_plan["reflection"] = "\n".join(reflection_parts)
 
             daily_reflection = session.exec(
-                select(PlanDailyReflectionRow).where(PlanDailyReflectionRow.document_id == doc.id)
+                select(PlanDailyReflectionRow).where(
+                    PlanDailyReflectionRow.document_id == doc.id
+                )
             ).first()
-            if daily_reflection and getattr(daily_reflection, "summary", None):
-                sample_plan["reflection"] = daily_reflection.summary
+            reflection_summary = getattr(daily_reflection, "summary", None)
+            if daily_reflection and reflection_summary:
+                sample_plan["reflection"] = reflection_summary
 
             attachments = session.exec(
-                select(PlanDocumentAttachmentRow).where(PlanDocumentAttachmentRow.plan_document_id == doc.id)
+                select(PlanDocumentAttachmentRow).where(
+                    PlanDocumentAttachmentRow.plan_document_id == doc.id
+                )
             ).all()
             sample_plan["attachments"] = [
                 {
@@ -622,7 +738,9 @@ def download_daily_plan_pdf_route(
         export_type="daily_plan",
         export_format="pdf",
         target_month=target_date_val[:7],
-        exported_by_user_id=getattr(current_user, "user_id", getattr(current_user, "id", None)),
+        exported_by_user_id=getattr(
+            current_user, "user_id", getattr(current_user, "id", None)
+        ),
         exported_by_name=getattr(current_user, "name", None),
         record_count=1,
         file_size_bytes=len(pdf_bytes_data),

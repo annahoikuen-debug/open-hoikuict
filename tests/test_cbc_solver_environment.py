@@ -1,10 +1,13 @@
 """Verification test for CBC solver availability."""
+
 from pulp import PULP_CBC_CMD, LpMaximize, LpProblem, LpVariable
 
 
 def test_cbc_solver_is_available():
     solver = PULP_CBC_CMD(msg=False)
-    assert solver.available(), "CBC ソルバーがシステムにインストールされていません (coinor-cbc)"
+    assert solver.available(), (
+        "CBC ソルバーがシステムにインストールされていません (coinor-cbc)"
+    )
 
 
 def test_cbc_solver_solves_simple_milp():

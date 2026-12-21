@@ -8,8 +8,8 @@ from uuid import uuid4
 from sqlmodel import Session, select
 
 from time_utils import utc_now
-from .models import ChildRecordSettingVersion
 
+from .models import ChildRecordSettingVersion
 
 PRESET_LABELS = {
     "simple": "シンプル",
@@ -158,7 +158,9 @@ def default_config(preset_key: str = "standard") -> dict[str, Any]:
                     "requires_approval": True,
                 },
                 "individual_plan": {
-                    "schedule_type": "monthly" if key in {"age_0", "age_1", "age_2"} else "manual",
+                    "schedule_type": "monthly"
+                    if key in {"age_0", "age_1", "age_2"}
+                    else "manual",
                     "requires_approval": True,
                 },
             }
@@ -170,7 +172,9 @@ def default_config(preset_key: str = "standard") -> dict[str, Any]:
     }
 
 
-def active_setting(session: Session, on_date: date | None = None) -> ChildRecordSettingVersion | None:
+def active_setting(
+    session: Session, on_date: date | None = None
+) -> ChildRecordSettingVersion | None:
     target = on_date or date.today()
     return session.exec(
         select(ChildRecordSettingVersion)
@@ -185,7 +189,9 @@ def active_setting(session: Session, on_date: date | None = None) -> ChildRecord
     ).first()
 
 
-def effective_config(session: Session, on_date: date | None = None) -> tuple[dict[str, Any], int | None]:
+def effective_config(
+    session: Session, on_date: date | None = None
+) -> tuple[dict[str, Any], int | None]:
     setting = active_setting(session, on_date)
     if setting is None:
         return default_config(), None
@@ -249,8 +255,9 @@ def save_child_record_settings_version(
     Automatically increments version_no and commits the record.
     """
     latest_setting = session.exec(
-        select(ChildRecordSettingVersion)
-        .order_by(ChildRecordSettingVersion.version_no.desc())
+        select(ChildRecordSettingVersion).order_by(
+            ChildRecordSettingVersion.version_no.desc()
+        )
     ).first()
     version_no = (latest_setting.version_no + 1) if latest_setting else 1
     next_lock_version = (latest_setting.lock_version + 1) if latest_setting else 1

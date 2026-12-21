@@ -70,7 +70,9 @@ class RateLimiter:
         try:
             import redis  # type: ignore[import-not-found]
 
-            client = redis.Redis.from_url(redis_url, socket_connect_timeout=1, socket_timeout=1)
+            client = redis.Redis.from_url(
+                redis_url, socket_connect_timeout=1, socket_timeout=1
+            )
             redis_key = f"hoikuict:ratelimit:{key}"
             count = int(client.incr(redis_key))
             if count == 1:
@@ -80,7 +82,9 @@ class RateLimiter:
                 return False, max(ttl, 1)
             return True, None
         except Exception as exc:  # noqa: BLE001
-            logging.getLogger(__name__).warning("Redis rate limit fallback to memory: %s", exc)
+            logging.getLogger(__name__).warning(
+                "Redis rate limit fallback to memory: %s", exc
+            )
             return None
 
     def check(self, key: str) -> tuple[bool, int | None]:
@@ -98,7 +102,11 @@ class RateLimiter:
             if self._check_counter >= self.sweep_interval:
                 self._check_counter = 0
                 cutoff = now - self.window_seconds
-                empty_keys = [k for k, ts in self._timestamps.items() if not any(t > cutoff for t in ts)]
+                empty_keys = [
+                    k
+                    for k, ts in self._timestamps.items()
+                    if not any(t > cutoff for t in ts)
+                ]
                 for k in empty_keys:
                     self._timestamps.pop(k, None)
 
@@ -147,6 +155,7 @@ def _is_trusted_ip(
         return True
     try:
         import ipaddress
+
         addr = ipaddress.ip_address(ip_str)
         return any(addr in net for net in trusted_networks)
     except ValueError:
@@ -166,11 +175,15 @@ def client_ip(request: Request) -> str:
         return "unknown"
 
     from security_config import forwarded_allow_ips
+
     trusted_raw = forwarded_allow_ips()
-    trusted_proxies = set(trusted_raw) if trusted_raw else {"127.0.0.1", "::1", "testserver"}
+    trusted_proxies = (
+        set(trusted_raw) if trusted_raw else {"127.0.0.1", "::1", "testserver"}
+    )
 
     trusted_networks = []
     import ipaddress
+
     for t in trusted_proxies:
         if "/" in t:
             try:

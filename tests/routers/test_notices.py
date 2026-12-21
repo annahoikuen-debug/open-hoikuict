@@ -1,5 +1,5 @@
-import unittest
 import tempfile
+import unittest
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
@@ -7,8 +7,10 @@ from unittest.mock import patch
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
+import notice_content
+import routers.notices as notices_module
 from auth import Role
 from models import (
     Child,
@@ -28,8 +30,6 @@ from models import (
     ParentNotificationKind,
     PasswordCredential,
 )
-import notice_content
-import routers.notices as notices_module
 from testing_helpers import authenticate_mock_staff
 from time_utils import utc_now
 
@@ -178,8 +178,14 @@ class NoticeRouterTests(unittest.TestCase):
         self.assertIn("避難訓練のお知らせ", high_only.text)
         self.assertIn("緊急連絡網", high_only.text)
         self.assertNotIn("来月の予定", high_only.text)
-        self.assertLess(priority_sorted.text.index("緊急連絡網"), priority_sorted.text.index("来月の予定"))
-        self.assertLess(status_sorted.text.index("避難訓練のお知らせ"), status_sorted.text.index("来月の予定"))
+        self.assertLess(
+            priority_sorted.text.index("緊急連絡網"),
+            priority_sorted.text.index("来月の予定"),
+        )
+        self.assertLess(
+            status_sorted.text.index("避難訓練のお知らせ"),
+            status_sorted.text.index("来月の予定"),
+        )
 
     def test_rich_text_and_image_pdf_attachments_are_sanitized_and_saved(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -194,13 +200,19 @@ class NoticeRouterTests(unittest.TestCase):
                             '<h2>重要なお知らせ</h2><b><font color="#ff0000" size="5">確認</font></b>'
                             '<span style="background-color: #fff3bf">してください</span>'
                             '<a href="javascript:alert(1)" onclick="alert(1)">危険なリンク</a>'
-                            '<script>alert(1)</script>'
+                            "<script>alert(1)</script>"
                         ),
                         "new_image_size": "large",
                     },
                     files=[
-                        ("attachments", ("photo.png", b"\x89PNG\r\n\x1a\nimage-data", "image/png")),
-                        ("attachments", ("guide.pdf", b"%PDF-1.7\nnotice", "application/pdf")),
+                        (
+                            "attachments",
+                            ("photo.png", b"\x89PNG\r\n\x1a\nimage-data", "image/png"),
+                        ),
+                        (
+                            "attachments",
+                            ("guide.pdf", b"%PDF-1.7\nnotice", "application/pdf"),
+                        ),
                     ],
                     follow_redirects=False,
                 )
@@ -224,7 +236,9 @@ class NoticeRouterTests(unittest.TestCase):
                     self.assertNotIn("javascript:", notice.body_html)
                     self.assertNotIn("onclick", notice.body_html)
                     self.assertNotIn("alert(1)", notice.body_html)
-                    self.assertEqual(notice.body, "重要なお知らせ\n確認してください危険なリンク")
+                    self.assertEqual(
+                        notice.body, "重要なお知らせ\n確認してください危険なリンク"
+                    )
                     self.assertEqual(len(attachments), 2)
                     self.assertEqual(attachments[0].display_size, "large")
                     self.assertTrue(attachments[0].is_image)
@@ -236,13 +250,21 @@ class NoticeRouterTests(unittest.TestCase):
                 self.assertEqual(edit_page.text.count("data-text-color="), 8)
                 self.assertIn('data-text-color="#dc2626"', edit_page.text)
                 self.assertNotIn('id="notice-text-color"', edit_page.text)
-                self.assertIn("document.addEventListener('selectionchange', rememberSelection)", edit_page.text)
-                self.assertIn("toolbar.addEventListener('pointerdown', rememberSelection, true)", edit_page.text)
+                self.assertIn(
+                    "document.addEventListener('selectionchange', rememberSelection)",
+                    edit_page.text,
+                )
+                self.assertIn(
+                    "toolbar.addEventListener('pointerdown', rememberSelection, true)",
+                    edit_page.text,
+                )
                 self.assertIn("背景色", edit_page.text)
                 self.assertIn("photo.png", edit_page.text)
 
                 image_response = self.client.get(f"/notices/attachments/{image_id}")
-                pdf_response = self.client.get(f"/notices/attachments/{pdf_id}?download=true")
+                pdf_response = self.client.get(
+                    f"/notices/attachments/{pdf_id}?download=true"
+                )
                 self.assertEqual(image_response.status_code, 200)
                 self.assertEqual(image_response.headers["content-type"], "image/png")
                 self.assertIn("attachment", pdf_response.headers["content-disposition"])
@@ -279,8 +301,18 @@ class NoticeRouterTests(unittest.TestCase):
             ):
                 response = self.client.post(
                     "/notices/",
-                    data={"title": "不正添付", "body": "本文", "body_html": "<p>本文</p>"},
-                    files={"attachments": ("malware.pdf", b"not-a-real-pdf", "application/pdf")},
+                    data={
+                        "title": "不正添付",
+                        "body": "本文",
+                        "body_html": "<p>本文</p>",
+                    },
+                    files={
+                        "attachments": (
+                            "malware.pdf",
+                            b"not-a-real-pdf",
+                            "application/pdf",
+                        )
+                    },
                     follow_redirects=False,
                 )
         self.assertEqual(response.status_code, 400)
@@ -344,7 +376,10 @@ class NoticeRouterTests(unittest.TestCase):
             admin_lock_version = notice.lock_version
         approved = self.client.post(
             f"/notices/{notice_id}/approve",
-            data={"comment": "内容を確認しました。", "lock_version": admin_lock_version},
+            data={
+                "comment": "内容を確認しました。",
+                "lock_version": admin_lock_version,
+            },
             follow_redirects=False,
         )
         self.assertEqual(approved.status_code, 303, approved.text)
@@ -358,7 +393,9 @@ class NoticeRouterTests(unittest.TestCase):
             ).all()
             published_lock_version = notice.lock_version
         self.assertEqual(notice.status, NoticeStatus.published)
-        self.assertEqual([action.action for action in actions], ["submitted", "approved"])
+        self.assertEqual(
+            [action.action for action in actions], ["submitted", "approved"]
+        )
         self.assertEqual(actions[0].actor_name, "テスト職員")
         self.assertEqual(actions[1].actor_name, "承認者 園長")
         self.assertEqual(actions[1].comment, "内容を確認しました。")
@@ -371,7 +408,10 @@ class NoticeRouterTests(unittest.TestCase):
 
         unpublished = self.client.post(
             f"/notices/{notice_id}/unpublish",
-            data={"reason": "内容を更新するため", "lock_version": published_lock_version},
+            data={
+                "reason": "内容を更新するため",
+                "lock_version": published_lock_version,
+            },
             follow_redirects=False,
         )
         self.assertEqual(unpublished.status_code, 303)
@@ -406,7 +446,10 @@ class NoticeRouterTests(unittest.TestCase):
         )
         rejected = self.client.post(
             f"/notices/{notice_id}/reject",
-            data={"reason": "公開対象クラスを確認してください。", "lock_version": lock_version},
+            data={
+                "reason": "公開対象クラスを確認してください。",
+                "lock_version": lock_version,
+            },
             follow_redirects=False,
         )
         self.assertEqual(missing_reason.status_code, 400)
@@ -583,9 +626,7 @@ class NoticeRouterTests(unittest.TestCase):
             )
             session.add_all([parent, child])
             session.flush()
-            session.add(
-                ParentChildLink(parent_account_id=parent.id, child_id=child.id)
-            )
+            session.add(ParentChildLink(parent_account_id=parent.id, child_id=child.id))
             session.add(
                 PasswordCredential(
                     principal_type="parent",
@@ -634,7 +675,9 @@ class NoticeRouterTests(unittest.TestCase):
             self.assertEqual(len(notifs), 1)
             self.assertEqual(notifs[0].parent_account_id, parent_id)
             self.assertEqual(notifs[0].title, "緊急のお知らせ")
-            self.assertEqual(notifs[0].action_url, f"/parent-portal/notices/{notice_id}")
+            self.assertEqual(
+                notifs[0].action_url, f"/parent-portal/notices/{notice_id}"
+            )
 
 
 if __name__ == "__main__":

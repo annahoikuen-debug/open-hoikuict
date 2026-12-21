@@ -5,6 +5,7 @@
 - ``setup_logging()`` は ``HOIKUICT_ENV=production`` のときは JSON 出力、
   それ以外は従来のテキスト出力に切り替える。
 """
+
 from __future__ import annotations
 
 import json
@@ -23,7 +24,9 @@ class JsonFormatter(logging.Formatter):
 
     def format(self, record: logging.LogRecord) -> str:
         payload: dict[str, object] = {
-            "timestamp": datetime.fromtimestamp(record.created, tz=timezone.utc).isoformat(),
+            "timestamp": datetime.fromtimestamp(
+                record.created, tz=timezone.utc
+            ).isoformat(),
             "level": record.levelname,
             "logger": record.name,
             "message": record.getMessage(),

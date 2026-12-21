@@ -1,4 +1,5 @@
 """Tests for facility_settings_service helpers and change history."""
+
 import unittest
 
 from sqlalchemy.pool import StaticPool
@@ -14,9 +15,13 @@ class FacilitySettingsServiceTests(unittest.TestCase):
             connect_args={"check_same_thread": False},
             poolclass=StaticPool,
         )
-        SQLModel.metadata.create_all(self.engine, tables=[
-            FacilitySettings.__table__, FacilitySettingsHistory.__table__,
-        ])
+        SQLModel.metadata.create_all(
+            self.engine,
+            tables=[
+                FacilitySettings.__table__,
+                FacilitySettingsHistory.__table__,
+            ],
+        )
 
     def test_get_facility_settings_returns_defaults_without_commit(self):
         from facility_settings_service import get_facility_settings
@@ -28,12 +33,15 @@ class FacilitySettingsServiceTests(unittest.TestCase):
             self.assertEqual(settings.supplementary_meal_fee, 100)
             # 参照ヘルパは commit しない
             self.assertEqual(
-                session.exec(select(FacilitySettings)).all(), [],
+                session.exec(select(FacilitySettings)).all(),
+                [],
             )
 
     def test_latest_pickup_time_and_snack_helpers(self):
         from facility_settings_service import (
-            latest_pickup_time, snack_fee, snack_threshold_time,
+            latest_pickup_time,
+            snack_fee,
+            snack_threshold_time,
         )
 
         with Session(self.engine) as session:
@@ -41,10 +49,14 @@ class FacilitySettingsServiceTests(unittest.TestCase):
             self.assertEqual(snack_threshold_time(session), "18:00")
             self.assertEqual(snack_fee(session), 100)
 
-            session.add(FacilitySettings(
-                id=1, final_pickup_time="18:30",
-                supplementary_meal_time="17:45", supplementary_meal_fee=200,
-            ))
+            session.add(
+                FacilitySettings(
+                    id=1,
+                    final_pickup_time="18:30",
+                    supplementary_meal_time="17:45",
+                    supplementary_meal_fee=200,
+                )
+            )
             session.commit()
 
         with Session(self.engine) as session:
@@ -70,8 +82,10 @@ class FacilitySettingsServiceTests(unittest.TestCase):
         from facility_settings_service import record_change_history
 
         settings = FacilitySettings(
-            id=1, final_pickup_time="19:30",
-            supplementary_meal_time="18:00", supplementary_meal_fee=100,
+            id=1,
+            final_pickup_time="19:30",
+            supplementary_meal_time="18:00",
+            supplementary_meal_fee=100,
         )
         previous = dict(
             final_pickup_time="19:00",
@@ -94,8 +108,10 @@ class FacilitySettingsServiceTests(unittest.TestCase):
         from facility_settings_service import record_change_history
 
         settings = FacilitySettings(
-            id=1, final_pickup_time="19:00",
-            supplementary_meal_time="18:00", supplementary_meal_fee=150,
+            id=1,
+            final_pickup_time="19:00",
+            supplementary_meal_time="18:00",
+            supplementary_meal_fee=150,
         )
         previous = dict(
             final_pickup_time="19:00",

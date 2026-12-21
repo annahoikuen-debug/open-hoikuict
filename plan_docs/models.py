@@ -3,7 +3,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-from .contracts import DOCUMENT_TYPE_LABELS, STATUS_LABELS, DocumentStatus, DocumentType, evidence_tags_for
+from .contracts import (
+    DOCUMENT_TYPE_LABELS,
+    STATUS_LABELS,
+    DocumentStatus,
+    DocumentType,
+    evidence_tags_for,
+)
 
 
 @dataclass(slots=True)

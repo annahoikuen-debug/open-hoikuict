@@ -1,7 +1,8 @@
 from datetime import date, time
+
+import pytest
 from sqlmodel import Session, SQLModel, create_engine, select
 from sqlmodel.pool import StaticPool
-import pytest
 
 from models import (
     CareTimeCategory,
@@ -228,7 +229,9 @@ def test_active_children_filter(session: Session):
         withdrawal_date=None,
         status=ChildStatus.enrolled,
     )
-    session.add_all([child_enrolled, child_withdrawn_status, child_withdrawn_date, child_future])
+    session.add_all(
+        [child_enrolled, child_withdrawn_status, child_withdrawn_date, child_future]
+    )
     session.commit()
 
     # 2024-05-01 時点
@@ -249,6 +252,7 @@ def test_active_children_filter(session: Session):
 def test_closed_days_and_holidays_in_requirements(session: Session):
     from shiftai.domain import AgeClass, ChildPlan
     from shiftai.standards import build_requirements
+
     from shift_schedule.db_models import ShiftFacilityClosedDays
 
     # 5/1: 通常日, 5/3: closed(休園日), 5/6: holiday(祝日)
@@ -282,18 +286,25 @@ def test_closed_days_and_holidays_in_requirements(session: Session):
         depart=time(17, 0),
     )
 
-    closed_row = ShiftFacilityClosedDays(setting_id=1, target_date=d_closed, kind="closed")
-    holiday_row = ShiftFacilityClosedDays(setting_id=1, target_date=d_holiday, kind="holiday")
+    closed_row = ShiftFacilityClosedDays(
+        setting_id=1, target_date=d_closed, kind="closed"
+    )
+    holiday_row = ShiftFacilityClosedDays(
+        setting_id=1, target_date=d_holiday, kind="holiday"
+    )
     session.add_all([closed_row, holiday_row])
     session.commit()
 
     rows = session.exec(
-        select(ShiftFacilityClosedDays).where(ShiftFacilityClosedDays.target_date.in_(days))
+        select(ShiftFacilityClosedDays).where(
+            ShiftFacilityClosedDays.target_date.in_(days)
+        )
     ).all()
     closed_dates = [r.target_date for r in rows if r.kind == "closed"]
     holiday_dates = [r.target_date for r in rows if r.kind == "holiday"]
 
     from shiftai.local_rules import build_standard
+
     standard = build_standard("全国基準（厚労省）")
     req_table = build_requirements(
         [child_plan1, child_plan_closed, child_plan_holiday],
@@ -316,10 +327,11 @@ def test_closed_days_and_holidays_in_requirements(session: Session):
 
 
 def test_build_staff_member_with_36_and_variable(session: Session):
+    from uuid import uuid4
+
     from models import User
     from shift_schedule.bridge import build_staff_member
     from shift_schedule.db_models import StaffContracts, StaffQualifications
-    from uuid import uuid4
 
     uid = uuid4()
     u = User(
@@ -357,8 +369,3 @@ def test_build_staff_member_with_36_and_variable(session: Session):
     assert sm.contract.overtime_allowed is False
     assert sm.contract.has_36_agreement is False
     assert sm.contract.variable_working_hours is True
-
-
-
-
-

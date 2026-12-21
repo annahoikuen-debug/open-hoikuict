@@ -6,9 +6,15 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 
-from ..auth_adapter import CurrentUser, require_actor, require_can_edit, require_classroom_access
+from ..auth_adapter import (
+    CurrentUser,
+    require_actor,
+    require_can_edit,
+    require_classroom_access,
+)
 from ..contracts import DocumentStatus
-from ..db_models import PlanReflectionReviewRow as Review, PlanReflectionNotificationRow as Notification
+from ..db_models import PlanReflectionNotificationRow as Notification
+from ..db_models import PlanReflectionReviewRow as Review
 from ..services import reflection_reviews as service
 from ..store import DocumentRepositoryDep
 from ..templating import render_template
@@ -23,8 +29,13 @@ def document_for(repository, user, document_id):
     classroom = None
     if document.annual_sheet:
         from models import Classroom
-        classroom = repository.session.get(Classroom, document.annual_sheet["classroom_id"])
-    require_classroom_access(user, classroom.name if classroom else document.classroom_ref)
+
+        classroom = repository.session.get(
+            Classroom, document.annual_sheet["classroom_id"]
+        )
+    require_classroom_access(
+        user, classroom.name if classroom else document.classroom_ref
+    )
     return document
 
 
@@ -33,7 +44,9 @@ def commit(session):
         session.commit()
     except IntegrityError as exc:
         session.rollback()
-        raise HTTPException(409, "他の操作と競合しました。画面を開き直してください") from exc
+        raise HTTPException(
+            409, "他の操作と競合しました。画面を開き直してください"
+        ) from exc
 
 
 class Entry(BaseModel):
@@ -49,7 +62,13 @@ class SaveReflections(BaseModel):
 
 
 @router.post("/documents/{document_id}/reflections")
-def save(document_id: int, payload: SaveReflections, request: Request, user: CurrentUser, repository: DocumentRepositoryDep):
+def save(
+    document_id: int,
+    payload: SaveReflections,
+    request: Request,
+    user: CurrentUser,
+    repository: DocumentRepositoryDep,
+):
     require_can_edit(user, request)
     service.begin(repository.session)
     document = document_for(repository, user, document_id)
@@ -59,29 +78,62 @@ def save(document_id: int, payload: SaveReflections, request: Request, user: Cur
         raise HTTPException(422, "同じ期を重複して保存できません")
     try:
         for entry in payload.entries:
-            service.save_draft(repository.session, document, entry.period, entry.values, entry.version, user.actor_ref)
+            service.save_draft(
+                repository.session,
+                document,
+                entry.period,
+                entry.values,
+                entry.version,
+                user.actor_ref,
+            )
         commit(repository.session)
     except (HTTPException, IntegrityError):
         repository.session.rollback()
         raise
-    return {str(entry.period): service.state(repository.session, document, entry.period) for entry in payload.entries}
+    return {
+        str(entry.period): service.state(repository.session, document, entry.period)
+        for entry in payload.entries
+    }
 
 
 @router.get("/documents/{document_id}/reflections/{period}/confirm")
-def confirm(document_id: int, period: int, request: Request, user: CurrentUser, repository: DocumentRepositoryDep):
+def confirm(
+    document_id: int,
+    period: int,
+    request: Request,
+    user: CurrentUser,
+    repository: DocumentRepositoryDep,
+):
     require_can_edit(user, request)
     document = document_for(repository, user, document_id)
     state = service.state(repository.session, document, period)
     if state["locked"]:
-        return RedirectResponse(f"/plans/reflection-reviews/{state['review_id']}", status_code=303)
-    return render_template(request, "reflections/review.html", user=user, document=document,
-        snapshot=service.snapshot(document, period, state["values"]), state=state, review=None,
-        input_url=service.input_url(document_id, period), labels=service.LABELS, error="")
+        return RedirectResponse(
+            f"/plans/reflection-reviews/{state['review_id']}", status_code=303
+        )
+    return render_template(
+        request,
+        "reflections/review.html",
+        user=user,
+        document=document,
+        snapshot=service.snapshot(document, period, state["values"]),
+        state=state,
+        review=None,
+        input_url=service.input_url(document_id, period),
+        labels=service.LABELS,
+        error="",
+    )
 
 
 @router.post("/documents/{document_id}/reflections/{period}/request")
-def submit(document_id: int, period: int, request: Request, user: CurrentUser, repository: DocumentRepositoryDep,
-           version: Annotated[int, Form(ge=0)]):
+def submit(
+    document_id: int,
+    period: int,
+    request: Request,
+    user: CurrentUser,
+    repository: DocumentRepositoryDep,
+    version: Annotated[int, Form(ge=0)],
+):
     require_can_edit(user, request)
     service.begin(repository.session)
     document = document_for(repository, user, document_id)
@@ -102,22 +154,46 @@ def review_for(repository, user, review_id):
 
 def render_review(request, user, repository, review, document, error=""):
     period = review.snapshot["period"]
-    return render_template(request, "reflections/review.html", user=user, document=document,
-        snapshot=review.snapshot, state=service.state(repository.session, document, period), review=review,
-        input_url=service.input_url(document.id, period), labels=service.LABELS, error=error,
-        history=repository.session.exec(select(Review).where(Review.draft_id == review.draft_id).order_by(Review.id.desc())).all())
+    return render_template(
+        request,
+        "reflections/review.html",
+        user=user,
+        document=document,
+        snapshot=review.snapshot,
+        state=service.state(repository.session, document, period),
+        review=review,
+        input_url=service.input_url(document.id, period),
+        labels=service.LABELS,
+        error=error,
+        history=repository.session.exec(
+            select(Review)
+            .where(Review.draft_id == review.draft_id)
+            .order_by(Review.id.desc())
+        ).all(),
+    )
 
 
 @router.get("/reflection-reviews/{review_id}")
-def detail(review_id: int, request: Request, user: CurrentUser, repository: DocumentRepositoryDep):
+def detail(
+    review_id: int,
+    request: Request,
+    user: CurrentUser,
+    repository: DocumentRepositoryDep,
+):
     require_actor(user, request)
     review, document = review_for(repository, user, review_id)
     return render_review(request, user, repository, review, document)
 
 
 @router.post("/reflection-reviews/{review_id}")
-def decide(review_id: int, request: Request, user: CurrentUser, repository: DocumentRepositoryDep,
-           action: Annotated[str, Form()], comment: Annotated[str, Form(max_length=4000)] = ""):
+def decide(
+    review_id: int,
+    request: Request,
+    user: CurrentUser,
+    repository: DocumentRepositoryDep,
+    action: Annotated[str, Form()],
+    comment: Annotated[str, Form(max_length=4000)] = "",
+):
     require_can_edit(user, request)
     service.begin(repository.session)
     review, document = review_for(repository, user, review_id)
@@ -130,18 +206,32 @@ def decide(review_id: int, request: Request, user: CurrentUser, repository: Docu
         repository.session.rollback()
         if exc.status_code != 422:
             raise
-        response = render_review(request, user, repository, review, document, str(exc.detail))
+        response = render_review(
+            request, user, repository, review, document, str(exc.detail)
+        )
         response.status_code = 422
         return response
-    target = service.input_url(document.id, review.snapshot["period"]) if action in ("revise", "withdraw") else f"/plans/reflection-reviews/{review.id}"
+    target = (
+        service.input_url(document.id, review.snapshot["period"])
+        if action in ("revise", "withdraw")
+        else f"/plans/reflection-reviews/{review.id}"
+    )
     return RedirectResponse(target, status_code=303)
 
 
 @router.post("/reflection-notifications/{notification_id}/{action}")
-def notification_action(notification_id: int, action: str, request: Request, user: CurrentUser, repository: DocumentRepositoryDep):
+def notification_action(
+    notification_id: int,
+    action: str,
+    request: Request,
+    user: CurrentUser,
+    repository: DocumentRepositoryDep,
+):
     require_actor(user, request)
     notification = repository.session.get(Notification, notification_id)
-    if not notification or str(notification.recipient_user_id) != str(user.user_id or user.staff_id):
+    if not notification or str(notification.recipient_user_id) != str(
+        user.user_id or user.staff_id
+    ):
         raise HTTPException(404, "通知が見つかりません")
     review, _ = review_for(repository, user, notification.review_id)
     if notification.kind == "review_request" and not user.is_admin:
@@ -153,4 +243,7 @@ def notification_action(notification_id: int, action: str, request: Request, use
         notification.resolved_at = service.utc_now()
     repository.session.add(notification)
     commit(repository.session)
-    return RedirectResponse(f"/plans/reflection-reviews/{review.id}" if action == "open" else "/", status_code=303)
+    return RedirectResponse(
+        f"/plans/reflection-reviews/{review.id}" if action == "open" else "/",
+        status_code=303,
+    )

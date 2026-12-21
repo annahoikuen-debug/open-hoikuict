@@ -3,14 +3,15 @@
 Private input travels over stdin, never command line arguments or log files.
 The application must not be imported before configuring its environment.
 """
+
 from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
 import sys
 import threading
 import time
+from pathlib import Path
 
 
 def configure() -> None:
@@ -42,32 +43,53 @@ def configure() -> None:
 
 
 def initialize(values: dict) -> None:
+    from sqlmodel import Session
+
+    from database import engine
     from local_auth import (
-        PasswordPolicyError, activate_staff_password, bootstrap_admin,
+        PasswordPolicyError,
+        activate_staff_password,
+        bootstrap_admin,
         validate_new_password,
     )
-    from database import engine
-    from sqlmodel import Session
     from main import initialize_application
 
     try:
-        validate_new_password(values["password"], login_id=values["login"],
-                              email=values["email"], display_name=values["name"])
+        validate_new_password(
+            values["password"],
+            login_id=values["login"],
+            email=values["email"],
+            display_name=values["name"],
+        )
     except PasswordPolicyError as exc:
         # These are fixed policy messages, not the supplied password.
-        print(json.dumps({"ok": False, "code": "password_policy", "message": str(exc)}, ensure_ascii=True), flush=True)
+        print(
+            json.dumps(
+                {"ok": False, "code": "password_policy", "message": str(exc)},
+                ensure_ascii=True,
+            ),
+            flush=True,
+        )
         return
     initialize_application()
     try:
         with Session(engine) as session:
             _, code = bootstrap_admin(
-                session, display_name=values["name"], email=values["email"],
-                login_id=values["login"], reason=values["reason"],
-                actor=values["actor"], approver=values["approver"],
+                session,
+                display_name=values["name"],
+                email=values["email"],
+                login_id=values["login"],
+                reason=values["reason"],
+                actor=values["actor"],
+                approver=values["approver"],
             )
-            activate_staff_password(session, activation_code=code,
-                                    login_id=values["login"], password=values["password"],
-                                    password_confirmation=values["confirm"])
+            activate_staff_password(
+                session,
+                activation_code=code,
+                login_id=values["login"],
+                password=values["password"],
+                password_confirmation=values["confirm"],
+            )
         print(json.dumps({"ok": True}), flush=True)
     finally:
         engine.dispose()
@@ -75,9 +97,11 @@ def initialize(values: dict) -> None:
 
 def run_app(values: dict) -> None:
     import socket
+
     import uvicorn
-    from main import app
+
     from database import engine
+    from main import app
 
     # Bind in the owned process before reporting readiness. A different service's
     # /healthz response must never be mistaken for this application.
@@ -86,12 +110,20 @@ def run_app(values: dict) -> None:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
     sock.bind(("127.0.0.1", int(values["port"])))
     sock.listen(128)
-    server = uvicorn.Server(uvicorn.Config(
-        app, host="127.0.0.1", port=int(values["port"]),
-        access_log=False, log_level="error", proxy_headers=False,
-        ws="websockets", loop="asyncio", http="h11",
-        timeout_graceful_shutdown=10,
-    ))
+    server = uvicorn.Server(
+        uvicorn.Config(
+            app,
+            host="127.0.0.1",
+            port=int(values["port"]),
+            access_log=False,
+            log_level="error",
+            proxy_headers=False,
+            ws="websockets",
+            loop="asyncio",
+            http="h11",
+            timeout_graceful_shutdown=10,
+        )
+    )
     thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]})
     thread.start()
     try:
@@ -99,7 +131,7 @@ def run_app(values: dict) -> None:
         while not server.started:
             if not thread.is_alive() or time.monotonic() > deadline:
                 raise RuntimeError("startup_failed")
-            time.sleep(.05)
+            time.sleep(0.05)
         print(json.dumps({"ok": True, "ready": True}), flush=True)
         # STOP or EOF stops only this owned process, including on launcher exit.
         sys.stdin.readline()

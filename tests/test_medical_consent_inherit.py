@@ -4,16 +4,19 @@
 - routers/parent_medical.py のゼロ差分自動承認フロー統合テスト
 - facility_settings_service.medical_consent_auto_approve のトグルテスト
 """
+
 from __future__ import annotations
 
 import unittest
 from datetime import date
-from sqlalchemy.pool import StaticPool
-from sqlmodel import Session, SQLModel, create_engine, select
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy.pool import StaticPool
+from sqlmodel import Session, SQLModel, create_engine, select
 
+import routers.parent_medical as parent_medical_module
+from facility_settings_service import medical_consent_auto_approve
 from models import (
     Child,
     ChildStatus,
@@ -27,10 +30,10 @@ from parent_medical_service import (
     diff_from_baseline,
     latest_answer,
     latest_consent,
+)
+from parent_medical_service import (
     revision as compute_revision,
 )
-from facility_settings_service import medical_consent_auto_approve
-import routers.parent_medical as parent_medical_module
 from routers.parent_portal import mock_login_router
 from testing_helpers import configure_test_environment
 
@@ -51,8 +54,16 @@ class DiffFromBaselineTests(unittest.TestCase):
     """diff_from_baseline の単体テスト。"""
 
     def test_diff_from_baseline_with_changes(self):
-        new = {"blood_type": "A型", "primary_doctor_name": "田中医院", "hospital_name": "市立病院"}
-        last = {"blood_type": "B型", "primary_doctor_name": "田中医院", "hospital_name": "市立病院"}
+        new = {
+            "blood_type": "A型",
+            "primary_doctor_name": "田中医院",
+            "hospital_name": "市立病院",
+        }
+        last = {
+            "blood_type": "B型",
+            "primary_doctor_name": "田中医院",
+            "hospital_name": "市立病院",
+        }
         self.assertEqual(
             diff_from_baseline(new, last),
             {"blood_type": "A型"},
@@ -64,7 +75,11 @@ class DiffFromBaselineTests(unittest.TestCase):
         self.assertEqual(diff_from_baseline(new, last), {})
 
     def test_diff_from_baseline_none_last_approved(self):
-        new = {"blood_type": "A型", "primary_doctor_name": "田中医院", "hospital_name": ""}
+        new = {
+            "blood_type": "A型",
+            "primary_doctor_name": "田中医院",
+            "hospital_name": "",
+        }
         self.assertEqual(
             diff_from_baseline(new, None),
             {"blood_type": "A型", "primary_doctor_name": "田中医院"},
@@ -78,7 +93,9 @@ class DiffFromBaselineTests(unittest.TestCase):
     def test_diff_from_baseline_new_field_not_in_last(self):
         new = {"blood_type": "A型", "primary_doctor_name": "田中医院"}
         last = {"blood_type": "A型"}
-        self.assertEqual(diff_from_baseline(new, last), {"primary_doctor_name": "田中医院"})
+        self.assertEqual(
+            diff_from_baseline(new, last), {"primary_doctor_name": "田中医院"}
+        )
 
     def test_diff_from_baseline_none_value_treated_as_different(self):
         new = {"blood_type": None, "primary_doctor_name": "田中医院"}
@@ -86,11 +103,23 @@ class DiffFromBaselineTests(unittest.TestCase):
         self.assertEqual(diff_from_baseline(new, last), {"blood_type": None})
 
     def test_diff_from_baseline_all_fields_changed(self):
-        new = {"blood_type": "A型", "primary_doctor_name": "田中医院", "hospital_name": "市立病院"}
-        last = {"blood_type": "B型", "primary_doctor_name": "佐藤医院", "hospital_name": "私立病院"}
+        new = {
+            "blood_type": "A型",
+            "primary_doctor_name": "田中医院",
+            "hospital_name": "市立病院",
+        }
+        last = {
+            "blood_type": "B型",
+            "primary_doctor_name": "佐藤医院",
+            "hospital_name": "私立病院",
+        }
         self.assertEqual(
             diff_from_baseline(new, last),
-            {"blood_type": "A型", "primary_doctor_name": "田中医院", "hospital_name": "市立病院"},
+            {
+                "blood_type": "A型",
+                "primary_doctor_name": "田中医院",
+                "hospital_name": "市立病院",
+            },
         )
 
     def test_diff_from_baseline_whitespace_only_is_different(self):
@@ -129,6 +158,7 @@ class FacilitySettingsServiceExtraTests(unittest.TestCase):
     def setUp(self):
         self.engine = _build_engine()
         from models import FacilitySettings, FacilitySettingsHistory
+
         self.FacilitySettings = FacilitySettings
         self.FacilitySettingsHistory = FacilitySettingsHistory
 
@@ -136,8 +166,10 @@ class FacilitySettingsServiceExtraTests(unittest.TestCase):
         from facility_settings_service import record_change_history
 
         settings = self.FacilitySettings(
-            id=1, final_pickup_time="19:30",
-            supplementary_meal_time="18:00", supplementary_meal_fee=100,
+            id=1,
+            final_pickup_time="19:30",
+            supplementary_meal_time="18:00",
+            supplementary_meal_fee=100,
         )
         previous = dict(
             final_pickup_time="19:00",
@@ -160,8 +192,10 @@ class FacilitySettingsServiceExtraTests(unittest.TestCase):
         from facility_settings_service import record_change_history
 
         settings = self.FacilitySettings(
-            id=1, final_pickup_time="19:00",
-            supplementary_meal_time="18:00", supplementary_meal_fee=100,
+            id=1,
+            final_pickup_time="19:00",
+            supplementary_meal_time="18:00",
+            supplementary_meal_fee=100,
         )
         previous = dict(
             final_pickup_time="19:00",
@@ -236,8 +270,17 @@ class FormAnswersTests(unittest.TestCase):
                     "xray_answer": "agree",
                 }.get(key, default)
 
-        baseline = {key: "" for key in ["blood_type", "primary_doctor_name", "primary_doctor_phone",
-                                         "primary_doctor_address", "hospital_name", "hospital_phone"]}
+        baseline = {
+            key: ""
+            for key in [
+                "blood_type",
+                "primary_doctor_name",
+                "primary_doctor_phone",
+                "primary_doctor_address",
+                "hospital_name",
+                "hospital_phone",
+            ]
+        }
         answers, xray = form_answers(FakeForm(), baseline)
         self.assertEqual(answers["blood_type"], "A型")
         self.assertEqual(xray, "agree")
@@ -247,12 +290,27 @@ class FormAnswersTests(unittest.TestCase):
 
         class FakeForm:
             def get(self, key, default=None):
-                return {"blood_type": "XY型", "primary_doctor_name": "", "primary_doctor_phone": "",
-                         "primary_doctor_address": "", "hospital_name": "", "hospital_phone": "",
-                         "xray_answer": None}.get(key, default)
+                return {
+                    "blood_type": "XY型",
+                    "primary_doctor_name": "",
+                    "primary_doctor_phone": "",
+                    "primary_doctor_address": "",
+                    "hospital_name": "",
+                    "hospital_phone": "",
+                    "xray_answer": None,
+                }.get(key, default)
 
-        baseline = {key: "" for key in ["blood_type", "primary_doctor_name", "primary_doctor_phone",
-                                         "primary_doctor_address", "hospital_name", "hospital_phone"]}
+        baseline = {
+            key: ""
+            for key in [
+                "blood_type",
+                "primary_doctor_name",
+                "primary_doctor_phone",
+                "primary_doctor_address",
+                "hospital_name",
+                "hospital_phone",
+            ]
+        }
         with self.assertRaises(ValueError):
             form_answers(FakeForm(), baseline)
 
@@ -261,12 +319,27 @@ class FormAnswersTests(unittest.TestCase):
 
         class FakeForm:
             def get(self, key, default=None):
-                return {"blood_type": "", "primary_doctor_name": "", "primary_doctor_phone": "",
-                         "primary_doctor_address": "", "hospital_name": "", "hospital_phone": "03-0000-0000",
-                         "xray_answer": None}.get(key, default)
+                return {
+                    "blood_type": "",
+                    "primary_doctor_name": "",
+                    "primary_doctor_phone": "",
+                    "primary_doctor_address": "",
+                    "hospital_name": "",
+                    "hospital_phone": "03-0000-0000",
+                    "xray_answer": None,
+                }.get(key, default)
 
-        baseline = {key: "" for key in ["blood_type", "primary_doctor_name", "primary_doctor_phone",
-                                         "primary_doctor_address", "hospital_name", "hospital_phone"]}
+        baseline = {
+            key: ""
+            for key in [
+                "blood_type",
+                "primary_doctor_name",
+                "primary_doctor_phone",
+                "primary_doctor_address",
+                "hospital_name",
+                "hospital_phone",
+            ]
+        }
         with self.assertRaises(ValueError):
             form_answers(FakeForm(), baseline)
 
@@ -285,7 +358,9 @@ class MedicalConsentAutoApproveIntegrationTests(unittest.TestCase):
             with Session(self.engine) as session:
                 yield session
 
-        self.app.dependency_overrides[parent_medical_module.get_session] = override_get_session
+        self.app.dependency_overrides[parent_medical_module.get_session] = (
+            override_get_session
+        )
         self.client = TestClient(self.app)
 
         with Session(self.engine) as session:
@@ -333,12 +408,16 @@ class MedicalConsentAutoApproveIntegrationTests(unittest.TestCase):
     def _get_latest_consent(self):
         with Session(self.engine) as session:
             return session.exec(
-                select(ParentMedicalResponse).where(
+                select(ParentMedicalResponse)
+                .where(
                     ParentMedicalResponse.child_id == self.child_id,
-                ).order_by(ParentMedicalResponse.submitted_at.desc())
+                )
+                .order_by(ParentMedicalResponse.submitted_at.desc())
             ).first()
 
-    def _post_medical(self, *, toggle_on: bool, answers: dict[str, str], xray: str = "agree"):
+    def _post_medical(
+        self, *, toggle_on: bool, answers: dict[str, str], xray: str = "agree"
+    ):
         """medical_form に POST し、回答を作成する。"""
         from models import FacilitySettings
 
@@ -351,7 +430,9 @@ class MedicalConsentAutoApproveIntegrationTests(unittest.TestCase):
             baseline = current_values(session, self.child_id)
             latest = latest_answer(session, self.child_id, self.parent_id)
             consent = latest_consent(session, self.child_id)
-            rev = compute_revision(self.child_id, self.parent_id, baseline, latest, consent)
+            rev = compute_revision(
+                self.child_id, self.parent_id, baseline, latest, consent
+            )
 
         self._login()
         form_data = {
@@ -384,9 +465,11 @@ class MedicalConsentAutoApproveIntegrationTests(unittest.TestCase):
 
         with Session(self.engine) as session:
             consent = session.exec(
-                select(ParentMedicalResponse).where(
+                select(ParentMedicalResponse)
+                .where(
                     ParentMedicalResponse.child_id == self.child_id,
-                ).order_by(ParentMedicalResponse.submitted_at.desc())
+                )
+                .order_by(ParentMedicalResponse.submitted_at.desc())
             ).first()
             self.assertEqual(consent.status, "pending")
             self.assertFalse(consent.auto_approved)
@@ -407,9 +490,11 @@ class MedicalConsentAutoApproveIntegrationTests(unittest.TestCase):
 
         with Session(self.engine) as session:
             consents = session.exec(
-                select(ParentMedicalResponse).where(
+                select(ParentMedicalResponse)
+                .where(
                     ParentMedicalResponse.child_id == self.child_id,
-                ).order_by(ParentMedicalResponse.submitted_at.desc())
+                )
+                .order_by(ParentMedicalResponse.submitted_at.desc())
             ).all()
             latest = consents[0]
             self.assertEqual(latest.status, "approved")
@@ -447,9 +532,11 @@ class MedicalConsentAutoApproveIntegrationTests(unittest.TestCase):
 
         with Session(self.engine) as session:
             consents = session.exec(
-                select(ParentMedicalResponse).where(
+                select(ParentMedicalResponse)
+                .where(
                     ParentMedicalResponse.child_id == self.child_id,
-                ).order_by(ParentMedicalResponse.submitted_at.desc())
+                )
+                .order_by(ParentMedicalResponse.submitted_at.desc())
             ).all()
             latest = consents[0]
             self.assertEqual(latest.status, "pending")
@@ -486,9 +573,11 @@ class MedicalConsentAutoApproveIntegrationTests(unittest.TestCase):
 
         with Session(self.engine) as session:
             consents = session.exec(
-                select(ParentMedicalResponse).where(
+                select(ParentMedicalResponse)
+                .where(
                     ParentMedicalResponse.child_id == self.child_id,
-                ).order_by(ParentMedicalResponse.submitted_at.desc())
+                )
+                .order_by(ParentMedicalResponse.submitted_at.desc())
             ).all()
             latest = consents[0]
             self.assertEqual(latest.status, "pending")
@@ -509,7 +598,9 @@ class MedicalConsentAutoApproveEdgeTests(unittest.TestCase):
             with Session(self.engine) as session:
                 yield session
 
-        self.app.dependency_overrides[parent_medical_module.get_session] = override_get_session
+        self.app.dependency_overrides[parent_medical_module.get_session] = (
+            override_get_session
+        )
         self.client = TestClient(self.app)
 
         with Session(self.engine) as session:
@@ -554,7 +645,9 @@ class MedicalConsentAutoApproveEdgeTests(unittest.TestCase):
             data={"parent_account_id": str(self.parent_id)},
         )
 
-    def _post_medical(self, *, toggle_on: bool, answers: dict[str, str], xray: str = "agree"):
+    def _post_medical(
+        self, *, toggle_on: bool, answers: dict[str, str], xray: str = "agree"
+    ):
         from models import FacilitySettings
 
         with Session(self.engine) as session:
@@ -565,7 +658,9 @@ class MedicalConsentAutoApproveEdgeTests(unittest.TestCase):
             baseline = current_values(session, self.child_id)
             latest = latest_answer(session, self.child_id, self.parent_id)
             consent = latest_consent(session, self.child_id)
-            rev = compute_revision(self.child_id, self.parent_id, baseline, latest, consent)
+            rev = compute_revision(
+                self.child_id, self.parent_id, baseline, latest, consent
+            )
 
         self._login()
         form_data = {
@@ -612,9 +707,11 @@ class MedicalConsentAutoApproveEdgeTests(unittest.TestCase):
 
         with Session(self.engine) as session:
             latest = session.exec(
-                select(ParentMedicalResponse).where(
+                select(ParentMedicalResponse)
+                .where(
                     ParentMedicalResponse.child_id == self.child_id,
-                ).order_by(ParentMedicalResponse.submitted_at.desc())
+                )
+                .order_by(ParentMedicalResponse.submitted_at.desc())
             ).first()
             self.assertEqual(latest.status, "approved")
             self.assertTrue(latest.auto_approved)
@@ -650,9 +747,11 @@ class MedicalConsentAutoApproveEdgeTests(unittest.TestCase):
 
         with Session(self.engine) as session:
             latest = session.exec(
-                select(ParentMedicalResponse).where(
+                select(ParentMedicalResponse)
+                .where(
                     ParentMedicalResponse.child_id == self.child_id,
-                ).order_by(ParentMedicalResponse.submitted_at.desc())
+                )
+                .order_by(ParentMedicalResponse.submitted_at.desc())
             ).first()
             self.assertEqual(latest.status, "pending")
             self.assertFalse(latest.auto_approved)
@@ -676,9 +775,11 @@ class MedicalConsentAutoApproveEdgeTests(unittest.TestCase):
 
         with Session(self.engine) as session:
             consents = session.exec(
-                select(ParentMedicalResponse).where(
+                select(ParentMedicalResponse)
+                .where(
                     ParentMedicalResponse.child_id == self.child_id,
-                ).order_by(ParentMedicalResponse.submitted_at.desc())
+                )
+                .order_by(ParentMedicalResponse.submitted_at.desc())
             ).all()
             latest = consents[0]
             self.assertEqual(latest.status, "pending")

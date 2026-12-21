@@ -4,7 +4,7 @@ from datetime import date, timedelta
 from unittest.mock import patch
 
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
 from local_auth import AuthenticationFailed, PasswordPolicyError
 from models import (
@@ -350,13 +350,23 @@ class LocalParentAuthenticationTests(unittest.TestCase):
 
     def test_disabled_parent_can_resume_with_existing_password(self):
         self._complete_initial_registration()
-        from parent_account_lifecycle import change_parent_lifecycle, parent_lifecycle_state
+        from parent_account_lifecycle import (
+            change_parent_lifecycle,
+            parent_lifecycle_state,
+        )
+
         with Session(self.engine) as session:
             account = session.get(ParentAccount, self.account_id)
             actor = session.get(User, self.actor_id)
             disable_parent_authentication(session, account, actor, "利用停止")
-            change_parent_lifecycle(session, account, actor, action="resume", reason="再開時の本人確認済み",
-                                    revision=parent_lifecycle_state(session, account)["revision"])
+            change_parent_lifecycle(
+                session,
+                account,
+                actor,
+                action="resume",
+                reason="再開時の本人確認済み",
+                revision=parent_lifecycle_state(session, account)["revision"],
+            )
             login = authenticate_parent(
                 session,
                 login_id="parent@example.com",

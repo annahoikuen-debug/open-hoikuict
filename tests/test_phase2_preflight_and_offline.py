@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from datetime import date
 import uuid
+from datetime import date
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -25,7 +25,12 @@ from testing_helpers import authenticate_mock_staff
 
 def test_offline_sync_queue_script_exists() -> None:
     """施策 2-4: オフライン同期キュー JS が配置されていること。"""
-    js_path = Path(__file__).resolve().parent.parent / "static" / "js" / "offline-sync-queue.js"
+    js_path = (
+        Path(__file__).resolve().parent.parent
+        / "static"
+        / "js"
+        / "offline-sync-queue.js"
+    )
     assert js_path.exists()
     content = js_path.read_text(encoding="utf-8")
     assert "HoikuOfflineQueue" in content
@@ -91,7 +96,9 @@ def test_billing_preflight_detects_draft_claims() -> None:
         cycle_id = cycle.id
 
     client = TestClient(app)
-    authenticate_mock_staff(client, role=Role.ADMIN, user_id=admin_id, name="経理管理者")
+    authenticate_mock_staff(
+        client, role=Role.ADMIN, user_id=admin_id, name="経理管理者"
+    )
     res = client.get(f"/billing/cycles/{cycle_id}/preflight")
     assert res.status_code == 200
     data = res.json()

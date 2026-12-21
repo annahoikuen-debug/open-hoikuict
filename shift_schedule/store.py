@@ -17,9 +17,9 @@ from database import get_session
 
 from .db_models import (
     ShiftFacilitySettings,
-    ShiftPlans,
     ShiftPlanCells,
     ShiftPlanningAudits,
+    ShiftPlans,
     ShiftSolveJobs,
     ShiftViolations,
 )
@@ -38,7 +38,9 @@ class ShiftRepository(Protocol):
     def save_plan(self, plan: ShiftPlans) -> None: ...
 
     def create_plan_cell(self, cell: ShiftPlanCells) -> ShiftPlanCells: ...
-    def get_plan_cell(self, plan_id: int, staff_user_id: Any, target_date: date) -> ShiftPlanCells | None: ...
+    def get_plan_cell(
+        self, plan_id: int, staff_user_id: Any, target_date: date
+    ) -> ShiftPlanCells | None: ...
     def list_plan_cells(self, plan_id: int) -> list[ShiftPlanCells]: ...
     def save_plan_cell(self, cell: ShiftPlanCells) -> None: ...
 
@@ -60,7 +62,9 @@ class SqlModelShiftRepository:
     # ---- facility settings -------------------------------------------------
 
     def facility_settings(self) -> ShiftFacilitySettings | None:
-        return self.session.exec(select(ShiftFacilitySettings).where(ShiftFacilitySettings.id == 1)).first()
+        return self.session.exec(
+            select(ShiftFacilitySettings).where(ShiftFacilitySettings.id == 1)
+        ).first()
 
     def save_facility_settings(self, settings: ShiftFacilitySettings) -> None:
         self.session.add(settings)
@@ -104,7 +108,9 @@ class SqlModelShiftRepository:
         self.session.refresh(cell)
         return cell
 
-    def get_plan_cell(self, plan_id: int, staff_user_id: Any, target_date: date) -> ShiftPlanCells | None:
+    def get_plan_cell(
+        self, plan_id: int, staff_user_id: Any, target_date: date
+    ) -> ShiftPlanCells | None:
         return self.session.exec(
             select(ShiftPlanCells).where(
                 ShiftPlanCells.plan_id == plan_id,
@@ -168,5 +174,7 @@ class SqlModelShiftRepository:
         )
 
 
-def ShiftRepositoryDep(session: Annotated[Session, Depends(get_session)]) -> ShiftRepository:
+def ShiftRepositoryDep(
+    session: Annotated[Session, Depends(get_session)],
+) -> ShiftRepository:
     return SqlModelShiftRepository(session)

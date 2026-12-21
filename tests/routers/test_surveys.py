@@ -4,8 +4,12 @@ from datetime import date, datetime, timezone
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
+import routers.parent_portal as parent_portal_module
+import routers.staff_auth as staff_auth_module
+import routers.staff_surveys as staff_surveys_module
+import routers.surveys as surveys_module
 from models import (
     Child,
     ChildStatus,
@@ -20,20 +24,18 @@ from models import (
     SurveyAudienceType,
     SurveyQuestion,
     SurveyResponse,
-    SurveyStatus,
     SurveyResultViewer,
+    SurveyStatus,
     SurveyTarget,
     SurveyTargetType,
     User,
 )
-from survey_service import eligible_staff_users_for_survey
-from survey_service import survey_effective_status_label
-from survey_service import survey_is_open
-from survey_service import unanswered_parent_survey_count
-import routers.parent_portal as parent_portal_module
-import routers.staff_auth as staff_auth_module
-import routers.staff_surveys as staff_surveys_module
-import routers.surveys as surveys_module
+from survey_service import (
+    eligible_staff_users_for_survey,
+    survey_effective_status_label,
+    survey_is_open,
+    unanswered_parent_survey_count,
+)
 from testing_helpers import authenticate_mock_staff
 
 
@@ -58,9 +60,15 @@ class SurveyFeatureTests(unittest.TestCase):
             with Session(self.engine) as session:
                 yield session
 
-        self.app.dependency_overrides[parent_portal_module.get_session] = override_get_session
-        self.app.dependency_overrides[staff_auth_module.get_session] = override_get_session
-        self.app.dependency_overrides[staff_surveys_module.get_session] = override_get_session
+        self.app.dependency_overrides[parent_portal_module.get_session] = (
+            override_get_session
+        )
+        self.app.dependency_overrides[staff_auth_module.get_session] = (
+            override_get_session
+        )
+        self.app.dependency_overrides[staff_surveys_module.get_session] = (
+            override_get_session
+        )
         self.app.dependency_overrides[surveys_module.get_session] = override_get_session
         self.client = TestClient(self.app)
         authenticate_mock_staff(self.client)
@@ -141,8 +149,16 @@ class SurveyFeatureTests(unittest.TestCase):
             session.flush()
             self.parent_survey_id = parent_survey.id
             self.staff_survey_id = staff_survey.id
-            session.add(SurveyTarget(survey_id=parent_survey.id, target_type=SurveyTargetType.all))
-            session.add(SurveyTarget(survey_id=staff_survey.id, target_type=SurveyTargetType.all_staff))
+            session.add(
+                SurveyTarget(
+                    survey_id=parent_survey.id, target_type=SurveyTargetType.all
+                )
+            )
+            session.add(
+                SurveyTarget(
+                    survey_id=staff_survey.id, target_type=SurveyTargetType.all_staff
+                )
+            )
             parent_question = SurveyQuestion(
                 survey_id=parent_survey.id,
                 order=1,
@@ -179,7 +195,10 @@ class SurveyFeatureTests(unittest.TestCase):
     def _login_staff(self, user_id=None):
         response = self.client.post(
             "/staff/login",
-            data={"user_id": str(user_id or self.staff_user_id), "redirect_to": "/staff-surveys/"},
+            data={
+                "user_id": str(user_id or self.staff_user_id),
+                "redirect_to": "/staff-surveys/",
+            },
             follow_redirects=False,
         )
         self.assertEqual(response.status_code, 303)
@@ -206,7 +225,11 @@ class SurveyFeatureTests(unittest.TestCase):
         self.assertEqual(response.status_code, 303)
 
         with Session(self.engine) as session:
-            answers = session.exec(select(SurveyAnswer).where(SurveyAnswer.survey_id == self.parent_survey_id)).all()
+            answers = session.exec(
+                select(SurveyAnswer).where(
+                    SurveyAnswer.survey_id == self.parent_survey_id
+                )
+            ).all()
             responses = session.exec(select(SurveyResponse)).all()
             survey = session.get(Survey, self.parent_survey_id)
             unanswered_count = unanswered_parent_survey_count(session, survey)
@@ -224,11 +247,16 @@ class SurveyFeatureTests(unittest.TestCase):
         self.assertEqual(home_response.status_code, 200)
         self.assertIn("保護者アンケート", home_response.text)
         self.assertIn("未回答", home_response.text)
-        self.assertIn(f'/parent-portal/surveys/{self.parent_survey_id}', home_response.text)
+        self.assertIn(
+            f"/parent-portal/surveys/{self.parent_survey_id}", home_response.text
+        )
 
         attention_response = self.client.get("/parent-portal/attention")
         self.assertEqual(attention_response.status_code, 200)
-        self.assertIn(f'href="/parent-portal/surveys/{self.parent_survey_id}"', attention_response.text)
+        self.assertIn(
+            f'href="/parent-portal/surveys/{self.parent_survey_id}"',
+            attention_response.text,
+        )
 
         answer_response = self.client.post(
             f"/parent-portal/surveys/{self.parent_survey_id}",
@@ -239,7 +267,9 @@ class SurveyFeatureTests(unittest.TestCase):
 
         answered_home_response = self.client.get("/parent-portal/")
         self.assertNotIn("保護者アンケート", answered_home_response.text)
-        self.assertNotIn("保護者アンケート", self.client.get("/parent-portal/attention").text)
+        self.assertNotIn(
+            "保護者アンケート", self.client.get("/parent-portal/attention").text
+        )
 
     def test_parent_unanswered_count_deduplicates_accounts_in_same_family(self):
         with Session(self.engine) as session:
@@ -275,8 +305,14 @@ class SurveyFeatureTests(unittest.TestCase):
         self.assertEqual(response.status_code, 303)
 
         with Session(self.engine) as session:
-            answer = session.exec(select(SurveyAnswer).where(SurveyAnswer.survey_id == self.staff_survey_id)).first()
-            response_row = session.exec(select(SurveyResponse).where(SurveyResponse.answer_id == answer.id)).first()
+            answer = session.exec(
+                select(SurveyAnswer).where(
+                    SurveyAnswer.survey_id == self.staff_survey_id
+                )
+            ).first()
+            response_row = session.exec(
+                select(SurveyResponse).where(SurveyResponse.answer_id == answer.id)
+            ).first()
 
         self.assertIsNotNone(answer)
         self.assertEqual(answer.staff_user_id, self.staff_user_id)
@@ -305,7 +341,13 @@ class SurveyFeatureTests(unittest.TestCase):
 
     def test_staff_survey_answer_detail_displays_staff_name(self):
         with Session(self.engine) as session:
-            session.add(SurveyResultViewer(survey_id=self.staff_survey_id, user_id=self.staff_user_id, granted_by="管理者"))
+            session.add(
+                SurveyResultViewer(
+                    survey_id=self.staff_survey_id,
+                    user_id=self.staff_user_id,
+                    granted_by="管理者",
+                )
+            )
             session.commit()
         self._login_staff(self.staff_user_id)
         response = self.client.post(
@@ -340,8 +382,8 @@ class SurveyFeatureTests(unittest.TestCase):
         self.assertIn('id="delivery-step-detail"', response.text)
         self.assertIn('id="delivery-summary"', response.text)
         self.assertIn("最初からやり直す", response.text)
-        self.assertIn('data-parent-targets', response.text)
-        self.assertIn('data-staff-targets', response.text)
+        self.assertIn("data-parent-targets", response.text)
+        self.assertIn("data-staff-targets", response.text)
 
     def test_parent_survey_can_be_created_for_selected_classroom(self):
         response = self.client.post(
@@ -360,8 +402,12 @@ class SurveyFeatureTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 303)
         with Session(self.engine) as session:
-            survey = session.exec(select(Survey).where(Survey.title == "ひよこ組アンケート")).first()
-            target = session.exec(select(SurveyTarget).where(SurveyTarget.survey_id == survey.id)).first()
+            survey = session.exec(
+                select(Survey).where(Survey.title == "ひよこ組アンケート")
+            ).first()
+            target = session.exec(
+                select(SurveyTarget).where(SurveyTarget.survey_id == survey.id)
+            ).first()
             unanswered_count = unanswered_parent_survey_count(session, survey)
 
         self.assertEqual(survey.audience_type, SurveyAudienceType.parent)
@@ -442,7 +488,9 @@ class SurveyFeatureTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 303)
         with Session(self.engine) as session:
-            survey = session.exec(select(Survey).where(Survey.title == "新しい職員アンケート")).first()
+            survey = session.exec(
+                select(Survey).where(Survey.title == "新しい職員アンケート")
+            ).first()
 
         self.assertIsNotNone(survey)
         self.assertEqual(survey.audience_type, SurveyAudienceType.staff)
@@ -465,8 +513,12 @@ class SurveyFeatureTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 303)
         with Session(self.engine) as session:
-            survey = session.exec(select(Survey).where(Survey.title == "職員向けデフォルト対象")).first()
-            target = session.exec(select(SurveyTarget).where(SurveyTarget.survey_id == survey.id)).first()
+            survey = session.exec(
+                select(Survey).where(Survey.title == "職員向けデフォルト対象")
+            ).first()
+            target = session.exec(
+                select(SurveyTarget).where(SurveyTarget.survey_id == survey.id)
+            ).first()
 
         self.assertIsNotNone(survey)
         self.assertEqual(survey.audience_type, SurveyAudienceType.staff)
@@ -488,7 +540,9 @@ class SurveyFeatureTests(unittest.TestCase):
             )
             session.add(survey)
             session.flush()
-            session.add(SurveyTarget(survey_id=survey.id, target_type=SurveyTargetType.all))
+            session.add(
+                SurveyTarget(survey_id=survey.id, target_type=SurveyTargetType.all)
+            )
             session.add(
                 SurveyQuestion(
                     survey_id=survey.id,
@@ -531,12 +585,19 @@ class SurveyFeatureTests(unittest.TestCase):
         self.assertFalse(survey_is_open(survey, before_local_start))
         self.assertTrue(survey_is_open(survey, after_local_start))
         self.assertFalse(survey_is_open(survey, after_local_end))
-        self.assertEqual(survey_effective_status_label(survey, before_local_start), "公開前")
-        self.assertEqual(survey_effective_status_label(survey, after_local_start), "公開中")
-        self.assertEqual(survey_effective_status_label(survey, after_local_end), "公開終了")
+        self.assertEqual(
+            survey_effective_status_label(survey, before_local_start), "公開前"
+        )
+        self.assertEqual(
+            survey_effective_status_label(survey, after_local_start), "公開中"
+        )
+        self.assertEqual(
+            survey_effective_status_label(survey, after_local_end), "公開終了"
+        )
 
     def test_expired_published_survey_is_displayed_and_filtered_as_closed(self):
         from auth import Role
+
         authenticate_mock_staff(self.client, role=Role.ADMIN)
         with Session(self.engine) as session:
             survey = session.get(Survey, self.parent_survey_id)
@@ -559,8 +620,10 @@ class SurveyFeatureTests(unittest.TestCase):
         self.assertIn('value="closed" selected', edit_response.text)
 
     def test_expired_answer_links_return_html_without_reopening_answers(self):
-        from auth import staff_auth_http_exception_handler
         from starlette.exceptions import HTTPException
+
+        from auth import staff_auth_http_exception_handler
+
         self.app.add_exception_handler(HTTPException, staff_auth_http_exception_handler)
         # TestClient's middleware stack may already have been constructed at login.
         self.app.middleware_stack = None
@@ -572,7 +635,10 @@ class SurveyFeatureTests(unittest.TestCase):
             session.commit()
         self._login_parent()
         self._login_staff()
-        for url in [f"/parent-portal/surveys/{self.parent_survey_id}", f"/staff-surveys/{self.staff_survey_id}"]:
+        for url in [
+            f"/parent-portal/surveys/{self.parent_survey_id}",
+            f"/staff-surveys/{self.staff_survey_id}",
+        ]:
             for method in [self.client.get, self.client.post]:
                 response = method(url, headers={"Accept": "text/html"})
                 self.assertEqual(response.status_code, 410)
@@ -598,13 +664,21 @@ class SurveyFeatureTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 303)
         with Session(self.engine) as session:
-            survey = session.exec(select(Survey).where(Survey.title == "JST公開期間テスト")).first()
+            survey = session.exec(
+                select(Survey).where(Survey.title == "JST公開期間テスト")
+            ).first()
 
         self.assertEqual(survey.opens_at, datetime(2026, 7, 26, 9, 0))
         self.assertEqual(survey.closes_at, datetime(2026, 7, 26, 10, 0))
-        self.assertFalse(survey_is_open(survey, datetime(2026, 7, 25, 23, 59, tzinfo=timezone.utc)))
-        self.assertTrue(survey_is_open(survey, datetime(2026, 7, 26, 0, 30, tzinfo=timezone.utc)))
-        self.assertFalse(survey_is_open(survey, datetime(2026, 7, 26, 1, 1, tzinfo=timezone.utc)))
+        self.assertFalse(
+            survey_is_open(survey, datetime(2026, 7, 25, 23, 59, tzinfo=timezone.utc))
+        )
+        self.assertTrue(
+            survey_is_open(survey, datetime(2026, 7, 26, 0, 30, tzinfo=timezone.utc))
+        )
+        self.assertFalse(
+            survey_is_open(survey, datetime(2026, 7, 26, 1, 1, tzinfo=timezone.utc))
+        )
 
 
 if __name__ == "__main__":

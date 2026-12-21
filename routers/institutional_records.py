@@ -53,7 +53,9 @@ def _enum_value(enum_class, raw_value: str, *, field_label: str):
     try:
         return enum_class(raw_value)
     except ValueError:
-        raise HTTPException(status_code=400, detail=f"{field_label}が正しくありません") from None
+        raise HTTPException(
+            status_code=400, detail=f"{field_label}が正しくありません"
+        ) from None
 
 
 def _optional_date(raw_value: str, *, field_label: str) -> date | None:
@@ -63,7 +65,9 @@ def _optional_date(raw_value: str, *, field_label: str) -> date | None:
     try:
         return date.fromisoformat(value)
     except ValueError:
-        raise HTTPException(status_code=400, detail=f"{field_label}が正しくありません") from None
+        raise HTTPException(
+            status_code=400, detail=f"{field_label}が正しくありません"
+        ) from None
 
 
 def _optional_year(raw_value: str) -> int | None:
@@ -73,10 +77,14 @@ def _optional_year(raw_value: str) -> int | None:
     try:
         return int(value)
     except ValueError:
-        raise HTTPException(status_code=400, detail="対象年度が正しくありません") from None
+        raise HTTPException(
+            status_code=400, detail="対象年度が正しくありません"
+        ) from None
 
 
-def _form_context(*, record=None, action_url: str, submit_label: str, current_user, **extra):
+def _form_context(
+    *, record=None, action_url: str, submit_label: str, current_user, **extra
+):
     return {
         "record": record,
         "action_url": action_url,
@@ -85,7 +93,9 @@ def _form_context(*, record=None, action_url: str, submit_label: str, current_us
         "origin_options": list(InstitutionalRecordOrigin),
         "visibility_options": list(InstitutionalRecordVisibility),
         "target_type_options": [
-            item for item in RecordLinkTargetType if item != RecordLinkTargetType.event_series
+            item
+            for item in RecordLinkTargetType
+            if item != RecordLinkTargetType.event_series
         ],
         **extra,
     }
@@ -101,10 +111,14 @@ def record_list(
 ):
     origin_filter = None
     if origin != "all":
-        origin_filter = _enum_value(InstitutionalRecordOrigin, origin, field_label="由来")
+        origin_filter = _enum_value(
+            InstitutionalRecordOrigin, origin, field_label="由来"
+        )
     status_filter = None
     if status != "all":
-        status_filter = _enum_value(InstitutionalRecordStatus, status, field_label="状態")
+        status_filter = _enum_value(
+            InstitutionalRecordStatus, status, field_label="状態"
+        )
     records = list_visible_records(
         session,
         current_user,
@@ -190,7 +204,9 @@ def create_record_action(
         origin=_enum_value(InstitutionalRecordOrigin, origin, field_label="由来"),
         background=background,
         purpose=purpose,
-        visibility=_enum_value(InstitutionalRecordVisibility, visibility, field_label="可視性"),
+        visibility=_enum_value(
+            InstitutionalRecordVisibility, visibility, field_label="可視性"
+        ),
         revisit_condition=revisit_condition,
         occurred_on=_optional_date(occurred_on, field_label="発生日"),
         fiscal_year=_optional_year(fiscal_year),
@@ -212,7 +228,9 @@ def record_detail(
 ):
     record = load_record_for_view(session, current_user, record_id)
     link_labels = resolve_link_labels(session, current_user, list(record.links))
-    revisions = sorted(record.revisions, key=lambda item: item.revision_no, reverse=True)
+    revisions = sorted(
+        record.revisions, key=lambda item: item.revision_no, reverse=True
+    )
     record_series_links = list(record.series_links)
     record_series_by_id = {
         link.series_id: load_event_series(session, link.series_id)
@@ -231,7 +249,9 @@ def record_detail(
             "current_user": current_user,
             "visibility_options": list(InstitutionalRecordVisibility),
             "target_type_options": [
-                item for item in RecordLinkTargetType if item != RecordLinkTargetType.event_series
+                item
+                for item in RecordLinkTargetType
+                if item != RecordLinkTargetType.event_series
             ],
         },
     )
@@ -247,7 +267,9 @@ def edit_record_form(
     require_can_edit(current_user)
     record = load_record_for_view(session, current_user, record_id)
     if record.status != InstitutionalRecordStatus.active:
-        raise HTTPException(status_code=409, detail="退役済みの経緯レコードは改訂できません")
+        raise HTTPException(
+            status_code=409, detail="退役済みの経緯レコードは改訂できません"
+        )
     return templates.TemplateResponse(
         request,
         "institutional_records/form.html",
@@ -343,7 +365,9 @@ def add_link_action(
         session,
         current_user,
         record_id,
-        target_type=_enum_value(RecordLinkTargetType, target_type, field_label="リンク種別"),
+        target_type=_enum_value(
+            RecordLinkTargetType, target_type, field_label="リンク種別"
+        ),
         target_id=target_id,
         target_label=target_label,
     )
@@ -360,7 +384,9 @@ def remove_link_action(
     current_user=Depends(get_current_staff_user),
 ):
     if confirmed != "yes":
-        raise HTTPException(status_code=400, detail="リンク解除後の公開範囲を確認してください")
+        raise HTTPException(
+            status_code=400, detail="リンク解除後の公開範囲を確認してください"
+        )
     remove_link(session, current_user, record_id, link_id)
     commit_with_retry(session)
     return RedirectResponse(url=f"/records/{record_id}", status_code=303)
@@ -417,7 +443,9 @@ def add_review_action(
             '<div class="rounded-lg bg-emerald-50 px-3 py-2 text-sm font-semibold '
             'text-emerald-700">今年度の確認済み</div>'
         )
-    return RedirectResponse(url=safe_internal_redirect(redirect_to, "/calendar"), status_code=303)
+    return RedirectResponse(
+        url=safe_internal_redirect(redirect_to, "/calendar"), status_code=303
+    )
 
 
 @highlights_router.post("/")
@@ -435,7 +463,9 @@ def create_highlight_action(
     create_highlight(
         session,
         current_user,
-        source_type=_enum_value(HighlightSourceType, source_type, field_label="マーキング元"),
+        source_type=_enum_value(
+            HighlightSourceType, source_type, field_label="マーキング元"
+        ),
         source_id=source_id,
         excerpt=excerpt,
         origin=_enum_value(InstitutionalRecordOrigin, origin, field_label="由来"),
@@ -444,7 +474,9 @@ def create_highlight_action(
         comment=comment,
     )
     commit_with_retry(session)
-    return RedirectResponse(url=f"/meeting-notes/{int(source_id)}#markings", status_code=303)
+    return RedirectResponse(
+        url=f"/meeting-notes/{int(source_id)}#markings", status_code=303
+    )
 
 
 @highlights_router.post("/{highlight_id}/comments")
@@ -568,7 +600,9 @@ def event_series_detail(
             "series": series,
             "members": members,
             "member_labels": member_labels,
-            "linked_records": records_for_event_series(session, current_user, series_id),
+            "linked_records": records_for_event_series(
+                session, current_user, series_id
+            ),
             "target_type_options": list(EventSeriesMemberTargetType),
             "current_user": current_user,
         },

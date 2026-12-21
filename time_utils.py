@@ -3,7 +3,6 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-
 DEFAULT_LOCAL_TIMEZONE = "Asia/Tokyo"
 
 
@@ -23,7 +22,9 @@ def local_today(timezone_name: str | None = None) -> date:
     return local_now(timezone_name).date()
 
 
-def parse_local_datetime_input(value: str | None, timezone_name: str | None = None) -> datetime | None:
+def parse_local_datetime_input(
+    value: str | None, timezone_name: str | None = None
+) -> datetime | None:
     """Parse a datetime-local value and normalize it to a naive local wall-clock time."""
     cleaned = (value or "").strip()
     if not cleaned:
@@ -83,7 +84,9 @@ def _local_timezone(name: str | None = None):
         return timezone.utc
 
 
-def ensure_utc_from_local(value: datetime | None, timezone_name: str | None = None) -> datetime | None:
+def ensure_utc_from_local(
+    value: datetime | None, timezone_name: str | None = None
+) -> datetime | None:
     if value is None:
         return None
     if value.tzinfo is None:

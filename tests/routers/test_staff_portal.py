@@ -4,9 +4,10 @@ from datetime import datetime, time, timedelta
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine
+from sqlmodel import Session, SQLModel, create_engine
 
 import child_records.models  # noqa: F401
+import routers.staff_portal as portal_module
 from auth import Role
 from models import (
     AttendanceRecord,
@@ -38,7 +39,6 @@ from models import (
 )
 from plan_docs.auth_adapter import DEFAULT_NURSERY_REF
 from plan_docs.db_models import PlanDocumentRow, PlanReviewNotificationRow
-import routers.staff_portal as portal_module
 from staff_portal_service import active_assignments
 from testing_helpers import authenticate_mock_staff, configure_test_environment
 from time_utils import local_today, utc_now
@@ -83,7 +83,9 @@ class StaffPortalTests(unittest.TestCase):
         response = self.client.get("/staff/portal", follow_redirects=False)
 
         self.assertEqual(response.status_code, 303)
-        self.assertEqual(response.headers["location"], "/staff/login?redirect=/staff/portal")
+        self.assertEqual(
+            response.headers["location"], "/staff/login?redirect=/staff/portal"
+        )
 
     def test_admin_home_shows_monthly_plan_review_request(self):
         with Session(self.engine) as session:
@@ -516,7 +518,7 @@ class StaffPortalTests(unittest.TestCase):
         self.assertIn("連絡タイムライン", response.text)
         self.assertIn("本日の連絡事項です", response.text)
         self.assertNotIn("返信本文はトップに単独表示しません", response.text)
-        self.assertIn(f'/staff-rooms/threads/{parent_id}', response.text)
+        self.assertIn(f"/staff-rooms/threads/{parent_id}", response.text)
 
     def test_personal_attention_page_requires_login(self):
         response = self.client.get("/staff/attention", follow_redirects=False)

@@ -1,9 +1,10 @@
 """設定ヘルスチェックサービス (P1-1) のテスト。"""
+
 import unittest
 from datetime import date
 
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine
+from sqlmodel import Session, SQLModel, create_engine
 
 import child_records.models  # noqa: F401
 from health_check_service import run_facility_health_check
@@ -65,10 +66,14 @@ class HealthCheckServiceTests(unittest.TestCase):
         self.assertGreaterEqual(result["counts"]["critical"], 1)
         self.assertGreaterEqual(result["counts"]["warning"], 1)
 
-        critical_ids = [d["id"] for d in result["diagnostics"] if d["level"] == "critical"]
+        critical_ids = [
+            d["id"] for d in result["diagnostics"] if d["level"] == "critical"
+        ]
         self.assertIn("zengin_collector_code", critical_ids)
 
-        warning_ids = [d["id"] for d in result["diagnostics"] if d["level"] == "warning"]
+        warning_ids = [
+            d["id"] for d in result["diagnostics"] if d["level"] == "warning"
+        ]
         self.assertIn("unassigned_children", warning_ids)
         self.assertIn("fee_items_defined", warning_ids)
 
@@ -105,7 +110,13 @@ class HealthCheckServiceTests(unittest.TestCase):
             session.add(child)
 
             # 料金項目
-            fee = FeeItem(code="meal_monthly", name="月極給食費", category="meal", charge_unit="monthly", is_active=True)
+            fee = FeeItem(
+                code="meal_monthly",
+                name="月極給食費",
+                category="meal",
+                charge_unit="monthly",
+                is_active=True,
+            )
             session.add(fee)
 
             # 施設設定
@@ -132,8 +143,9 @@ class HealthCheckServiceTests(unittest.TestCase):
         """HTTP GET /settings/health-check および /settings/health-check/api の検証。"""
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
-        from auth import Role, StaffUser
+
         import routers.settings as settings_router_module
+        from auth import Role, StaffUser
 
         app = FastAPI()
         app.include_router(settings_router_module.router)
@@ -147,8 +159,12 @@ class HealthCheckServiceTests(unittest.TestCase):
         def override_get_current_staff_user():
             return admin_user
 
-        app.dependency_overrides[settings_router_module.get_session] = override_get_session
-        app.dependency_overrides[settings_router_module.get_current_staff_user] = override_get_current_staff_user
+        app.dependency_overrides[settings_router_module.get_session] = (
+            override_get_session
+        )
+        app.dependency_overrides[settings_router_module.get_current_staff_user] = (
+            override_get_current_staff_user
+        )
 
         client = TestClient(app)
 

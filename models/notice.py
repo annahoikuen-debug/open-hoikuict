@@ -3,6 +3,7 @@
 `models.py` から領域別に切り出した第1弾（改善案7 / 15ステップ計画 Step 13）。
 公開名は `models/__init__.py` 経由で `from models import X` として引き続き使える。
 """
+
 from datetime import datetime
 from enum import Enum
 from typing import TYPE_CHECKING, List, Optional
@@ -74,7 +75,9 @@ class Notice(SQLModel, table=True):
     targets: List["NoticeTarget"] = Relationship(back_populates="notice")
     reads: List["NoticeRead"] = Relationship(back_populates="notice")
     attachments: List["NoticeAttachment"] = Relationship(back_populates="notice")
-    workflow_actions: List["NoticeWorkflowAction"] = Relationship(back_populates="notice")
+    workflow_actions: List["NoticeWorkflowAction"] = Relationship(
+        back_populates="notice"
+    )
 
 
 class NoticeAttachment(SQLModel, table=True):
@@ -132,7 +135,11 @@ class NoticeTarget(SQLModel, table=True):
 
 class NoticeRead(SQLModel, table=True):
     __tablename__ = "notice_reads"
-    __table_args__ = (UniqueConstraint("notice_id", "parent_account_id", name="uq_notice_parent_read"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "notice_id", "parent_account_id", name="uq_notice_parent_read"
+        ),
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     notice_id: int = Field(foreign_key="notices.id", index=True)
@@ -140,4 +147,6 @@ class NoticeRead(SQLModel, table=True):
     read_at: datetime = Field(default_factory=utc_now)
 
     notice: Optional[Notice] = Relationship(back_populates="reads")
-    parent_account: Optional["ParentAccount"] = Relationship(back_populates="notice_reads")
+    parent_account: Optional["ParentAccount"] = Relationship(
+        back_populates="notice_reads"
+    )

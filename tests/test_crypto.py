@@ -1,4 +1,5 @@
 """機微情報（銀行口座番号・児童医療情報）の AES-256-GCM At-Rest 暗号化テスト。"""
+
 from __future__ import annotations
 
 import unittest
@@ -9,7 +10,13 @@ import pytest
 from sqlalchemy import text
 from sqlmodel import Session
 
-from models.core import Child, ChildHealthProfile, Classroom, Family, FamilyBillingProfile
+from models.core import (
+    Child,
+    ChildHealthProfile,
+    Classroom,
+    Family,
+    FamilyBillingProfile,
+)
 from security.crypto import (
     ENCRYPTION_PREFIX,
     decrypt_string,
@@ -55,7 +62,11 @@ class CryptoUnitTests(unittest.TestCase):
         assert encrypted is not None
         # ペイロード先頭側（プレフィックス直後）の1文字をビット反転改ざん
         idx = len(ENCRYPTION_PREFIX) + 1
-        corrupted = encrypted[:idx] + ("A" if encrypted[idx] != "A" else "B") + encrypted[idx + 1:]
+        corrupted = (
+            encrypted[:idx]
+            + ("A" if encrypted[idx] != "A" else "B")
+            + encrypted[idx + 1 :]
+        )
         with pytest.raises(ValueError, match="復号に失敗しました"):
             decrypt_string(corrupted)
 
@@ -90,7 +101,8 @@ class AtRestEncryptionTests(unittest.TestCase):
     """SQLModel / DB 経由での At-Rest カラム暗号化の統合テスト。"""
 
     def setUp(self):
-        from database import engine, create_db_and_tables
+        from database import create_db_and_tables, engine
+
         create_db_and_tables()
         self.engine = engine
 
@@ -132,7 +144,9 @@ class AtRestEncryptionTests(unittest.TestCase):
         # 2. Raw SQL で DB から直接取得: DB 内部には暗号文（v1:...）として記録され、平文が漏洩していないこと
         with self.engine.connect() as conn:
             row = conn.execute(
-                text("SELECT account_number FROM family_billing_profiles WHERE id = :id"),
+                text(
+                    "SELECT account_number FROM family_billing_profiles WHERE id = :id"
+                ),
                 {"id": profile_id},
             ).fetchone()
             assert row is not None
@@ -192,7 +206,9 @@ class AtRestEncryptionTests(unittest.TestCase):
         # 2. Raw SQL で直接取得: 暗号化されていること
         with self.engine.connect() as conn:
             row = conn.execute(
-                text("SELECT medical_history FROM child_health_profiles WHERE id = :id"),
+                text(
+                    "SELECT medical_history FROM child_health_profiles WHERE id = :id"
+                ),
                 {"id": health_id},
             ).fetchone()
             assert row is not None

@@ -7,8 +7,9 @@ from uuid import UUID, uuid4
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
+import child_records.router as child_records_router
 from auth import Role, StaffUser
 from child_records.models import ChildRecordSettingVersion
 from child_records.router import progress_router, router, settings_router
@@ -18,7 +19,6 @@ from child_records.settings import (
     save_child_record_settings_version,
     update_custom_field_definitions,
 )
-import child_records.router as child_records_router
 from models import Child, ChildStatus, Classroom
 
 
@@ -43,10 +43,12 @@ class ChildRecordCustomFieldTests(unittest.TestCase):
         def override_current_user():
             return self.current_user
 
-        self.app.dependency_overrides[child_records_router.get_session] = override_get_session
-        self.app.dependency_overrides[
-            child_records_router.get_current_staff_user
-        ] = override_current_user
+        self.app.dependency_overrides[child_records_router.get_session] = (
+            override_get_session
+        )
+        self.app.dependency_overrides[child_records_router.get_current_staff_user] = (
+            override_current_user
+        )
         self.client = TestClient(self.app)
 
         with Session(self.engine) as session:
@@ -120,7 +122,9 @@ class ChildRecordCustomFieldTests(unittest.TestCase):
 
     def test_settings_save_concurrent_update_returns_409(self):
         data = self._settings_form_data()
-        r1 = self.client.post("/settings/child-records", data=data, follow_redirects=False)
+        r1 = self.client.post(
+            "/settings/child-records", data=data, follow_redirects=False
+        )
         self.assertEqual(r1.status_code, 303)
         with Session(self.engine) as session:
             setting = session.exec(select(ChildRecordSettingVersion)).one()

@@ -10,7 +10,6 @@ from uuid import uuid4
 
 from fastapi import UploadFile
 
-
 NOTICE_UPLOAD_ROOT = Path("storage") / "notice_attachments"
 NOTICE_MAX_FILE_SIZE = 10 * 1024 * 1024
 NOTICE_MAX_ATTACHMENTS = 5
@@ -136,12 +135,15 @@ class _NoticeHtmlSanitizer(HTMLParser):
                 color = _safe_color(raw_value)
                 if color:
                     safe_attrs.append(("color", color))
-            elif tag == "font" and name == "size" and raw_value in {"1", "2", "3", "4", "5", "6", "7"}:
+            elif (
+                tag == "font"
+                and name == "size"
+                and raw_value in {"1", "2", "3", "4", "5", "6", "7"}
+            ):
                 safe_attrs.append(("size", raw_value))
 
         serialized_attrs = "".join(
-            f' {name}="{html.escape(value, quote=True)}"'
-            for name, value in safe_attrs
+            f' {name}="{html.escape(value, quote=True)}"' for name, value in safe_attrs
         )
         self.output.append(f"<{tag}{serialized_attrs}>")
         if tag not in _VOID_TAGS:
@@ -180,14 +182,28 @@ class _NoticeTextExtractor(HTMLParser):
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag.lower() in _SUPPRESSED_TAGS:
             self.suppressed_depth += 1
-        elif not self.suppressed_depth and tag.lower() in {"br", "div", "h2", "h3", "li", "p"}:
+        elif not self.suppressed_depth and tag.lower() in {
+            "br",
+            "div",
+            "h2",
+            "h3",
+            "li",
+            "p",
+        }:
             self.parts.append("\n")
 
     def handle_endtag(self, tag: str) -> None:
         if tag.lower() in _SUPPRESSED_TAGS:
             if self.suppressed_depth:
                 self.suppressed_depth -= 1
-        elif not self.suppressed_depth and tag.lower() in {"blockquote", "div", "h2", "h3", "li", "p"}:
+        elif not self.suppressed_depth and tag.lower() in {
+            "blockquote",
+            "div",
+            "h2",
+            "h3",
+            "li",
+            "p",
+        }:
             self.parts.append("\n")
 
     def handle_data(self, data: str) -> None:
@@ -267,7 +283,9 @@ def store_notice_uploads(
             (NOTICE_UPLOAD_ROOT / storage_name).write_bytes(content)
             stored.append(
                 StoredNoticeAttachment(
-                    original_filename=_safe_original_filename(upload.filename or "attachment"),
+                    original_filename=_safe_original_filename(
+                        upload.filename or "attachment"
+                    ),
                     storage_path=storage_name,
                     content_type=content_type,
                     file_size=len(content),

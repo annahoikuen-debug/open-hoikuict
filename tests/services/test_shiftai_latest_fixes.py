@@ -5,9 +5,9 @@ from shiftai.domain import (
     Contract,
     EmploymentType,
     Role,
-    StaffMember,
     SolveResult,
     SolveStatus,
+    StaffMember,
     Violation,
     qualified_count,
 )

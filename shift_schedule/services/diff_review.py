@@ -6,8 +6,6 @@
 
 from __future__ import annotations
 
-from database import commit_with_retry
-
 import json
 from collections.abc import Sequence
 from datetime import date
@@ -15,8 +13,9 @@ from typing import Any, Optional
 
 from sqlmodel import Session, col, delete, select
 
-from shift_schedule.db_models import ShiftPlanCells, ShiftPlanProposals, ShiftPlans
+from database import commit_with_retry
 from rust_core_bridge import get_core as _get_rust_core
+from shift_schedule.db_models import ShiftPlanCells, ShiftPlanProposals, ShiftPlans
 from time_utils import utc_now
 
 
@@ -48,7 +47,9 @@ def compute_plan_diff(
                     for c in proposal_cells
                 ],
             }
-            raw = core.shift_ops_compute_plan_diff_json(json.dumps(payload, ensure_ascii=False))
+            raw = core.shift_ops_compute_plan_diff_json(
+                json.dumps(payload, ensure_ascii=False)
+            )
             data = json.loads(raw)
             return {
                 "summary": {
@@ -101,9 +102,16 @@ def compute_plan_diff(
             "new_state": new_state,
         }
 
-        if old_state in ("OFF", "unspecified") and new_state in ("WORK", "BREAK", "specified"):
+        if old_state in ("OFF", "unspecified") and new_state in (
+            "WORK",
+            "BREAK",
+            "specified",
+        ):
             added.append(item)
-        elif old_state in ("WORK", "BREAK", "specified") and new_state in ("OFF", "unspecified"):
+        elif old_state in ("WORK", "BREAK", "specified") and new_state in (
+            "OFF",
+            "unspecified",
+        ):
             removed.append(item)
         else:
             modified.append(item)
@@ -151,7 +159,9 @@ def create_proposal(
     cells_payload = [
         {
             "staff_user_id": str(c.staff_user_id),
-            "target_date": c.target_date.isoformat() if isinstance(c.target_date, date) else str(c.target_date),
+            "target_date": c.target_date.isoformat()
+            if isinstance(c.target_date, date)
+            else str(c.target_date),
             "slot_label": c.slot_label,
             "cell_state": c.cell_state,
             "is_pinned": c.is_pinned,
@@ -186,7 +196,9 @@ def apply_proposal(session: Session, proposal_id: int) -> int:
     if proposal.status != "pending":
         raise ValueError(f"Proposal {proposal_id} has already been {proposal.status}")
 
-    plan = session.exec(select(ShiftPlans).where(ShiftPlans.id == proposal.plan_id)).first()
+    plan = session.exec(
+        select(ShiftPlans).where(ShiftPlans.id == proposal.plan_id)
+    ).first()
     if not plan:
         raise ValueError(f"Plan {proposal.plan_id} not found")
 
@@ -214,6 +226,7 @@ def apply_proposal(session: Session, proposal_id: int) -> int:
 
     applied_count = 0
     from datetime import datetime as dtt
+
     for c_dict in cells_data:
         key = (c_dict["staff_user_id"], c_dict["target_date"], c_dict["slot_label"])
         if key in pinned_keys:

@@ -63,7 +63,7 @@ def _create_test_app() -> FastAPI:
         return HTMLResponse(
             content=(
                 "<!DOCTYPE html><html><head>"
-                '<style>body { margin: 0; }</style>'
+                "<style>body { margin: 0; }</style>"
                 "<script>document.title = 'Parent Portal';</script>"
                 "</head><body>Parent Portal</body></html>"
             )
@@ -138,7 +138,9 @@ def test_ui_security_headers_all_pages_consistent() -> None:
         for path in paths:
             headers = client.get(path).headers
             assert headers.get("x-frame-options") == "DENY", f"Failed for {path}"
-            assert headers.get("x-content-type-options") == "nosniff", f"Failed for {path}"
+            assert headers.get("x-content-type-options") == "nosniff", (
+                f"Failed for {path}"
+            )
             csp = headers.get("content-security-policy")
             assert csp is not None, f"No CSP for {path}"
             assert "default-src 'self'" in csp, f"No default-src 'self' for {path}"

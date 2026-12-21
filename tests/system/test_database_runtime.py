@@ -23,9 +23,15 @@ class DatabaseRuntimeTests(unittest.TestCase):
                 with patch.object(database, "engine", engine):
                     database._enable_sqlite_wal()
                     with engine.connect() as connection:
-                        journal_mode = connection.execute(text("PRAGMA journal_mode")).scalar_one()
-                        foreign_keys = connection.execute(text("PRAGMA foreign_keys")).scalar_one()
-                        busy_timeout = connection.execute(text("PRAGMA busy_timeout")).scalar_one()
+                        journal_mode = connection.execute(
+                            text("PRAGMA journal_mode")
+                        ).scalar_one()
+                        foreign_keys = connection.execute(
+                            text("PRAGMA foreign_keys")
+                        ).scalar_one()
+                        busy_timeout = connection.execute(
+                            text("PRAGMA busy_timeout")
+                        ).scalar_one()
                 self.assertEqual(str(journal_mode).lower(), "wal")
                 self.assertEqual(foreign_keys, 1)
                 self.assertEqual(busy_timeout, 30000)
@@ -110,13 +116,17 @@ class DatabaseRuntimeTests(unittest.TestCase):
                         parent_delivery_columns = {
                             row[1]
                             for row in connection.execute(
-                                text("PRAGMA table_info(parent_notification_deliveries)")
+                                text(
+                                    "PRAGMA table_info(parent_notification_deliveries)"
+                                )
                             )
                         }
                         table_names = {
                             row[0]
                             for row in connection.execute(
-                                text("SELECT name FROM sqlite_master WHERE type = 'table'")
+                                text(
+                                    "SELECT name FROM sqlite_master WHERE type = 'table'"
+                                )
                             )
                         }
                 self.assertIn("submitted_at", export_columns)
@@ -165,7 +175,9 @@ class DatabaseRuntimeTests(unittest.TestCase):
             finally:
                 engine.dispose()
 
-    def test_health_profile_migration_adds_priority_items_and_backfills_equivalent_data(self):
+    def test_health_profile_migration_adds_priority_items_and_backfills_equivalent_data(
+        self,
+    ):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "legacy-health.db"
             raw = sqlite3.connect(path)
@@ -225,7 +237,9 @@ class DatabaseRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "legacy-guardian.db"
             raw = sqlite3.connect(path)
-            raw.execute("CREATE TABLE guardians (id INTEGER PRIMARY KEY, phone VARCHAR)")
+            raw.execute(
+                "CREATE TABLE guardians (id INTEGER PRIMARY KEY, phone VARCHAR)"
+            )
             raw.commit()
             raw.close()
 

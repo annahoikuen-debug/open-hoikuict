@@ -13,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session
 
-from database import engine, create_db_and_tables
+from database import create_db_and_tables, engine
 from main import app
 from models import Child, ChildSex, ChildStatus, User
 from shift_schedule.contracts import PlanStatus
@@ -30,8 +30,8 @@ from shift_schedule.store import SqlModelShiftRepository
 
 @pytest.fixture
 def test_client():
-    from testing_helpers import authenticate_mock_staff
     from auth import Role
+    from testing_helpers import authenticate_mock_staff
 
     c = TestClient(app, base_url="https://testserver")
     authenticate_mock_staff(c, role=Role.ADMIN)
@@ -118,7 +118,7 @@ def test_realtime_replan_fast_heuristic():
 
         # 既存セルをシード（A先生とB先生が出勤中、C先生は公休）
         slot_labels = [
-            f"{h:02d}:{m:02d}-{(h + (m + 30)//60):02d}:{(m + 30)%60:02d}"
+            f"{h:02d}:{m:02d}-{(h + (m + 30) // 60):02d}:{(m + 30) % 60:02d}"
             for h in range(8, 18)
             for m in (0, 30)
         ]

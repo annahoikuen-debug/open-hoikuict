@@ -24,7 +24,9 @@ class TestShiftServerlessE2E(unittest.TestCase):
         """サーバーレス未設定時に execute_via_serverless_if_available が None を返しフォールバックすること"""
         with patch.dict(os.environ, {"HOIKUICT_SERVERLESS_SOLVER_URL": ""}):
             import importlib
+
             import shift_schedule.services.serverless_client as sc
+
             importlib.reload(sc)
 
             self.assertFalse(sc.is_serverless_configured())
@@ -39,13 +41,15 @@ class TestShiftServerlessE2E(unittest.TestCase):
     def test_serverless_mock_success_returns_solver_result(self):
         """サーバーレスAPIが正常応答した場合に SolveResult 互換オブジェクトへ正しく復元されること"""
         from datetime import date
+
+        from shiftai.monthly import SolveStatus
+
         from serverless_solver.schema import (
             ComplianceReportSchema,
             ScoreReportSchema,
             ShiftSlotSchema,
             ShiftSolveResponse,
         )
-        from shiftai.monthly import SolveStatus
 
         mock_resp = ShiftSolveResponse(
             status="OPTIMAL",
@@ -83,7 +87,9 @@ class TestShiftServerlessE2E(unittest.TestCase):
             },
         ):
             import importlib
+
             import shift_schedule.services.serverless_client as sc
+
             importlib.reload(sc)
 
             with patch.object(sc, "call_serverless_solve", return_value=mock_resp):

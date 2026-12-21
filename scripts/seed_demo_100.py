@@ -12,28 +12,61 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import inspect, text
-from sqlmodel import SQLModel, Session, select
+from sqlmodel import Session, SQLModel, select
 
-from child_profile_changes import build_child_profile_change_details, resolve_child_profile_change_payload
+from child_profile_changes import (
+    build_child_profile_change_details,
+    resolve_child_profile_change_payload,
+)
 from child_profile_history import ensure_initial_child_profile_history
 from database import create_db_and_tables, engine
 from demo_data_generation import demo_attendance_range, seed_dynamic_demo_data
 from extended_care_fee_service import recalculate_period
 from models import (
-    AttendanceAlarmHistory, AttendanceAlarmState, AttendanceRecord,
-    AttendanceVerification, AttendanceVerificationHistory, Calendar,
-    CalendarMember, CalendarUserPreference, Child, ChildAllergy, DailyContactEntry,
-    ChildHealthProfile, ChildProfileChangeRequest, Classroom, Event,
-    CareNeedReason, CareTimeCategory, ChildCareCertification, ChildCareNeedReason,
-    ExtendedCareCalculationSetting, ExtendedCareCharge, ExtendedCareChargeStatus, ExtendedCareFeeRule,
-    Family, Guardian, HealthCheckRecord, Message, Notice, NoticeRead,
-    NoticeTarget, ParentAccount, ParentChildLink, ProfileChangeNotification,
-    Survey, SurveyAnswer, SurveyQuestion, SurveyQuestionOption,
-    SurveyResponse, SurveyTarget, User,
     USER_SOURCE_WEB_DEMO,
+    AttendanceAlarmHistory,
+    AttendanceAlarmState,
+    AttendanceRecord,
+    AttendanceVerification,
+    AttendanceVerificationHistory,
+    Calendar,
+    CalendarMember,
+    CalendarUserPreference,
+    CareNeedReason,
+    CareTimeCategory,
+    Child,
+    ChildAllergy,
+    ChildCareCertification,
+    ChildCareNeedReason,
+    ChildHealthProfile,
+    ChildProfileChangeRequest,
+    Classroom,
+    DailyContactEntry,
+    Event,
+    ExtendedCareCalculationSetting,
+    ExtendedCareCharge,
+    ExtendedCareChargeStatus,
+    ExtendedCareFeeRule,
+    Family,
+    Guardian,
+    HealthCheckRecord,
+    Message,
+    Notice,
+    NoticeRead,
+    NoticeTarget,
+    ParentAccount,
+    ParentChildLink,
+    ProfileChangeNotification,
+    Survey,
+    SurveyAnswer,
+    SurveyQuestion,
+    SurveyQuestionOption,
+    SurveyResponse,
+    SurveyTarget,
+    User,
 )
-from time_utils import local_today
 from scripts.materialize_demo_identity_scenarios import FOREIGN_SCENARIO_FAMILY_IDS
+from time_utils import local_today
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 CSV_DIR = BASE_DIR / "demo_data" / "full"
@@ -87,43 +120,135 @@ DYNAMIC_DEMO_TABLES = {
 }
 
 DATE_FIELDS = {
-    "birth_date", "enrollment_date", "withdrawal_date", "target_date", "attendance_date",
-    "diagnosis_date", "source_document_date", "valid_until", "checked_at", "value_date",
-    "effective_from", "effective_to",
+    "birth_date",
+    "enrollment_date",
+    "withdrawal_date",
+    "target_date",
+    "attendance_date",
+    "diagnosis_date",
+    "source_document_date",
+    "valid_until",
+    "checked_at",
+    "value_date",
+    "effective_from",
+    "effective_to",
 }
 DATETIME_FIELDS = {
-    "created_at", "updated_at", "invited_at", "last_login_at", "submitted_at", "reviewed_at",
-    "read_at", "publish_start_at", "publish_end_at", "check_in_at", "check_out_at", "evaluated_at",
-    "opens_at", "closes_at", "start_at", "end_at", "split_from_original_start_at",
-    "charge_start_at", "actual_check_out_at", "confirmed_at",
+    "created_at",
+    "updated_at",
+    "invited_at",
+    "last_login_at",
+    "submitted_at",
+    "reviewed_at",
+    "read_at",
+    "publish_start_at",
+    "publish_end_at",
+    "check_in_at",
+    "check_out_at",
+    "evaluated_at",
+    "opens_at",
+    "closes_at",
+    "start_at",
+    "end_at",
+    "split_from_original_start_at",
+    "charge_start_at",
+    "actual_check_out_at",
+    "confirmed_at",
 }
 UUID_FIELDS = {
-    "id", "default_calendar_id", "owner_user_id", "calendar_id", "user_id", "actor_user_id",
-    "created_by_user_id", "recurrence_rule_id", "split_from_event_id", "staff_user_id",
-    "created_by_staff_user_id", "submitted_by_staff_user_id",
+    "id",
+    "default_calendar_id",
+    "owner_user_id",
+    "calendar_id",
+    "user_id",
+    "actor_user_id",
+    "created_by_user_id",
+    "recurrence_rule_id",
+    "split_from_event_id",
+    "staff_user_id",
+    "created_by_staff_user_id",
+    "submitted_by_staff_user_id",
 }
 JSON_FIELDS = {
-    "shared_profile", "extra_data", "reasons", "change_details", "request_data", "value_option_ids",
+    "shared_profile",
+    "extra_data",
+    "reasons",
+    "change_details",
+    "request_data",
+    "value_option_ids",
 }
 BOOL_FIELDS = {
-    "is_primary_contact", "diagnosis_confirmed", "removal_required", "is_active", "requires_medical_care",
-    "epipen_required", "sids_risk_flag", "has_allergy", "has_epipen", "has_anaphylaxis",
-    "has_febrile_seizure", "has_nursemaids_elbow", "has_medication", "breastfed",
-    "requires_followup", "is_calendar_admin", "can_manage_child_records",
+    "is_primary_contact",
+    "diagnosis_confirmed",
+    "removal_required",
+    "is_active",
+    "requires_medical_care",
+    "epipen_required",
+    "sids_risk_flag",
+    "has_allergy",
+    "has_epipen",
+    "has_anaphylaxis",
+    "has_febrile_seizure",
+    "has_nursemaids_elbow",
+    "has_medication",
+    "breastfed",
+    "requires_followup",
+    "is_calendar_admin",
+    "can_manage_child_records",
     "can_manage_billing_accounts",
-    "is_primary", "is_archived", "is_visible", "is_all_day", "is_deleted", "is_read",
-    "is_required", "value_bool",
+    "is_primary",
+    "is_archived",
+    "is_visible",
+    "is_all_day",
+    "is_deleted",
+    "is_read",
+    "is_required",
+    "value_bool",
 }
 INT_FIELDS = {
-    "id", "display_order", "child_id", "classroom_id", "family_id", "older_sibling_id", "order",
-    "parent_account_id", "parent_child_link_id", "notice_id", "survey_id", "question_id", "answer_id",
-    "created_by_parent_account_id", "submitted_by_parent_account_id", "staff_sort_order", "heart_rate",
-    "respiratory_rate", "created_count", "updated_count", "skipped_count", "error_count", "room_id",
-    "parent_message_id", "value_scale", "attendance_record_id", "rule_id",
-    "grace_minutes", "rounding_minutes", "unit_price", "daily_cap_amount", "extended_minutes",
-    "billable_units", "auto_amount", "adjustment_amount", "final_amount",
+    "id",
+    "display_order",
+    "child_id",
+    "classroom_id",
+    "family_id",
+    "older_sibling_id",
+    "order",
+    "parent_account_id",
+    "parent_child_link_id",
+    "notice_id",
+    "survey_id",
+    "question_id",
+    "answer_id",
+    "created_by_parent_account_id",
+    "submitted_by_parent_account_id",
+    "staff_sort_order",
+    "heart_rate",
+    "respiratory_rate",
+    "created_count",
+    "updated_count",
+    "skipped_count",
+    "error_count",
+    "room_id",
+    "parent_message_id",
+    "value_scale",
+    "attendance_record_id",
+    "rule_id",
+    "grace_minutes",
+    "rounding_minutes",
+    "unit_price",
+    "daily_cap_amount",
+    "extended_minutes",
+    "billable_units",
+    "auto_amount",
+    "adjustment_amount",
+    "final_amount",
 }
-FLOAT_FIELDS = {"height_cm", "weight_kg", "head_circumference_cm", "chest_circumference_cm"}
+FLOAT_FIELDS = {
+    "height_cm",
+    "weight_kg",
+    "head_circumference_cm",
+    "chest_circumference_cm",
+}
 GUARDIAN_PROFILE_FIELDS = (
     "order",
     "last_name",
@@ -139,8 +264,13 @@ GUARDIAN_PROFILE_FIELDS = (
 
 # Fields named id in UUID models must parse as UUID, not int.
 UUID_MODEL_TABLES = {
-    "users", "calendars", "calendar_members", "calendar_user_preferences", "events",
+    "users",
+    "calendars",
+    "calendar_members",
+    "calendar_user_preferences",
+    "events",
 }
+
 
 def parse_value(table: str, key: str, value: str) -> Any:
     if value == "":
@@ -243,11 +373,15 @@ def validate_demo_identity_scenarios() -> dict[str, int | float]:
     if mixed_family_count < 2:
         raise ValueError(f"カナ・英字混在家庭は2件以上必要です: {mixed_family_count}")
     if sibling_family_count < 2:
-        raise ValueError(f"外国籍想定の兄弟家庭は2件以上必要です: {sibling_family_count}")
+        raise ValueError(
+            f"外国籍想定の兄弟家庭は2件以上必要です: {sibling_family_count}"
+        )
 
     return {
         "foreign_scenario_families": len(latin_family_ids),
-        "foreign_scenario_percentage": round(len(latin_family_ids) / len(families) * 100, 1),
+        "foreign_scenario_percentage": round(
+            len(latin_family_ids) / len(families) * 100, 1
+        ),
         "mixed_name_type_families": mixed_family_count,
         "foreign_sibling_families": sibling_family_count,
         "latin_children": sum(
@@ -258,6 +392,7 @@ def validate_demo_identity_scenarios() -> dict[str, int | float]:
         ),
     }
 
+
 def load_rows(table: str) -> list[dict[str, Any]]:
     path = CSV_DIR / f"{table}.csv"
     if not path.exists():
@@ -265,7 +400,11 @@ def load_rows(table: str) -> list[dict[str, Any]]:
     with path.open("r", encoding="utf-8-sig", newline="") as f:
         reader = csv.DictReader(f)
         rows = [
-            {key: parse_value(table, key, value) for key, value in row.items() if value != ""}
+            {
+                key: parse_value(table, key, value)
+                for key, value in row.items()
+                if value != ""
+            }
             for row in reader
         ]
     validate_name_duplicates(table, rows)
@@ -293,15 +432,13 @@ def build_family_guardian_profiles() -> dict[int, list[dict[str, Any]]]:
             continue
         seen_identities.add(identity)
         profiles_by_family.setdefault(family_id, []).append(
-            {
-                field: guardian.get(field, "")
-                for field in GUARDIAN_PROFILE_FIELDS
-            }
+            {field: guardian.get(field, "") for field in GUARDIAN_PROFILE_FIELDS}
         )
 
     for profiles in profiles_by_family.values():
         profiles.sort(key=lambda profile: int(profile.get("order", 99)))
     return profiles_by_family
+
 
 def wipe_all(session: Session) -> None:
     # --wipe-all is intended to rebuild a disposable local/demo database.  Use
@@ -389,7 +526,9 @@ def seed_extended_care_demo_data(
         certification = ChildCareCertification(
             child_id=child.id,
             care_time_category=(
-                CareTimeCategory.short if child.id % 3 == 0 else CareTimeCategory.standard
+                CareTimeCategory.short
+                if child.id % 3 == 0
+                else CareTimeCategory.standard
             ),
             effective_from=start_date,
             created_by_name="デモデータ",
@@ -425,7 +564,9 @@ def seed_extended_care_demo_data(
         if charge.auto_amount <= 0:
             continue
 
-        confirmed_at = (charge.actual_check_out_at or charge.charge_start_at) + timedelta(minutes=8)
+        confirmed_at = (
+            charge.actual_check_out_at or charge.charge_start_at
+        ) + timedelta(minutes=8)
         if charge.attendance_record_id % 29 == 0:
             charge.status = ExtendedCareChargeStatus.excluded
             charge.adjustment_amount = -charge.auto_amount
@@ -504,10 +645,14 @@ def seed(wipe: bool = False) -> dict[str, int | float]:
                     child = session.get(Child, row["child_id"])
                     if not child:
                         continue
-                    payload = resolve_child_profile_change_payload(child, row.get("request_data"))
+                    payload = resolve_child_profile_change_payload(
+                        child, row.get("request_data")
+                    )
                     if payload:
                         row["request_data"] = payload
-                        row["change_details"] = build_child_profile_change_details(child, payload)
+                        row["change_details"] = build_child_profile_change_details(
+                            child, payload
+                        )
             for row in rows:
                 session.add(model(**row))
             counts[table] = len(rows)
@@ -531,15 +676,24 @@ def seed(wipe: bool = False) -> dict[str, int | float]:
         counts.update(identity_summary)
         children = session.exec(select(Child).order_by(Child.id)).all()
         for child in children:
-            ensure_initial_child_profile_history(session, child, actor_name="デモデータ")
+            ensure_initial_child_profile_history(
+                session, child, actor_name="デモデータ"
+            )
         counts["child_profile_histories"] = len(children)
         session.commit()
         session.exec(text("PRAGMA foreign_keys=ON"))
     return counts
 
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Seed open-hoikuict with a 100-child realistic demo dataset.")
-    parser.add_argument("--wipe-all", action="store_true", help="Delete all existing rows in supported demo tables before seeding. Use only for local/demo DBs.")
+    parser = argparse.ArgumentParser(
+        description="Seed open-hoikuict with a 100-child realistic demo dataset."
+    )
+    parser.add_argument(
+        "--wipe-all",
+        action="store_true",
+        help="Delete all existing rows in supported demo tables before seeding. Use only for local/demo DBs.",
+    )
     args = parser.parse_args()
     try:
         counts = seed(wipe=args.wipe_all)
@@ -550,6 +704,7 @@ def main() -> int:
     for table, count in counts.items():
         print(f"- {table}: {count}")
     return 0
+
 
 if __name__ == "__main__":
     raise SystemExit(main())

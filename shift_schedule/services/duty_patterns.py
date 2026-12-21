@@ -6,20 +6,32 @@ import calendar
 import json
 from datetime import date, time
 from typing import TYPE_CHECKING, Sequence
+
 from sqlmodel import Session, col, select
 
 from rust_core_bridge import get_core as _get_rust_core
-from ..db_models import ShiftDutyPatterns, ShiftFacilityClosedDays, ShiftFacilitySettings, StaffContracts
+
+from ..db_models import (
+    ShiftDutyPatterns,
+    ShiftFacilityClosedDays,
+    ShiftFacilitySettings,
+    StaffContracts,
+)
 
 if TYPE_CHECKING:
     from shiftai.shift_patterns import ShiftPattern
 
 
-def get_active_duty_patterns(session: Session, setting_id: int = 1) -> list[ShiftDutyPatterns]:
+def get_active_duty_patterns(
+    session: Session, setting_id: int = 1
+) -> list[ShiftDutyPatterns]:
     """園で有効な勤務パターンマスタ一覧を取得する。未登録の場合は既定パターンを生成・登録する。"""
     patterns = session.exec(
         select(ShiftDutyPatterns)
-        .where(ShiftDutyPatterns.setting_id == setting_id, col(ShiftDutyPatterns.is_active).is_(True))
+        .where(
+            ShiftDutyPatterns.setting_id == setting_id,
+            col(ShiftDutyPatterns.is_active).is_(True),
+        )
         .order_by(ShiftDutyPatterns.start_time)
     ).all()
     if patterns:
@@ -71,7 +83,9 @@ def get_active_duty_patterns(session: Session, setting_id: int = 1) -> list[Shif
     return default_defs
 
 
-def to_shiftai_patterns(duty_patterns: Sequence[ShiftDutyPatterns]) -> list[ShiftPattern]:
+def to_shiftai_patterns(
+    duty_patterns: Sequence[ShiftDutyPatterns],
+) -> list[ShiftPattern]:
     """DBの ShiftDutyPatterns を shiftai.shift_patterns.ShiftPattern のリストに変換する。"""
     from shiftai.shift_patterns import ShiftPattern
 
@@ -121,7 +135,9 @@ def match_staff_patterns(
                     for p in duty_patterns
                 ],
             }
-            raw = core.shift_ops_match_staff_patterns_json(json.dumps(payload, ensure_ascii=False))
+            raw = core.shift_ops_match_staff_patterns_json(
+                json.dumps(payload, ensure_ascii=False)
+            )
             indices = json.loads(raw).get("matched_indices", [])
             return [duty_patterns[i] for i in indices]
         except Exception:  # noqa: BLE001 - フォールバックで Python 実装を使う
@@ -162,9 +178,13 @@ def calculate_monthly_holiday_target(
         try:
             payload = {
                 "target_month": target_month,
-                "closed_days": [d.isoformat() if isinstance(d, date) else str(d) for d in closed_set],
+                "closed_days": [
+                    d.isoformat() if isinstance(d, date) else str(d) for d in closed_set
+                ],
             }
-            raw = core.shift_ops_monthly_holiday_target_json(json.dumps(payload, ensure_ascii=False))
+            raw = core.shift_ops_monthly_holiday_target_json(
+                json.dumps(payload, ensure_ascii=False)
+            )
             target = json.loads(raw).get("holiday_target")
             if isinstance(target, int):
                 return target

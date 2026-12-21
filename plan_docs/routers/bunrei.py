@@ -1,13 +1,16 @@
 from __future__ import annotations
 
-from ..services.monthly_access import require_monthly_edit, classroom_id_for_ref
-
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import RedirectResponse, Response
 
-from ..auth_adapter import DEFAULT_CLASSROOM_REFS, CurrentUser, require_can_edit, require_classroom_access
+from ..auth_adapter import (
+    DEFAULT_CLASSROOM_REFS,
+    CurrentUser,
+    require_can_edit,
+    require_classroom_access,
+)
 from ..contracts import DocumentType, annual_section_definitions
 from ..services.bunrei import (
     add_facility_example,
@@ -23,9 +26,9 @@ from ..services.bunrei import (
     monthly_candidate_groups,
     selected_examples,
 )
+from ..services.monthly_access import classroom_id_for_ref, require_monthly_edit
 from ..store import DocumentRepositoryDep
 from ..templating import render_template
-
 
 router = APIRouter(prefix="/bunrei", tags=["bunrei"])
 
@@ -40,7 +43,9 @@ def new_facility_bunrei(
 ):
     _ensure_available()
     require_can_edit(user, request)
-    age_options = sorted(set(age_class_options("月案")) | set(age_class_options("年案")))
+    age_options = sorted(
+        set(age_class_options("月案")) | set(age_class_options("年案"))
+    )
     return render_template(
         request,
         "bunrei/facility_new.html",
@@ -52,7 +57,9 @@ def new_facility_bunrei(
             "imported": imported,
             "skipped": skipped,
             "masked": masked,
-        } if imported is not None else None,
+        }
+        if imported is not None
+        else None,
     )
 
 
@@ -62,7 +69,9 @@ def facility_bunrei_csv_template(request: Request, user: CurrentUser):
     return Response(
         content=facility_import_template_csv(),
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": 'attachment; filename="facility_bunrei_template.csv"'},
+        headers={
+            "Content-Disposition": 'attachment; filename="facility_bunrei_template.csv"'
+        },
     )
 
 
@@ -72,7 +81,9 @@ def facility_bunrei_xlsx_template(request: Request, user: CurrentUser):
     return Response(
         content=facility_import_template_xlsx(),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": 'attachment; filename="facility_bunrei_template.xlsx"'},
+        headers={
+            "Content-Disposition": 'attachment; filename="facility_bunrei_template.xlsx"'
+        },
     )
 
 
@@ -122,7 +133,9 @@ async def import_facility_bunrei(
     require_can_edit(user, request)
     content = await file.read()
     if len(content) > 5 * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="5MB以下のCSVまたはExcelファイルを選択してください")
+        raise HTTPException(
+            status_code=400, detail="5MB以下のCSVまたはExcelファイルを選択してください"
+        )
     month_value = int(default_month) if default_month.isdigit() else None
     try:
         result = import_facility_examples(
@@ -165,7 +178,9 @@ def monthly_bunrei_selector(
         month_options=[4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3],
         groups=monthly_candidate_groups(age_class, month, nursery_ref=user.nursery_ref),
         total_examples=count_examples(),
-        default_classroom_ref=user.classroom_refs[0] if user.classroom_refs else DEFAULT_CLASSROOM_REFS[0],
+        default_classroom_ref=user.classroom_refs[0]
+        if user.classroom_refs
+        else DEFAULT_CLASSROOM_REFS[0],
     )
 
 
@@ -179,12 +194,22 @@ async def create_monthly_from_bunrei(
     require_can_edit(user, request)
     form = await request.form()
     target_month = str(form.get("target_month") or "2026-04")
-    classroom_ref = str(form.get("classroom_ref") or (user.classroom_refs[0] if user.classroom_refs else DEFAULT_CLASSROOM_REFS[0]))
+    classroom_ref = str(
+        form.get("classroom_ref")
+        or (
+            user.classroom_refs[0] if user.classroom_refs else DEFAULT_CLASSROOM_REFS[0]
+        )
+    )
     class_name = str(form.get("class_name") or classroom_ref).strip()
     owner_name = str(form.get("owner_name") or user.name).strip()
     require_classroom_access(user, classroom_ref)
 
-    require_monthly_edit(repository.session, user, classroom_id_for_ref(repository.session, classroom_ref), target_month)
+    require_monthly_edit(
+        repository.session,
+        user,
+        classroom_id_for_ref(repository.session, classroom_ref),
+        target_month,
+    )
     selection = {
         section_key.removeprefix("section_"): list(form.getlist(section_key))
         for section_key in form
@@ -198,8 +223,7 @@ async def create_monthly_from_bunrei(
         limit_per_section=1,
     )
     definitions = [
-        _definition(group.section_key, group.section_title)
-        for group in groups
+        _definition(group.section_key, group.section_title) for group in groups
     ]
     document = build_document_from_bunrei(
         document_type=DocumentType.MONTHLY_PLAN,
@@ -232,7 +256,9 @@ def annual_bunrei_selector(
         school_year=school_year,
         groups=annual_candidate_groups(age_class, nursery_ref=user.nursery_ref),
         total_examples=count_examples(),
-        default_classroom_ref=user.classroom_refs[0] if user.classroom_refs else DEFAULT_CLASSROOM_REFS[0],
+        default_classroom_ref=user.classroom_refs[0]
+        if user.classroom_refs
+        else DEFAULT_CLASSROOM_REFS[0],
     )
 
 
@@ -246,7 +272,12 @@ async def create_annual_from_bunrei(
     require_can_edit(user, request)
     form = await request.form()
     school_year = int(form.get("school_year") or 2026)
-    classroom_ref = str(form.get("classroom_ref") or (user.classroom_refs[0] if user.classroom_refs else DEFAULT_CLASSROOM_REFS[0]))
+    classroom_ref = str(
+        form.get("classroom_ref")
+        or (
+            user.classroom_refs[0] if user.classroom_refs else DEFAULT_CLASSROOM_REFS[0]
+        )
+    )
     class_name = str(form.get("class_name") or classroom_ref).strip()
     owner_name = str(form.get("owner_name") or user.name).strip()
     require_classroom_access(user, classroom_ref)

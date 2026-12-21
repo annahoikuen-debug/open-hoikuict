@@ -1,8 +1,9 @@
 from datetime import date, datetime
 from enum import Enum
 from typing import Any, Optional
-from sqlmodel import Field, SQLModel, Column, Relationship
+
 from sqlalchemy import JSON
+from sqlmodel import Column, Field, Relationship, SQLModel
 
 from time_utils import local_today, utc_now
 
@@ -14,26 +15,28 @@ class ChildStatus(str, Enum):
 
     @property
     def label(self):
-        return {"enrolled": "在園", "graduated": "卒園", "withdrawn": "退園"}[self.value]
+        return {"enrolled": "在園", "graduated": "卒園", "withdrawn": "退園"}[
+            self.value
+        ]
 
 
 # フィールド設定（どのカラムを表示するか）
 CHILD_FIELDS = [
-    {"key": "last_name",        "label": "姓",        "default": True},
-    {"key": "first_name",       "label": "名",        "default": True},
-    {"key": "last_name_kana",   "label": "姓（カナ）", "default": True},
-    {"key": "first_name_kana",  "label": "名（カナ）", "default": True},
-    {"key": "birth_date",       "label": "生年月日",   "default": True},
-    {"key": "age",              "label": "年齢",       "default": True},
-    {"key": "enrollment_date",  "label": "入園日",     "default": False},
-    {"key": "withdrawal_date",  "label": "退園日",     "default": False},
-    {"key": "status",           "label": "在籍",       "default": True},
-    {"key": "home_address",     "label": "自宅住所",   "default": False},
-    {"key": "home_phone",       "label": "自宅電話",   "default": False},
-    {"key": "guardians",        "label": "保護者",     "default": True},
-    {"key": "siblings",         "label": "兄弟",       "default": False},
-    {"key": "allergy",          "label": "アレルギー", "default": False},
-    {"key": "medical_notes",    "label": "医療的配慮", "default": False},
+    {"key": "last_name", "label": "姓", "default": True},
+    {"key": "first_name", "label": "名", "default": True},
+    {"key": "last_name_kana", "label": "姓（カナ）", "default": True},
+    {"key": "first_name_kana", "label": "名（カナ）", "default": True},
+    {"key": "birth_date", "label": "生年月日", "default": True},
+    {"key": "age", "label": "年齢", "default": True},
+    {"key": "enrollment_date", "label": "入園日", "default": False},
+    {"key": "withdrawal_date", "label": "退園日", "default": False},
+    {"key": "status", "label": "在籍", "default": True},
+    {"key": "home_address", "label": "自宅住所", "default": False},
+    {"key": "home_phone", "label": "自宅電話", "default": False},
+    {"key": "guardians", "label": "保護者", "default": True},
+    {"key": "siblings", "label": "兄弟", "default": False},
+    {"key": "allergy", "label": "アレルギー", "default": False},
+    {"key": "medical_notes", "label": "医療的配慮", "default": False},
 ]
 
 
@@ -60,7 +63,10 @@ class Child(SQLModel, table=True):
     older_sibling_id: Optional[int] = Field(default=None, foreign_key="children.id")
     older_sibling: Optional["Child"] = Relationship(
         back_populates="younger_siblings",
-        sa_relationship_kwargs={"foreign_keys": "[Child.older_sibling_id]", "remote_side": "[Child.id]"},
+        sa_relationship_kwargs={
+            "foreign_keys": "[Child.older_sibling_id]",
+            "remote_side": "[Child.id]",
+        },
     )
     younger_siblings: list["Child"] = Relationship(
         back_populates="older_sibling",
@@ -97,13 +103,17 @@ class Child(SQLModel, table=True):
         if key == "status":
             return self.status.label
         if key == "allergy":
-            return "、".join(self.extra_data.get("allergy", [])) if self.extra_data else ""
+            return (
+                "、".join(self.extra_data.get("allergy", [])) if self.extra_data else ""
+            )
         if key == "medical_notes":
             return self.extra_data.get("medical_notes", "") if self.extra_data else ""
         if key == "guardians":
             if not self.guardians:
                 return ""
-            return " / ".join(g.full_name for g in sorted(self.guardians, key=lambda x: x.order))
+            return " / ".join(
+                g.full_name for g in sorted(self.guardians, key=lambda x: x.order)
+            )
         if key == "siblings":
             try:
                 if self.older_sibling:
@@ -117,6 +127,7 @@ class Child(SQLModel, table=True):
 
 class Guardian(SQLModel, table=True):
     """保護者テーブル（保育所預け要件：就労時は勤務先情報）"""
+
     __tablename__ = "guardians"
 
     id: Optional[int] = Field(default=None, primary_key=True)
@@ -131,9 +142,9 @@ class Guardian(SQLModel, table=True):
     phone: Optional[str] = None  # 保護者連絡先
 
     # 就労の場合（保育所に預けている要件）
-    workplace: Optional[str] = None          # 勤務先
+    workplace: Optional[str] = None  # 勤務先
     workplace_address: Optional[str] = None  # 勤務先住所
-    workplace_phone: Optional[str] = None    # 勤務先電話番号
+    workplace_phone: Optional[str] = None  # 勤務先電話番号
 
     order: int = 1  # 1=第一保護者, 2=第二保護者
 

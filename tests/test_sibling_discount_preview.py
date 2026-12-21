@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine
+from sqlmodel import Session, SQLModel, create_engine
 
 from billing_sibling_service import evaluate_family_sibling_ranks
 from models import (
@@ -114,7 +114,13 @@ def test_audit_detects_sibling_discount_mismatch_and_passes_when_matched() -> No
         session.commit()
         session.refresh(claim)
 
-        fee = FeeItem(code="MEAL", name="給食費", category="other", charge_unit="monthly", default_amount=5000)
+        fee = FeeItem(
+            code="MEAL",
+            name="給食費",
+            category="other",
+            charge_unit="monthly",
+            default_amount=5000,
+        )
         session.add(fee)
         session.commit()
         session.refresh(fee)
@@ -155,7 +161,9 @@ def test_audit_detects_sibling_discount_mismatch_and_passes_when_matched() -> No
 
         audit2 = audit_billing_cycle(session, cycle.id)
         assert audit2["sibling_mismatch_count"] == 0
-        assert not any(w["type"] == "sibling_discount_mismatch" for w in audit2["warnings"])
+        assert not any(
+            w["type"] == "sibling_discount_mismatch" for w in audit2["warnings"]
+        )
 
 
 def test_audit_allows_manual_exemption_override_without_mismatch() -> None:
@@ -203,7 +211,13 @@ def test_audit_allows_manual_exemption_override_without_mismatch() -> None:
         session.commit()
         session.refresh(claim)
 
-        fee = FeeItem(code="MEAL2", name="給食費", category="other", charge_unit="monthly", default_amount=5000)
+        fee = FeeItem(
+            code="MEAL2",
+            name="給食費",
+            category="other",
+            charge_unit="monthly",
+            default_amount=5000,
+        )
         session.add(fee)
         session.commit()
         session.refresh(fee)
@@ -228,4 +242,6 @@ def test_permission_guidance_contains_settings_url() -> None:
     for key in PERMISSION_GUIDANCE:
         guidance = get_permission_guidance(key)
         assert guidance["settings_url"] == "/staff/permissions"
-    assert get_permission_guidance("unknown_key")["settings_url"] == "/staff/permissions"
+    assert (
+        get_permission_guidance("unknown_key")["settings_url"] == "/staff/permissions"
+    )

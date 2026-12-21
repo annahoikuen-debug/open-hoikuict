@@ -13,7 +13,7 @@ from uuid import uuid4
 import pytest
 from sqlmodel import Session
 
-from database import engine, create_db_and_tables
+from database import create_db_and_tables, engine
 from models import User
 from shift_schedule.contracts import PlanStatus
 from shift_schedule.db_models import (
@@ -128,6 +128,7 @@ def test_publish_progress_event():
     channel, message = mock_redis.publish.call_args[0]
     assert channel == SOLVER_PROGRESS_CHANNEL
     import json
+
     parsed = json.loads(message)
     assert parsed["job_id"] == 42
     assert parsed["stage"] == "STAGE_1_DAILY_PATTERNS"

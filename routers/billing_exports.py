@@ -4,12 +4,12 @@ from fastapi import APIRouter, Depends
 from sqlmodel import Session
 
 from auth import get_current_staff_user
+from database import get_session
 from zengin_service import (
     ZenginError,
     create_zengin_export,
     mark_zengin_export_submitted,
 )
-from database import get_session
 
 router = APIRouter()
 
@@ -27,7 +27,9 @@ def create_zengin_export_from_ui(
         export = create_zengin_export(session, cycle_id, created_by=current_user.name)
     except ZenginError as exc:
         return _dashboard_redirect(error=str(exc))
-    return _dashboard_redirect(message=f"Zengin出力を作成しました: export_id={export.id}")
+    return _dashboard_redirect(
+        message=f"Zengin出力を作成しました: export_id={export.id}"
+    )
 
 
 @router.post("/zengin/exports/{export_id}/mark-submitted-ui")

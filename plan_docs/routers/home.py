@@ -24,17 +24,24 @@ from ..services.review_notifications import (
 from ..store import DocumentRepositoryDep
 from ..templating import render_template
 
-
 router = APIRouter(tags=["home"])
 
 
 @router.get("/")
 def home(request: Request, user: CurrentUser, repository: DocumentRepositoryDep):
     classroom_refs = None if user.is_admin else user.classroom_refs
-    documents = repository.list(nursery_ref=user.nursery_ref, classroom_refs=classroom_refs)
-    documents = [d for d in documents if (d.monthly_sheet is None and d.annual_sheet is None) or user.actor_ref]
+    documents = repository.list(
+        nursery_ref=user.nursery_ref, classroom_refs=classroom_refs
+    )
+    documents = [
+        d
+        for d in documents
+        if (d.monthly_sheet is None and d.annual_sheet is None) or user.actor_ref
+    ]
     daily_documents = [
-        document for document in documents if document.document_type == DocumentType.DAILY_PLAN
+        document
+        for document in documents
+        if document.document_type == DocumentType.DAILY_PLAN
     ]
     daily_reflections = reflections_by_document_id(
         repository.session,

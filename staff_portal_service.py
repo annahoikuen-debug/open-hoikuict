@@ -37,7 +37,6 @@ from staff_user_service import equivalent_staff_user_ids
 from survey_service import survey_is_open, survey_matches_staff_targets
 from time_utils import ensure_utc_from_local
 
-
 WEEKDAY_LABELS = ("月", "火", "水", "木", "金", "土", "日")
 ABSENT_STATUSES = {
     AttendanceVerificationStatus.private_absent,
@@ -137,7 +136,9 @@ def active_assignments(
     ).all()
     classrooms = {
         item.id: item
-        for item in session.exec(select(Classroom).order_by(Classroom.display_order, Classroom.id)).all()
+        for item in session.exec(
+            select(Classroom).order_by(Classroom.display_order, Classroom.id)
+        ).all()
         if item.id is not None
     }
     return [
@@ -173,7 +174,9 @@ def build_schedule_items(
 ) -> tuple[list[ScheduleItem], int]:
     contexts = [
         item
-        for item in list_calendar_contexts(session, staff_user.id, include_archived=False)
+        for item in list_calendar_contexts(
+            session, staff_user.id, include_archived=False
+        )
     ]
     occurrences = list_occurrences(
         session,
@@ -210,7 +213,9 @@ def build_schedule_items(
         result.append(
             ScheduleItem(
                 title=occurrence.display_title,
-                time_label="終日" if occurrence.is_all_day else local_start.strftime("%H:%M"),
+                time_label="終日"
+                if occurrence.is_all_day
+                else local_start.strftime("%H:%M"),
                 calendar_name=occurrence.calendar.name,
                 calendar_color=occurrence.calendar.color,
                 state=state,
@@ -289,17 +294,28 @@ def build_attendance_summaries(
         verification = verification_by_child.get(child.id)
         alarm = alarm_by_child.get(child.id)
         is_absent = bool(verification and verification.status in ABSENT_STATUSES)
-        is_unknown = verification is None or verification.status == AttendanceVerificationStatus.unknown
+        is_unknown = (
+            verification is None
+            or verification.status == AttendanceVerificationStatus.unknown
+        )
         has_check_in = bool(record and record.check_in_at is not None)
-        has_check_out = bool(record and record.check_in_at is not None and record.check_out_at is not None)
-        visually_present = bool(verification and verification.status == AttendanceVerificationStatus.present)
+        has_check_out = bool(
+            record
+            and record.check_in_at is not None
+            and record.check_out_at is not None
+        )
+        visually_present = bool(
+            verification and verification.status == AttendanceVerificationStatus.present
+        )
         has_arrived = has_check_in or visually_present
         needs_attention = bool(alarm and alarm.is_active) or is_unknown
 
         summary.enrolled_count += 1
         summary.checked_in_count += int(has_arrived)
         summary.checked_out_count += int(has_check_out)
-        summary.present_count += int(has_arrived and not has_check_out and not is_absent)
+        summary.present_count += int(
+            has_arrived and not has_check_out and not is_absent
+        )
         summary.absent_count += int(is_absent)
         summary.not_checked_in_count += int(not has_arrived and not is_absent)
         summary.attention_count += int(needs_attention)
@@ -309,7 +325,9 @@ def build_attendance_summaries(
         if needs_attention and (
             attention_limit is None or len(summary.attention_items) < attention_limit
         ):
-            reasons = alarm_reason_labels(alarm.reasons if alarm and alarm.is_active else None)
+            reasons = alarm_reason_labels(
+                alarm.reasons if alarm and alarm.is_active else None
+            )
             if is_unknown:
                 reasons.append("出欠確認が未入力です")
             summary.attention_items.append(
@@ -317,14 +335,17 @@ def build_attendance_summaries(
                     kind="attendance",
                     kind_label="出欠",
                     title=child.full_name,
-                    detail="／".join(dict.fromkeys(reasons)) or "出欠状態を確認してください",
+                    detail="／".join(dict.fromkeys(reasons))
+                    or "出欠状態を確認してください",
                     url=(
                         "/attendance-checks/?"
                         + urlencode(
                             {
                                 "date": target_date.isoformat(),
                                 "classroom_id": str(child.classroom_id),
-                                "filter": "alarm" if alarm and alarm.is_active else "unknown",
+                                "filter": "alarm"
+                                if alarm and alarm.is_active
+                                else "unknown",
                             }
                         )
                     ),
@@ -376,7 +397,9 @@ def build_unanswered_survey_items(
     visible_surveys = pending if limit is None else pending[:limit]
     for survey in visible_surveys:
         deadline = ensure_utc_from_local(survey.closes_at)
-        closes_soon = bool(deadline and deadline <= normalize_utc(now) + timedelta(hours=24))
+        closes_soon = bool(
+            deadline and deadline <= normalize_utc(now) + timedelta(hours=24)
+        )
         if survey.closes_at:
             detail = f"回答期限 {survey.closes_at:%Y-%m-%d %H:%M}"
         else:
@@ -409,4 +432,11 @@ def build_timeline_messages(
 
 
 def next_schedule_item(items: list[ScheduleItem]) -> ScheduleItem | None:
-    return next((item for item in items if not item.is_all_day and item.state in {"current", "upcoming"}), None)
+    return next(
+        (
+            item
+            for item in items
+            if not item.is_all_day and item.state in {"current", "upcoming"}
+        ),
+        None,
+    )

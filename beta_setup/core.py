@@ -3,7 +3,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-from pathlib import Path, PurePosixPath
 import queue
 import re
 import secrets
@@ -17,7 +16,7 @@ import time
 import unicodedata
 import uuid
 import zipfile
-
+from pathlib import Path, PurePosixPath
 
 FORMAT = 1
 MARKER = "installation.json"
@@ -51,7 +50,10 @@ def sha256(path: Path) -> str:
 def reject_links(path: Path) -> None:
     for item in [path, *path.parents]:
         if item.is_symlink() or (hasattr(item, "is_junction") and item.is_junction()):
-            raise SetupError("リンクやジャンクションを含まない保存場所を選んでください。", "path_link")
+            raise SetupError(
+                "リンクやジャンクションを含まない保存場所を選んでください。",
+                "path_link",
+            )
 
 
 def target_path(value: str) -> Path:
@@ -78,45 +80,72 @@ def normalize(values: dict, *, identity: bool = True) -> dict:
             raise SetupError("入力が長すぎるか、形式が不正です。", "invalid_input")
         result[key] = value.strip()
     result["path"] = str(target_path(result["path"]))
-    if not result["port"].isascii() or not result["port"].isdigit() or not 1024 <= int(result["port"]) <= 65535:
-        raise SetupError("接続ポートは1024〜65535の整数にしてください。", "port_invalid")
+    if (
+        not result["port"].isascii()
+        or not result["port"].isdigit()
+        or not 1024 <= int(result["port"]) <= 65535
+    ):
+        raise SetupError(
+            "接続ポートは1024〜65535の整数にしてください。", "port_invalid"
+        )
     if not identity:
         return result
     for key in ("password", "confirm"):
         value = values.get(key, "")
         if not isinstance(value, str) or len(value) > 128:
-            raise SetupError("パスワードは128文字以内にしてください。", "password_policy")
+            raise SetupError(
+                "パスワードは128文字以内にしてください。", "password_policy"
+            )
         result[key] = unicodedata.normalize("NFC", value)
     if not result["name"] or len(result["name"]) > 100:
-        raise SetupError("管理者の名前を100文字以内で入力してください。", "invalid_identity")
-    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", result["email"]) or len(result["email"]) > 255:
+        raise SetupError(
+            "管理者の名前を100文字以内で入力してください。", "invalid_identity"
+        )
+    if (
+        not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", result["email"])
+        or len(result["email"]) > 255
+    ):
         raise SetupError("メールアドレスを確認してください。", "invalid_identity")
     result["login"] = result["login"] or result["email"]
     result["actor"] = result["actor"] or result["name"]
     result["approver"] = result["approver"] or result["name"]
     result["reason"] = result["reason"] or "このPCでのβ版試用"
-    if len(result["login"]) > 255 or any(unicodedata.category(c).startswith("C") for k in keys[:-2] for c in result[k]):
-        raise SetupError("名前・ログインID・導入記録の入力を確認してください。", "invalid_identity")
+    if len(result["login"]) > 255 or any(
+        unicodedata.category(c).startswith("C") for k in keys[:-2] for c in result[k]
+    ):
+        raise SetupError(
+            "名前・ログインID・導入記録の入力を確認してください。", "invalid_identity"
+        )
     if len(result["password"]) < 8 or result["password"] != result["confirm"]:
-        raise SetupError("パスワードを8文字以上にし、確認欄にも同じ内容を入力してください。", "password_policy")
+        raise SetupError(
+            "パスワードを8文字以上にし、確認欄にも同じ内容を入力してください。",
+            "password_policy",
+        )
     return result
 
 
 def clean_environment() -> dict:
-    return {k: v for k, v in os.environ.items()
-            if not k.upper().startswith(("HOIKUICT_", "HOIKU_", "PYTHON", "UVICORN_"))
-            and k.upper() not in {"FORWARDED_ALLOW_IPS", "VIRTUAL_ENV"}}
+    return {
+        k: v
+        for k, v in os.environ.items()
+        if not k.upper().startswith(("HOIKUICT_", "HOIKU_", "PYTHON", "UVICORN_"))
+        and k.upper() not in {"FORWARDED_ALLOW_IPS", "VIRTUAL_ENV"}
+    }
 
 
 def make_config(path: Path, port: int) -> None:
     settings = {
-        "HOIKUICT_ENV": "development", "HOIKUICT_ENABLE_MOCK_AUTH": "0",
-        "HOIKUICT_STAFF_AUTH_MODE": "local_password", "HOIKUICT_PARENT_AUTH_MODE": "local_password",
+        "HOIKUICT_ENV": "development",
+        "HOIKUICT_ENABLE_MOCK_AUTH": "0",
+        "HOIKUICT_STAFF_AUTH_MODE": "local_password",
+        "HOIKUICT_PARENT_AUTH_MODE": "local_password",
         "HOIKUICT_SECRET_KEY": secrets.token_urlsafe(32),
         "HOIKUICT_LOGIN_THROTTLE_HMAC_KEY": secrets.token_urlsafe(32),
         "HOIKUICT_DATABASE_URL": "sqlite:///./hoikuict-beta-auth.db",
-        "HOIKUICT_CSRF_ENFORCE": "1", "HOIKUICT_COOKIE_SECURE": "0",
-        "HOIKUICT_KIOSK_ACCESS_MODE": "disabled", "HOIKUICT_PUSH_TRANSPORT": "disabled",
+        "HOIKUICT_CSRF_ENFORCE": "1",
+        "HOIKUICT_COOKIE_SECURE": "0",
+        "HOIKUICT_KIOSK_ACCESS_MODE": "disabled",
+        "HOIKUICT_PUSH_TRANSPORT": "disabled",
         "HOIKUICT_PARENT_MAIL_TRANSPORT": "capture",
         "HOIKUICT_PARENT_REGISTRATION_BASE_URL": f"http://127.0.0.1:{port}",
     }
@@ -146,14 +175,19 @@ class FileLock:
             self.stream.seek(0)
             if os.name == "nt":
                 import msvcrt
+
                 msvcrt.locking(self.stream.fileno(), msvcrt.LK_NBLCK, 1)
             else:
                 import fcntl
+
                 fcntl.flock(self.stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             self.stream.close()
             self.stream = None
-            raise SetupError("同じ環境で別の導入アプリが動いています。先に開いた画面を使ってください。", "busy") from None
+            raise SetupError(
+                "同じ環境で別の導入アプリが動いています。先に開いた画面を使ってください。",
+                "busy",
+            ) from None
 
     def close(self) -> None:
         if self.stream:
@@ -167,9 +201,18 @@ def python_at(root: Path) -> Path:
 
 def child(root: Path, mode: str) -> subprocess.Popen:
     return subprocess.Popen(
-        [str(python_at(root)), "-I", "-B", str(root / "app" / "_beta_runtime.py"), mode],
-        cwd=root / "app", env=clean_environment(), stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        [
+            str(python_at(root)),
+            "-I",
+            "-B",
+            str(root / "app" / "_beta_runtime.py"),
+            mode,
+        ],
+        cwd=root / "app",
+        env=clean_environment(),
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
         creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
     )
 
@@ -195,13 +238,21 @@ class Application:
             self.process.stdin.write((json.dumps({"port": port}) + "\n").encode())
             self.process.stdin.flush()
             replies = queue.Queue()
-            threading.Thread(target=lambda: replies.put(self.process.stdout.readline(4096)), daemon=True).start()
+            threading.Thread(
+                target=lambda: replies.put(self.process.stdout.readline(4096)),
+                daemon=True,
+            ).start()
             try:
                 result = json.loads(replies.get(timeout=100))
             except (queue.Empty, ValueError):
-                raise SetupError("アプリの起動を確認できませんでした。", "startup_failed") from None
+                raise SetupError(
+                    "アプリの起動を確認できませんでした。", "startup_failed"
+                ) from None
             if not result.get("ready"):
-                raise SetupError("アプリを起動できません。ポートの使用状況と保存先を確認してください。", "startup_failed")
+                raise SetupError(
+                    "アプリを起動できません。ポートの使用状況と保存先を確認してください。",
+                    "startup_failed",
+                )
         except Exception:
             self.stop()
             raise
@@ -238,7 +289,10 @@ def installation(root: Path) -> dict | None:
         return None
     marker = root / MARKER
     if not marker.is_file() or marker.stat().st_size > 8192:
-        raise SetupError("保存先に既存のファイルがあります。新しい空の保存先を選んでください。", "existing_files")
+        raise SetupError(
+            "保存先に既存のファイルがあります。新しい空の保存先を選んでください。",
+            "existing_files",
+        )
     reject_links(marker)
     try:
         data = json.loads(marker.read_text(encoding="utf-8"))
@@ -248,8 +302,11 @@ def installation(root: Path) -> dict | None:
             raise ValueError
         if data.get("server"):
             from windows_setup.configuration import service_name
+
             service_name(data["server"]["instance"])
-        config = "app/.env.beta.migrated" if data.get("server") else "app/.env.beta.local"
+        config = (
+            "app/.env.beta.migrated" if data.get("server") else "app/.env.beta.local"
+        )
         for relative in (config, "app/hoikuict-beta-auth.db", "app/_beta_runtime.py"):
             reject_links(root / relative)
             if not (root / relative).is_file():
@@ -258,14 +315,23 @@ def installation(root: Path) -> dict | None:
         if not python_at(root).is_file():
             raise ValueError
     except (ValueError, KeyError, TypeError):
-        raise SetupError("導入情報が不完全です。この場所を上書きせず、保守担当者へ確認してください。", "invalid_installation") from None
+        raise SetupError(
+            "導入情報が不完全です。この場所を上書きせず、保守担当者へ確認してください。",
+            "invalid_installation",
+        ) from None
     return data
 
 
 def safe_member(name: str) -> bool:
     path = PurePosixPath(name)
-    return (not path.is_absolute() and ".." not in path.parts and "\\" not in name
-            and ":" not in name and path.parts and path.parts[0] in {"runtime", "app"})
+    return (
+        not path.is_absolute()
+        and ".." not in path.parts
+        and "\\" not in name
+        and ":" not in name
+        and path.parts
+        and path.parts[0] in {"runtime", "app"}
+    )
 
 
 def check_bundle_paths(destination: Path, names) -> None:
@@ -275,9 +341,14 @@ def check_bundle_paths(destination: Path, names) -> None:
         if sys.platform == "win32":
             path = destination.joinpath(*PurePosixPath(name).parts)
             # Do not require a machine-wide Windows long-path setting.
-            if (len(str(path).encode("utf-16-le")) // 2 >= 260
-                    or len(str(path.parent).encode("utf-16-le")) // 2 >= 248):
-                raise SetupError("保存場所の名前が長すぎます。標準の保存場所に戻すか、階層の浅い短いフォルダー名を指定してください。", "path_too_long")
+            if (
+                len(str(path).encode("utf-16-le")) // 2 >= 260
+                or len(str(path.parent).encode("utf-16-le")) // 2 >= 248
+            ):
+                raise SetupError(
+                    "保存場所の名前が長すぎます。標準の保存場所に戻すか、階層の浅い短いフォルダー名を指定してください。",
+                    "path_too_long",
+                )
 
 
 def check_install_paths(root: Path, manifest: dict) -> None:
@@ -288,8 +359,15 @@ def check_install_paths(root: Path, manifest: dict) -> None:
 def extract_bundle(bundle: Path, destination: Path, cancel: threading.Event) -> dict:
     manifest = json.loads((bundle / "bundle.json").read_text(encoding="utf-8"))
     archive = bundle / "payload.zip"
-    if manifest.get("format") != FORMAT or manifest.get("platform") != sys.platform or sha256(archive) != manifest["archive_sha256"]:
-        raise SetupError("配布ファイルの確認に失敗しました。元の配布物を展開し直してください。", "bundle_invalid")
+    if (
+        manifest.get("format") != FORMAT
+        or manifest.get("platform") != sys.platform
+        or sha256(archive) != manifest["archive_sha256"]
+    ):
+        raise SetupError(
+            "配布ファイルの確認に失敗しました。元の配布物を展開し直してください。",
+            "bundle_invalid",
+        )
     expected = manifest["files"]
     with zipfile.ZipFile(archive) as package:
         members = package.infolist()
@@ -297,7 +375,10 @@ def extract_bundle(bundle: Path, destination: Path, cancel: threading.Event) -> 
         if len(set(names)) != len(names) or set(names) != set(expected):
             raise SetupError("配布ファイルの一覧が一致しません。", "bundle_invalid")
         check_bundle_paths(destination, names)
-        if shutil.disk_usage(destination.parent).free < sum(m.file_size for m in members) + 128 * 1024 * 1024:
+        if (
+            shutil.disk_usage(destination.parent).free
+            < sum(m.file_size for m in members) + 128 * 1024 * 1024
+        ):
             raise SetupError("保存先の空き容量が不足しています。", "disk_full")
         for item in members:
             if cancel.is_set():
@@ -315,7 +396,14 @@ def extract_bundle(bundle: Path, destination: Path, cancel: threading.Event) -> 
 
 
 class Installer:
-    def __init__(self, bundle: Path, home: Path, launcher: Path | None = None, *, online: bool = False):
+    def __init__(
+        self,
+        bundle: Path,
+        home: Path,
+        launcher: Path | None = None,
+        *,
+        online: bool = False,
+    ):
         self.bundle = bundle
         self.home = home
         self.launcher = launcher
@@ -337,6 +425,7 @@ class Installer:
 
     def check_release(self) -> dict:
         from beta_setup.releases import latest_release, public_release
+
         with self.guard:
             if self.thread and self.thread.is_alive():
                 raise SetupError("準備中です。完了または中断を待ってください。", "busy")
@@ -353,26 +442,44 @@ class Installer:
         v = normalize(values, identity=False)
         root = Path(v["path"])
         if root == self.bundle or self.bundle.is_relative_to(root):
-            raise SetupError("配布アプリとは別の新しい保存場所を選んでください。", "path_invalid")
+            raise SetupError(
+                "配布アプリとは別の新しい保存場所を選んでください。", "path_invalid"
+            )
         previous = installation(root)
         if previous:
-            return {"existing": True, "port": previous["port"], "login": previous.get("login", "")}
+            return {
+                "existing": True,
+                "port": previous["port"],
+                "login": previous.get("login", ""),
+            }
         parent = root.parent
         while not parent.exists():
             parent = parent.parent
         if not parent.is_dir() or not os.access(parent, os.W_OK):
-            raise SetupError("保存場所に書き込めません。別の場所を選んでください。", "permission_denied")
+            raise SetupError(
+                "保存場所に書き込めません。別の場所を選んでください。",
+                "permission_denied",
+            )
         with socket.socket() as sock:
             try:
                 sock.bind(("127.0.0.1", int(v["port"])))
             except OSError:
-                raise SetupError("この接続ポートは使用中です。別の番号を選んでください。", "port_busy") from None
+                raise SetupError(
+                    "この接続ポートは使用中です。別の番号を選んでください。",
+                    "port_busy",
+                ) from None
         if not self.online and not (self.bundle / "bundle.json").is_file():
-            raise SetupError("新規導入には元の配布フォルダーから導入アプリを開いてください。", "missing_bundle")
+            raise SetupError(
+                "新規導入には元の配布フォルダーから導入アプリを開いてください。",
+                "missing_bundle",
+            )
         if self.release:
             check_install_paths(root, self.release["manifest"])
         elif not self.online:
-            check_install_paths(root, json.loads((self.bundle / "bundle.json").read_text(encoding="utf-8")))
+            check_install_paths(
+                root,
+                json.loads((self.bundle / "bundle.json").read_text(encoding="utf-8")),
+            )
         return {"existing": False, "port": int(v["port"])}
 
     def begin(self, values: dict) -> None:
@@ -381,19 +488,36 @@ class Installer:
             if self.thread and self.thread.is_alive():
                 raise SetupError("準備中です。完了または中断を待ってください。", "busy")
             if self.app.running:
-                raise SetupError("起動中のアプリを停止してから操作してください。", "busy")
+                raise SetupError(
+                    "起動中のアプリを停止してから操作してください。", "busy"
+                )
             if self.preflight(v)["existing"]:
-                raise SetupError("すでに導入済みです。起動ボタンを使ってください。", "already_installed")
+                raise SetupError(
+                    "すでに導入済みです。起動ボタンを使ってください。",
+                    "already_installed",
+                )
             release = None
             if self.online:
                 fresh = self.check_release()
-                if not values.get("release_revision") or values["release_revision"] != fresh["revision"]:
-                    raise SetupError("配布版が更新されました。導入する版をもう一度確認してください。", "release_changed")
+                if (
+                    not values.get("release_revision")
+                    or values["release_revision"] != fresh["revision"]
+                ):
+                    raise SetupError(
+                        "配布版が更新されました。導入する版をもう一度確認してください。",
+                        "release_changed",
+                    )
                 release = self.release
                 check_install_paths(Path(v["path"]), release["manifest"])
             self.cancel.clear()
-            self.job = {"state": "installing", "progress": 0, "message": "保存先を確認しています"}
-            self.thread = threading.Thread(target=self._install, args=(v, release), daemon=True)
+            self.job = {
+                "state": "installing",
+                "progress": 0,
+                "message": "保存先を確認しています",
+            }
+            self.thread = threading.Thread(
+                target=self._install, args=(v, release), daemon=True
+            )
             self.thread.start()
 
     def _install(self, values: dict, release: dict | None = None) -> None:
@@ -405,17 +529,28 @@ class Installer:
         try:
             lock.acquire()
             if root.exists():
-                raise SetupError("保存先が作成済みです。上書きせず停止しました。", "existing_files")
+                raise SetupError(
+                    "保存先が作成済みです。上書きせず停止しました。", "existing_files"
+                )
             stage.mkdir(mode=0o700)
             created = True
             self.check_cancel()
             bundle = self.bundle
             if release:
                 from beta_setup.releases import download_bundle
+
                 bundle = stage / ".download"
-                self.update(progress=1, message="GitHubからダウンロードしています", version=release["version"])
-                download_bundle(release, bundle, self.cancel,
-                                lambda received, total: self.update(received=received, total=total))
+                self.update(
+                    progress=1,
+                    message="GitHubからダウンロードしています",
+                    version=release["version"],
+                )
+                download_bundle(
+                    release,
+                    bundle,
+                    self.cancel,
+                    lambda received, total: self.update(received=received, total=total),
+                )
             self.update(progress=2, message="配布ファイルを確認しています")
             manifest = extract_bundle(bundle, stage, self.cancel)
             if release:
@@ -431,11 +566,15 @@ class Installer:
             self.update(progress=5, message="管理者アカウントを作成しています")
             proc = child(stage, "initialize")
             try:
-                raw, _ = proc.communicate((json.dumps(values) + "\n").encode("utf-8"), timeout=150)
+                raw, _ = proc.communicate(
+                    (json.dumps(values) + "\n").encode("utf-8"), timeout=150
+                )
             except subprocess.TimeoutExpired:
                 proc.terminate()
                 proc.wait(timeout=10)
-                raise SetupError("管理者の作成が完了しませんでした。", "initialize_failed") from None
+                raise SetupError(
+                    "管理者の作成が完了しませんでした。", "initialize_failed"
+                ) from None
             finally:
                 values.pop("password", None)
                 values.pop("confirm", None)
@@ -445,8 +584,14 @@ class Installer:
                 result = {}
             if proc.returncode or not result.get("ok"):
                 if result.get("code") == "password_policy":
-                    raise SetupError(result.get("message", "パスワードを確認してください。"), "password_policy")
-                raise SetupError("管理者の作成に失敗しました。変更は確定していません。", "initialize_failed")
+                    raise SetupError(
+                        result.get("message", "パスワードを確認してください。"),
+                        "password_policy",
+                    )
+                raise SetupError(
+                    "管理者の作成に失敗しました。変更は確定していません。",
+                    "initialize_failed",
+                )
             self.check_cancel()
             self.update(progress=6, message="起動を確認しています")
             self.app.start(stage, int(values["port"]))
@@ -456,26 +601,51 @@ class Installer:
                 name = "OpenHoikuICT.exe" if os.name == "nt" else "OpenHoikuICT"
                 shutil.copyfile(self.launcher, stage / name)
                 (stage / name).chmod(0o700)
-            write_json(stage / MARKER, {"format": FORMAT, "state": "ready", "port": int(values["port"]),
-                                       "login": values["login"], "source_commit": manifest["source_commit"],
-                                       "version": manifest.get("release_tag", "同梱版"),
-                                       "bundle_sha256": manifest["archive_sha256"], "installed_at": time.time()})
+            write_json(
+                stage / MARKER,
+                {
+                    "format": FORMAT,
+                    "state": "ready",
+                    "port": int(values["port"]),
+                    "login": values["login"],
+                    "source_commit": manifest["source_commit"],
+                    "version": manifest.get("release_tag", "同梱版"),
+                    "bundle_sha256": manifest["archive_sha256"],
+                    "installed_at": time.time(),
+                },
+            )
             reject_links(root)
             if root.exists():
-                raise SetupError("保存先が作成済みです。上書きせず停止しました。", "existing_files")
+                raise SetupError(
+                    "保存先が作成済みです。上書きせず停止しました。", "existing_files"
+                )
             stage.rename(root)
             committed = True
             self.home = root
-            self.update(state="complete", progress=7, message="準備ができました", login=values["login"],
-                        version=manifest.get("release_tag", "同梱版"), port=int(values["port"]))
+            self.update(
+                state="complete",
+                progress=7,
+                message="準備ができました",
+                login=values["login"],
+                version=manifest.get("release_tag", "同梱版"),
+                port=int(values["port"]),
+            )
         except Cancelled:
             self.update(state="cancelled", message="確定前の準備を中断しました。")
         except SetupError as exc:
             self.update(state="error", code=exc.code, message=str(exc))
         except PermissionError:
-            self.update(state="error", code="permission_denied", message="保存場所に書き込めません。権限や別の保存先を確認してください。")
+            self.update(
+                state="error",
+                code="permission_denied",
+                message="保存場所に書き込めません。権限や別の保存先を確認してください。",
+            )
         except Exception:
-            self.update(state="error", code="setup_failed", message="準備を完了できませんでした。配布ファイルと保存先を確認してください。")
+            self.update(
+                state="error",
+                code="setup_failed",
+                message="準備を完了できませんでした。配布ファイルと保存先を確認してください。",
+            )
         finally:
             values.clear()
             if not committed:
@@ -484,10 +654,17 @@ class Installer:
                 # Only our exact, randomly named staging directory is eligible.
                 try:
                     reject_links(stage)
-                    if stage.resolve().parent == root.parent.resolve() and stage.name.startswith(f".{root.name}.setup-"):
+                    if (
+                        stage.resolve().parent == root.parent.resolve()
+                        and stage.name.startswith(f".{root.name}.setup-")
+                    ):
                         shutil.rmtree(stage)
                 except (OSError, SetupError):
-                    self.update(cleanup_path=str(stage), message=self.job["message"] + " 作成途中のフォルダーが残ったため、詳細に場所を表示しています。")
+                    self.update(
+                        cleanup_path=str(stage),
+                        message=self.job["message"]
+                        + " 作成途中のフォルダーが残ったため、詳細に場所を表示しています。",
+                    )
             lock.close()
 
     def launch(self, values: dict) -> dict:
@@ -499,11 +676,20 @@ class Installer:
             if data is None:
                 raise SetupError("導入先が見つかりません。", "not_installed")
             if data.get("server"):
-                raise SetupError("この環境はWindowsサービスで動作しています。導入ホームから開いてください。", "server_managed")
+                raise SetupError(
+                    "この環境はWindowsサービスで動作しています。導入ホームから開いてください。",
+                    "server_managed",
+                )
             self.app.start(root, data["port"])
             self.home = root
-            self.update(state="complete", progress=7, login=data.get("login", ""), port=data["port"],
-                        version=data.get("version", "既存の版"), message="起動しています")
+            self.update(
+                state="complete",
+                progress=7,
+                login=data.get("login", ""),
+                port=data["port"],
+                version=data.get("version", "既存の版"),
+                message="起動しています",
+            )
             return {"url": f"http://127.0.0.1:{data['port']}/staff/login"}
 
     def close(self) -> None:

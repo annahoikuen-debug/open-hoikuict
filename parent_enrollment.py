@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import date
 import unicodedata
+from datetime import date
 
 from sqlalchemy import update
 from sqlmodel import Session, select
@@ -34,7 +34,6 @@ from models import (
     PasswordCredential,
 )
 from time_utils import local_today, utc_now
-
 
 CHILD_FIELDS = {
     "last_name": "子どもの姓",
@@ -88,7 +87,11 @@ def source_snapshot(child: Child) -> dict:
 
 
 def enrollment_target(
-    session: Session, child_id: int | None, guardian_order: int | None, *, allow_new_guardian: bool = False
+    session: Session,
+    child_id: int | None,
+    guardian_order: int | None,
+    *,
+    allow_new_guardian: bool = False,
 ) -> tuple[Child | None, int]:
     if child_id is None:
         return None, 1
@@ -113,7 +116,11 @@ def enrollment_target(
         raise ValueError(
             "この保護者にはアカウントがあります。既存の認証管理を利用してください"
         )
-    if not target and profiles and not (allow_new_guardian and guardian_order == next_order):
+    if (
+        not target
+        and profiles
+        and not (allow_new_guardian and guardian_order == next_order)
+    ):
         raise ValueError("保護者の紐付け先が変更されています")
     return child, guardian_order
 
@@ -147,7 +154,9 @@ def prepare_enrollment(
             "園児の閲覧権限があるアカウントには既存の登録手続きを利用してください"
         )
     adding_guardian = child_id is not None and guardian_order == 0
-    child, order = enrollment_target(session, child_id, guardian_order, allow_new_guardian=adding_guardian)
+    child, order = enrollment_target(
+        session, child_id, guardian_order, allow_new_guardian=adding_guardian
+    )
     snapshot = source_snapshot(child) if child else None
     if adding_guardian:
         snapshot["adding_guardian"] = True
@@ -229,9 +238,9 @@ def submit_enrollment(session: Session, raw_state: str, data: dict) -> None:
         data, existing_child=enrollment.child_id is not None
     )
     is_public = session.get(ParentPublicRegistration, registration.id) is not None
-    if not is_public and compact_name(values["last_name"] + values["first_name"]) != compact_name(
-        enrollment.child_name
-    ):
+    if not is_public and compact_name(
+        values["last_name"] + values["first_name"]
+    ) != compact_name(enrollment.child_name):
         raise ValueError(
             "子どもの名前が招待内容と異なります。入力内容を確認し、招待の名前に誤りがある場合は園へご連絡ください"
         )
@@ -247,7 +256,9 @@ def submit_enrollment(session: Session, raw_state: str, data: dict) -> None:
         raise AuthenticationFailed("この申請は既に送信されています")
     if is_public:
         enrollment.child_name = f"{values['last_name']} {values['first_name']}"
-        account.display_name = f"{values['g1_last_name']} {values['g1_first_name']}（確認待ち）"
+        account.display_name = (
+            f"{values['g1_last_name']} {values['g1_first_name']}（確認待ち）"
+        )
         session.add(account)
     enrollment.submitted_data = values
     state.consumed_at = utc_now()
@@ -280,9 +291,16 @@ def apply_enrollment(
         0 if adding_guardian else enrollment.guardian_order,
     )
     child, order = enrollment_target(
-        session, enrollment.child_id, enrollment.guardian_order, allow_new_guardian=adding_guardian
+        session,
+        enrollment.child_id,
+        enrollment.guardian_order,
+        allow_new_guardian=adding_guardian,
     )
-    original_snapshot = {key: value for key, value in (enrollment.source_snapshot or {}).items() if key != "adding_guardian"}
+    original_snapshot = {
+        key: value
+        for key, value in (enrollment.source_snapshot or {}).items()
+        if key != "adding_guardian"
+    }
     if child and source_snapshot(child) != original_snapshot:
         raise ValueError("招待後に園児・家族情報が変更されています。再招待してください")
     values = validate_enrollment_data(
@@ -325,7 +343,7 @@ def apply_enrollment(
         session.flush()
     family = create_family_for_child(session, child)
     payload = child_profile_form_data_from_child(child)
-    for key in (() if adding_guardian else CHILD_FIELDS):
+    for key in () if adding_guardian else CHILD_FIELDS:
         if not is_new and not values[key]:
             continue
         # The profile writer reads child fields from child_data; updating only
@@ -335,13 +353,19 @@ def apply_enrollment(
     profiles = [
         dict(item) for item in family.guardian_profiles() if item["order"] != order
     ]
-    own = next((dict(item) for item in family.guardian_profiles() if item["order"] == order), {})
+    own = next(
+        (dict(item) for item in family.guardian_profiles() if item["order"] == order),
+        {},
+    )
     # Initial intake can supplement an imported ledger. Blank optional answers
     # do not remove existing information; later corrections use reviewed edits.
-    own.update({
-        key: values[f"g1_{key}"] for key in GUARDIAN_FIELDS
-        if is_new or values[f"g1_{key}"]
-    })
+    own.update(
+        {
+            key: values[f"g1_{key}"]
+            for key in GUARDIAN_FIELDS
+            if is_new or values[f"g1_{key}"]
+        }
+    )
     own.update(order=order, email=account.email, parent_account_id=None)
     profiles.append(own)
     if is_new and values["g2_last_name"]:

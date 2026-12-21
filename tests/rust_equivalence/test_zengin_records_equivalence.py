@@ -140,9 +140,14 @@ def _py_build_data_record(snapshot: dict, amount: int, encoding: str = "cp932") 
     return record
 
 
-def _to_rust_trailer(total_count: int, total_amount: int,
-                     paid_count: int, paid_amount: int,
-                     failed_count: int, failed_amount: int) -> dict:
+def _to_rust_trailer(
+    total_count: int,
+    total_amount: int,
+    paid_count: int,
+    paid_amount: int,
+    failed_count: int,
+    failed_amount: int,
+) -> dict:
     return {
         "total_count": total_count,
         "total_amount": total_amount,
@@ -153,10 +158,15 @@ def _to_rust_trailer(total_count: int, total_amount: int,
     }
 
 
-def _py_build_trailer(total_count: int, total_amount: int,
-                      paid_count: int, paid_amount: int,
-                      failed_count: int, failed_amount: int,
-                      encoding: str = "cp932") -> str:
+def _py_build_trailer(
+    total_count: int,
+    total_amount: int,
+    paid_count: int,
+    paid_amount: int,
+    failed_count: int,
+    failed_amount: int,
+    encoding: str = "cp932",
+) -> str:
     """zengin_service.build_trailer_record の純粋再現（result_recordsなし版）。"""
 
     def format_n(value: int, length: int) -> str:
@@ -262,13 +272,21 @@ def _to_rust_reopen_delta() -> dict:
     }
 
 
-def _py_compute_reopen_delta(current_count: int, current_amount: int,
-                             estimated_count: int, estimated_amount: int,
-                             changed_claims: int) -> dict:
+def _py_compute_reopen_delta(
+    current_count: int,
+    current_amount: int,
+    estimated_count: int,
+    estimated_amount: int,
+    changed_claims: int,
+) -> dict:
     """zengin_service.estimate_reopen_delta の level 判定部分を再現。"""
     delta_amount = estimated_amount - current_amount
     delta_count = estimated_count - current_count
-    level = "L0" if (delta_amount == 0 and delta_count == 0 and changed_claims == 0) else "L1"
+    level = (
+        "L0"
+        if (delta_amount == 0 and delta_count == 0 and changed_claims == 0)
+        else "L1"
+    )
     return {
         "level": level,
         "current_amount": current_amount,
@@ -292,15 +310,31 @@ def _to_rust_result_trailer() -> dict:
         "export_total_count": 3,
         "export_total_amount": 123450,
         "records": [
-            {"customer_number": "00010000000000000010", "amount": 50000, "result_code": "0"},
-            {"customer_number": "00010000000000000020", "amount": 32300, "result_code": "0"},
-            {"customer_number": "00010000000000000030", "amount": 41150, "result_code": "1"},
+            {
+                "customer_number": "00010000000000000010",
+                "amount": 50000,
+                "result_code": "0",
+            },
+            {
+                "customer_number": "00010000000000000020",
+                "amount": 32300,
+                "result_code": "0",
+            },
+            {
+                "customer_number": "00010000000000000030",
+                "amount": 41150,
+                "result_code": "1",
+            },
         ],
     }
 
 
-def _py_validate_result_trailer(records: list[dict], trailer: dict,
-                                export_total_count: int, export_total_amount: int) -> list[str]:
+def _py_validate_result_trailer(
+    records: list[dict],
+    trailer: dict,
+    export_total_count: int,
+    export_total_amount: int,
+) -> list[str]:
     """zengin_service.validate_result_trailer の純粋再現。"""
     errors: list[str] = []
     paid = [r for r in records if r["result_code"] == "0"]
@@ -334,6 +368,7 @@ def core(rust_core):
 # build_header_record
 # ============================================================================
 
+
 def test_build_header_record_matches_python(core):
     settings = {
         "file_encoding": "cp932",
@@ -349,7 +384,9 @@ def test_build_header_record_matches_python(core):
     }
     withdrawal_date = date(2026, 3, 15)
 
-    rust_payload = json.dumps(_to_rust_header(settings, withdrawal_date), ensure_ascii=False)
+    rust_payload = json.dumps(
+        _to_rust_header(settings, withdrawal_date), ensure_ascii=False
+    )
     rust_result = core.zengin_build_header_record_json(rust_payload)
     py_result = _py_build_header_record(settings, withdrawal_date)
 
@@ -361,6 +398,7 @@ def test_build_header_record_matches_python(core):
 # ============================================================================
 # build_data_record
 # ============================================================================
+
 
 def test_build_data_record_matches_python(core):
     snapshot = {
@@ -389,6 +427,7 @@ def test_build_data_record_matches_python(core):
 # build_trailer
 # ============================================================================
 
+
 def test_build_trailer_matches_python(core):
     total_count = 3
     total_amount = 123450
@@ -397,14 +436,21 @@ def test_build_trailer_matches_python(core):
     failed_count = 1
     failed_amount = 41150
 
-    rust_payload = json.dumps(_to_rust_trailer(total_count, total_amount,
-                                               paid_count, paid_amount,
-                                               failed_count, failed_amount),
-                              ensure_ascii=False)
+    rust_payload = json.dumps(
+        _to_rust_trailer(
+            total_count,
+            total_amount,
+            paid_count,
+            paid_amount,
+            failed_count,
+            failed_amount,
+        ),
+        ensure_ascii=False,
+    )
     rust_result = core.zengin_build_trailer_json(rust_payload)
-    py_result = _py_build_trailer(total_count, total_amount,
-                                  paid_count, paid_amount,
-                                  failed_count, failed_amount)
+    py_result = _py_build_trailer(
+        total_count, total_amount, paid_count, paid_amount, failed_count, failed_amount
+    )
 
     assert rust_result == py_result
     assert len(rust_result) == 120
@@ -414,6 +460,7 @@ def test_build_trailer_matches_python(core):
 # ============================================================================
 # build_end
 # ============================================================================
+
 
 def test_build_end_matches_python(core):
     rust_result = core.zengin_build_end_json(json.dumps({}, ensure_ascii=False))
@@ -427,6 +474,7 @@ def test_build_end_matches_python(core):
 # ============================================================================
 # validate_profile_for_zengin
 # ============================================================================
+
 
 def test_validate_profile_for_zengin_valid_matches_python(core):
     rust_payload = json.dumps(_to_rust_profile(), ensure_ascii=False)
@@ -477,6 +525,7 @@ def test_validate_profile_for_zengin_invalid_matches_python(core):
 # compute_reopen_delta
 # ============================================================================
 
+
 def test_compute_reopen_delta_l0_matches_python(core):
     rust_payload = json.dumps(_to_rust_reopen_delta(), ensure_ascii=False)
     rust_result = json.loads(core.zengin_compute_reopen_delta_json(rust_payload))
@@ -494,7 +543,11 @@ def test_compute_reopen_delta_l1_matches_python(core):
         "estimated_amount": 150000,
         "changed_claims": 0,
     }
-    rust_result = json.loads(core.zengin_compute_reopen_delta_json(json.dumps(rust_payload, ensure_ascii=False)))
+    rust_result = json.loads(
+        core.zengin_compute_reopen_delta_json(
+            json.dumps(rust_payload, ensure_ascii=False)
+        )
+    )
     py_result = _py_compute_reopen_delta(3, 100000, 3, 150000, 0)
 
     assert rust_result == py_result
@@ -505,6 +558,7 @@ def test_compute_reopen_delta_l1_matches_python(core):
 # ============================================================================
 # validate_result_trailer
 # ============================================================================
+
 
 def test_validate_result_trailer_match_matches_python(core):
     rust_payload = json.dumps(_to_rust_result_trailer(), ensure_ascii=False)
@@ -521,8 +575,10 @@ def test_validate_result_trailer_match_matches_python(core):
         "failed_amount": rust_obj["trailer_failed_amount"],
     }
     py_errors = _py_validate_result_trailer(
-        records, trailer,
-        rust_obj["export_total_count"], rust_obj["export_total_amount"],
+        records,
+        trailer,
+        rust_obj["export_total_count"],
+        rust_obj["export_total_amount"],
     )
 
     assert rust_errors == py_errors
@@ -547,8 +603,10 @@ def test_validate_result_trailer_mismatch_matches_python(core):
         "failed_amount": rust_obj["trailer_failed_amount"],
     }
     py_errors = _py_validate_result_trailer(
-        records, trailer,
-        rust_obj["export_total_count"], rust_obj["export_total_amount"],
+        records,
+        trailer,
+        rust_obj["export_total_count"],
+        rust_obj["export_total_amount"],
     )
 
     assert rust_errors == py_errors

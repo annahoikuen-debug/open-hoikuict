@@ -1,28 +1,35 @@
 from __future__ import annotations
 
-from urllib.parse import urlsplit
 from datetime import timedelta
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field, field_validator
-from sqlmodel import Session, select
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
+from sqlmodel import Session, select
 
 from auth import get_current_parent_account_id
 from database import commit_with_retry, get_session
 from models import (
+    NotificationDeliveryChannel,
     ParentAccount,
     ParentAccountStatus,
-    ParentPushSubscriptionStatus,
-    ParentPushSubscription,
-    ParentNotification,
-    ParentNotificationKind,
-    ParentNotificationDelivery,
-    NotificationDeliveryChannel,
-    ParentPushDeliveryTarget,
     ParentEmailPreference,
+    ParentNotification,
+    ParentNotificationDelivery,
+    ParentNotificationKind,
+    ParentPushDeliveryTarget,
+    ParentPushSubscription,
+    ParentPushSubscriptionStatus,
+)
+from parent_notification_email_service import email_enabled
+from parent_push_service import (
+    ParentPushReceiptExpiredError,
+    ParentPushReceiptNotFoundError,
+    ParentPushReceiptStateError,
+    record_parent_push_receipt,
 )
 from parent_push_subscription_service import (
     PARENT_PUSH_DEVICE_COOKIE,
@@ -35,23 +42,15 @@ from parent_push_subscription_service import (
     set_parent_push_device_cookie,
     update_parent_push_preference,
 )
-from parent_push_service import (
-    ParentPushReceiptExpiredError,
-    ParentPushReceiptNotFoundError,
-    ParentPushReceiptStateError,
-    record_parent_push_receipt,
-)
+from parent_push_validation import validate_production_subscription
 from security_config import (
     deployment_environment,
     parent_auth_mode,
     parent_push_transport,
     parent_push_vapid_public_key,
 )
-from parent_push_validation import validate_production_subscription
 from template_utils import create_templates
 from time_utils import utc_now
-from parent_notification_email_service import email_enabled
-
 
 router = APIRouter(prefix="/parent-portal/push", tags=["parent_push"])
 settings_router = APIRouter(prefix="/parent-portal", tags=["parent_push"])
@@ -200,6 +199,7 @@ def parent_portal_icon_512():
 
 def _generate_png_icon(size: int) -> bytes:
     from io import BytesIO
+
     from PIL import Image, ImageDraw
 
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
@@ -508,7 +508,9 @@ def save_preferences(
         fever_notification_enabled=payload.fever_notification_enabled,
     )
     if payload.email_enabled is not None:
-        email_preference = session.get(ParentEmailPreference, parent.id) or ParentEmailPreference(parent_account_id=parent.id)
+        email_preference = session.get(
+            ParentEmailPreference, parent.id
+        ) or ParentEmailPreference(parent_account_id=parent.id)
         email_preference.attendance_confirmation_enabled = payload.email_enabled
         email_preference.updated_at = utc_now()
         session.add(email_preference)

@@ -2,18 +2,28 @@ from __future__ import annotations
 
 import base64
 import binascii
-import json
 import hashlib
+import json
 import os
 import time
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+)
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlmodel import Session, select
 
-from auth import get_current_staff_user, require_child_record_manager, require_admin
+from auth import get_current_staff_user, require_admin, require_child_record_manager
+from csrf import verify_csrf
 from data_transfer_service import (
     build_csv_content,
     build_xlsx_content,
@@ -25,7 +35,6 @@ from data_transfer_service import (
     template_rows,
 )
 from database import get_session
-from csrf import verify_csrf
 from models import ChildStatus, Classroom, DataTransferLog, ParentAccountStatus
 from ninka_transfer_service import build_ninka_xlsx_content, default_fiscal_year
 from time_utils import utc_now
@@ -75,7 +84,9 @@ def _split_file_name(file_name: str) -> tuple[str, str]:
     return dataset, extension
 
 
-def _download_response(*, rows: list[list[str]], dataset: str, extension: str, filename: str) -> Response:
+def _download_response(
+    *, rows: list[list[str]], dataset: str, extension: str, filename: str
+) -> Response:
     definition = get_dataset(dataset)
     if extension == "csv":
         return Response(
@@ -108,7 +119,9 @@ def _recent_logs(session: Session) -> list[DataTransferLog]:
 
 
 def _classrooms(session: Session) -> list[Classroom]:
-    return session.exec(select(Classroom).order_by(Classroom.display_order, Classroom.id)).all()
+    return session.exec(
+        select(Classroom).order_by(Classroom.display_order, Classroom.id)
+    ).all()
 
 
 def _render_index(
@@ -127,13 +140,19 @@ def _render_index(
         {
             "request": request,
             "current_user": current_user,
-            "datasets": [item for item in dataset_options() if item.id != "staff_users" or current_user.is_admin],
+            "datasets": [
+                item
+                for item in dataset_options()
+                if item.id != "staff_users" or current_user.is_admin
+            ],
             "classrooms": _classrooms(session),
             "child_status_options": list(ChildStatus),
             "parent_status_options": list(ParentAccountStatus),
             "logs": _recent_logs(session),
             "preview_result": preview_result,
-            "selected_dataset": preview_result.dataset if preview_result else request.query_params.get("dataset", "classrooms"),
+            "selected_dataset": preview_result.dataset
+            if preview_result
+            else request.query_params.get("dataset", "classrooms"),
             "ninka_default_fiscal_year": default_fiscal_year(),
             "ninka_error": ninka_error,
             "notice": notice,
@@ -142,7 +161,15 @@ def _render_index(
     )
 
 
-def _save_preview_file(dataset: str, filename: str, content: bytes, *, owner: str = "", revision: str = "", excluded_rows: list[int] | None = None) -> str:
+def _save_preview_file(
+    dataset: str,
+    filename: str,
+    content: bytes,
+    *,
+    owner: str = "",
+    revision: str = "",
+    excluded_rows: list[int] | None = None,
+) -> str:
     _cleanup_stale_previews()
     directory = _preview_dir()
     directory.mkdir(parents=True, exist_ok=True)
@@ -175,33 +202,65 @@ def _save_preview_file(dataset: str, filename: str, content: bytes, *, owner: st
     return token
 
 
-def _load_preview_file(token: str, expected_dataset: str, *, owner: str | None = None, claim: bool = False, with_options: bool = False):
+def _load_preview_file(
+    token: str,
+    expected_dataset: str,
+    *,
+    owner: str | None = None,
+    claim: bool = False,
+    with_options: bool = False,
+):
     _cleanup_stale_previews()
     try:
         if UUID(str(token)).hex != token:
             raise ValueError
     except (TypeError, ValueError):
-        raise HTTPException(status_code=400, detail="インポート確認データが見つかりません")
+        raise HTTPException(
+            status_code=400, detail="インポート確認データが見つかりません"
+        )
     path = _preview_dir() / f"{token}.json"
     if not path.exists():
-        raise HTTPException(status_code=400, detail="インポート確認データが見つかりません")
+        raise HTTPException(
+            status_code=400, detail="インポート確認データが見つかりません"
+        )
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
         content = base64.b64decode(payload["content"], validate=True)
-    except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError, binascii.Error) as exc:
+    except (
+        OSError,
+        KeyError,
+        TypeError,
+        ValueError,
+        json.JSONDecodeError,
+        binascii.Error,
+    ) as exc:
         try:
             path.unlink()
         except FileNotFoundError:
             pass
-        raise HTTPException(status_code=400, detail="インポート確認データが壊れています") from exc
+        raise HTTPException(
+            status_code=400, detail="インポート確認データが壊れています"
+        ) from exc
     if payload.get("dataset") != expected_dataset:
-        raise HTTPException(status_code=400, detail="インポート確認データの種類が一致しません")
-    if owner is not None and (payload.get("owner") != owner or not payload.get("revision")):
-        raise HTTPException(status_code=403, detail="この確認データは利用できません。ご自身で事前検証してください。")
+        raise HTTPException(
+            status_code=400, detail="インポート確認データの種類が一致しません"
+        )
+    if owner is not None and (
+        payload.get("owner") != owner or not payload.get("revision")
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="この確認データは利用できません。ご自身で事前検証してください。",
+        )
     if payload.get("sha256") != hashlib.sha256(content).hexdigest():
-        raise HTTPException(status_code=400, detail="確認データが変更されています。もう一度事前検証してください。")
+        raise HTTPException(
+            status_code=400,
+            detail="確認データが変更されています。もう一度事前検証してください。",
+        )
     exclusions = payload.get("excluded_rows", [])
-    if not isinstance(exclusions, list) or any(type(n) is not int or n < 2 for n in exclusions):
+    if not isinstance(exclusions, list) or any(
+        type(n) is not int or n < 2 for n in exclusions
+    ):
         raise HTTPException(400, "確認データの除外行が不正です。")
     if claim:
         # Atomic rename gives a token to exactly one worker. A failed import needs a new preview.
@@ -209,7 +268,9 @@ def _load_preview_file(token: str, expected_dataset: str, *, owner: str | None =
         try:
             path.rename(claimed)
         except FileNotFoundError as exc:
-            raise HTTPException(status_code=400, detail="この確認データはすでに使用されています。") from exc
+            raise HTTPException(
+                status_code=400, detail="この確認データはすでに使用されています。"
+            ) from exc
         claimed.unlink()
         values = (str(payload["filename"]), content, payload["revision"])
         return (*values, exclusions) if with_options else values
@@ -245,8 +306,12 @@ def data_transfer_page(
 ):
     if preview:
         _require_dataset_access(current_user, "families")
-        filename, content, exclusions = _load_preview_file(preview, "families", owner=_preview_owner(current_user), with_options=True)
-        result = preview_import(session, "families", filename, content, excluded_rows=exclusions)
+        filename, content, exclusions = _load_preview_file(
+            preview, "families", owner=_preview_owner(current_user), with_options=True
+        )
+        result = preview_import(
+            session, "families", filename, content, excluded_rows=exclusions
+        )
         result.preview_token = preview
         result.recheck_required = True
         return _render_index(request, session, current_user, preview_result=result)
@@ -281,7 +346,13 @@ def download_export(
     require_child_record_manager(current_user)
     dataset, extension = _split_file_name(file_name)
     _require_dataset_access(current_user, dataset)
-    rows = export_rows(session, dataset, classroom_id=classroom_id, status=status, archive_scope=archive_scope)
+    rows = export_rows(
+        session,
+        dataset,
+        classroom_id=classroom_id,
+        status=status,
+        archive_scope=archive_scope,
+    )
     return _download_response(
         rows=rows,
         dataset=dataset,
@@ -308,19 +379,44 @@ async def preview_import_file(
     filename = file.filename or f"{dataset}.csv"
     result = preview_import(session, dataset, filename, content)
     if result.source_rows or (not result.errors and result.total_rows > 0):
-        result.preview_token = _save_preview_file(dataset, filename, content, owner=_preview_owner(current_user), revision=result.revision)
+        result.preview_token = _save_preview_file(
+            dataset,
+            filename,
+            content,
+            owner=_preview_owner(current_user),
+            revision=result.revision,
+        )
     return _render_index(request, session, current_user, preview_result=result)
 
 
-@router.post("/import/families/repreview", response_class=HTMLResponse, dependencies=[Depends(verify_csrf)])
-def repreview_families(request: Request, preview_token: str = Form(""), excluded_rows: list[int] = Form(default=[]),
-                      session: Session = Depends(get_session), current_user=Depends(get_current_staff_user)):
+@router.post(
+    "/import/families/repreview",
+    response_class=HTMLResponse,
+    dependencies=[Depends(verify_csrf)],
+)
+def repreview_families(
+    request: Request,
+    preview_token: str = Form(""),
+    excluded_rows: list[int] = Form(default=[]),
+    session: Session = Depends(get_session),
+    current_user=Depends(get_current_staff_user),
+):
     _require_dataset_access(current_user, "families")
-    filename, content = _load_preview_file(preview_token, "families", owner=_preview_owner(current_user))
-    result = preview_import(session, "families", filename, content, excluded_rows=excluded_rows)
+    filename, content = _load_preview_file(
+        preview_token, "families", owner=_preview_owner(current_user)
+    )
+    result = preview_import(
+        session, "families", filename, content, excluded_rows=excluded_rows
+    )
     if result.source_rows:
-        result.preview_token = _save_preview_file("families", filename, content, owner=_preview_owner(current_user),
-            revision=result.revision, excluded_rows=result.excluded_rows)
+        result.preview_token = _save_preview_file(
+            "families",
+            filename,
+            content,
+            owner=_preview_owner(current_user),
+            revision=result.revision,
+            excluded_rows=result.excluded_rows,
+        )
         _delete_preview_file(preview_token)
     return _render_index(request, session, current_user, preview_result=result)
 
@@ -341,12 +437,30 @@ async def commit_import_file(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     if not preview_token:
-        raise HTTPException(status_code=400, detail="先に事前検証を行い、変更内容を確認してください。")
-    filename, content, revision, exclusions = _load_preview_file(preview_token, dataset, owner=_preview_owner(current_user), claim=True, with_options=True)
-    result = commit_import(session, dataset, filename, content, actor_name=current_user.name,
-                           expected_revision=revision, actor_id=str(current_user.user_id) if current_user.user_id else None, excluded_rows=exclusions)
+        raise HTTPException(
+            status_code=400, detail="先に事前検証を行い、変更内容を確認してください。"
+        )
+    filename, content, revision, exclusions = _load_preview_file(
+        preview_token,
+        dataset,
+        owner=_preview_owner(current_user),
+        claim=True,
+        with_options=True,
+    )
+    result = commit_import(
+        session,
+        dataset,
+        filename,
+        content,
+        actor_name=current_user.name,
+        expected_revision=revision,
+        actor_id=str(current_user.user_id) if current_user.user_id else None,
+        excluded_rows=exclusions,
+    )
     if result.errors:
-        return _render_index(request, session, current_user, preview_result=result, status_code=400)
+        return _render_index(
+            request, session, current_user, preview_result=result, status_code=400
+        )
     return RedirectResponse(
         url=f"/data-transfers/?notice=imported-{dataset}-{result.create_count}-{result.update_count}",
         status_code=303,
@@ -383,9 +497,13 @@ async def export_ninka_input(
         )
 
     try:
-        output, summary = build_ninka_xlsx_content(session, content, fiscal_year=fiscal_year)
+        output, summary = build_ninka_xlsx_content(
+            session, content, fiscal_year=fiscal_year
+        )
     except ValueError as exc:
-        return _render_index(request, session, current_user, ninka_error=str(exc), status_code=400)
+        return _render_index(
+            request, session, current_user, ninka_error=str(exc), status_code=400
+        )
 
     export_filename = f"hoikuict-ninka-input-{summary.fiscal_year}-{utc_now().strftime('%Y%m%d-%H%M')}.xlsx"
     return Response(

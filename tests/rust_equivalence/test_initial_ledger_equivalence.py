@@ -44,7 +44,9 @@ def _rust_parse_date(value, *, epoch1904: bool = False):
 
 def _rust_clean_rows(headers: list[str], rows: list[dict]) -> dict:
     return json.loads(
-        hoikuict_core.ledger_clean_rows_json(json.dumps({"headers": headers, "rows": rows}, ensure_ascii=False))
+        hoikuict_core.ledger_clean_rows_json(
+            json.dumps({"headers": headers, "rows": rows}, ensure_ascii=False)
+        )
     )
 
 
@@ -189,7 +191,8 @@ class TestCleanRowsEquivalence:
 
     def test_over_1000_rows_error(self) -> None:
         rows = [
-            {"姓": f"a{i}", "名": "b", "生年月日": "", "_line": 5 + i} for i in range(1001)
+            {"姓": f"a{i}", "名": "b", "生年月日": "", "_line": 5 + i}
+            for i in range(1001)
         ]
         with pytest.raises(ValueError) as py_exc:
             clean_rows([dict(r) for r in rows])

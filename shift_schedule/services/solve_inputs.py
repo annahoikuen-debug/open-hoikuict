@@ -93,7 +93,9 @@ def build_fixed_assignments(
     """
     fixed: dict[tuple[str, date, str], CellState] = {}
     for cell in cells:
-        is_pinned = getattr(cell, "is_pinned", False) or (getattr(cell, "cell_state", "") == "pinned")
+        is_pinned = getattr(cell, "is_pinned", False) or (
+            getattr(cell, "cell_state", "") == "pinned"
+        )
         if not is_pinned:
             continue
 
@@ -101,7 +103,9 @@ def build_fixed_assignments(
         d = cell.target_date
         state = parse_cell_state_value(getattr(cell, "cell_state", "WORK"))
 
-        slot_labels = resolve_slot_to_time_window(cell.slot_label, settings, duty_patterns=duty_patterns)
+        slot_labels = resolve_slot_to_time_window(
+            cell.slot_label, settings, duty_patterns=duty_patterns
+        )
         for sl in slot_labels:
             fixed[(sid, d, sl)] = state
 

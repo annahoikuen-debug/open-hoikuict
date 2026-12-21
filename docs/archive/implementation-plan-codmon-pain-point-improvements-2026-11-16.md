@@ -109,14 +109,18 @@ flowchart TD
   _children_cache = TTLCache(maxsize=10, ttl=60)
   _settings_cache = TTLCache(maxsize=5, ttl=300)
 
+
   def get_cached_classrooms(session: Session) -> list[Classroom]:
       with _cache_lock:
           if "all" in _classrooms_cache:
               return _classrooms_cache["all"]
-      items = session.exec(select(Classroom).order_by(Classroom.display_order, Classroom.id)).all()
+      items = session.exec(
+          select(Classroom).order_by(Classroom.display_order, Classroom.id)
+      ).all()
       with _cache_lock:
           _classrooms_cache["all"] = items
       return items
+
 
   def invalidate_classrooms_cache() -> None:
       with _cache_lock:

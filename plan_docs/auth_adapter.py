@@ -9,14 +9,13 @@ from uuid import UUID
 from fastapi import Depends, HTTPException, Request
 from sqlmodel import Session, select
 
+from auth import Role as OpenHoikuictRole
 from auth import StaffUser as OpenHoikuictStaffUser
 from auth import get_optional_current_staff_user
-from auth import Role as OpenHoikuictRole
 from database import get_session
 from models import Classroom
 
 from .contracts import ROLE_LABELS, Role
-
 
 DEFAULT_NURSERY_REF = "ひかり保育園"
 DEFAULT_CLASSROOM_REFS = ("ひよこ組", "うさぎ組", "きりん組")
@@ -81,7 +80,9 @@ def _nursery_ref() -> str:
 
 
 def _classroom_refs(session: Session) -> tuple[str, ...]:
-    classrooms = session.exec(select(Classroom).order_by(Classroom.display_order, Classroom.id)).all()
+    classrooms = session.exec(
+        select(Classroom).order_by(Classroom.display_order, Classroom.id)
+    ).all()
     refs = tuple(classroom.name for classroom in classrooms if classroom.name)
     return refs or DEFAULT_CLASSROOM_REFS
 
@@ -158,5 +159,6 @@ def require_admin(user: StaffUser, request: Request | None = None) -> None:
 
 def require_classroom_access(user: StaffUser, classroom_ref: str) -> None:
     if not user.can_access_classroom(classroom_ref):
-        raise HTTPException(status_code=403, detail="このクラスの文書にアクセスできません")
-
+        raise HTTPException(
+            status_code=403, detail="このクラスの文書にアクセスできません"
+        )

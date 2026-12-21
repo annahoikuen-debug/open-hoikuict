@@ -7,7 +7,9 @@ def test_dark_mode_toggle_button_exists():
     templates_dir = pathlib.Path(__file__).resolve().parents[2] / "templates"
     base_html = templates_dir / "base.html"
     content = base_html.read_text(encoding="utf-8")
-    assert 'id="dark-mode-toggle"' in content, "dark-mode-toggle ボタンが base.html に存在しません"
+    assert 'id="dark-mode-toggle"' in content, (
+        "dark-mode-toggle ボタンが base.html に存在しません"
+    )
     assert "🌙" in content, "ダークモード切替アイコン（🌙）が base.html に存在しません"
 
 
@@ -33,5 +35,9 @@ def test_dark_mode_js_has_csp_nonce():
             found_dark_mode_script = True
             if "request.state.csp_nonce" in attrs:
                 found_nonce = True
-    assert found_dark_mode_script, "ダークモード用インライン script が base.html に存在しません"
-    assert found_nonce, "ダークモード用インライン script に CSP nonce が付与されていません"
+    assert found_dark_mode_script, (
+        "ダークモード用インライン script が base.html に存在しません"
+    )
+    assert found_nonce, (
+        "ダークモード用インライン script に CSP nonce が付与されていません"
+    )

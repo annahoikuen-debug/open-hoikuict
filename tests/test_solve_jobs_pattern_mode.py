@@ -11,10 +11,10 @@ from shiftai.domain import (
     StaffMember,
     StaffPreferences,
 )
+from shiftai.local_rules import get_standard
 from shiftai.shift_patterns import DEFAULT_PATTERNS
 from shiftai.solver import snap_to_patterns, solve_shift
 from shiftai.standards import build_requirements
-from shiftai.local_rules import get_standard
 
 
 class TestSolveJobsPatternMode:

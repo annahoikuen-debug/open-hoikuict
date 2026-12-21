@@ -16,7 +16,6 @@ from models import (
 from security_config import secure_cookie_enabled
 from time_utils import utc_now
 
-
 PARENT_PUSH_DEVICE_COOKIE = "parent_push_device"
 PARENT_PUSH_DEVICE_COOKIE_MAX_AGE = 60 * 60 * 24 * 365
 
@@ -216,7 +215,9 @@ def _signed_subscription_id(subscription_id: int) -> str:
 
 
 def _device_cookie_signature(raw_id: str) -> str:
-    secret = os.getenv("HOIKUICT_SECRET_KEY") or "open-hoikuict-development-push-device-key"
+    secret = (
+        os.getenv("HOIKUICT_SECRET_KEY") or "open-hoikuict-development-push-device-key"
+    )
     return hmac.new(
         secret.encode("utf-8"),
         raw_id.encode("ascii"),

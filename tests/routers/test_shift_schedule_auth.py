@@ -45,11 +45,33 @@ def test_unauthenticated_requests_are_rejected(plan_id):
     client.get("/healthz")
     token = client.cookies.get(CSRF_COOKIE_NAME) or ""
 
-    assert client.post("/shifts/plans", data={"target_month": "2026-12", "csrf_token": token}).status_code == 401
-    assert client.post(f"/shifts/plans/{plan_id}/solve", data={"csrf_token": token}).status_code == 401
-    assert client.post(f"/shifts/plans/{plan_id}/cells", data={"csrf_token": token}).status_code == 401
-    assert client.post(f"/shifts/plans/{plan_id}/approve", data={"csrf_token": token}).status_code == 401
-    assert client.post("/shifts/facility", data={"csrf_token": token}).status_code == 401
+    assert (
+        client.post(
+            "/shifts/plans", data={"target_month": "2026-12", "csrf_token": token}
+        ).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            f"/shifts/plans/{plan_id}/solve", data={"csrf_token": token}
+        ).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            f"/shifts/plans/{plan_id}/cells", data={"csrf_token": token}
+        ).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            f"/shifts/plans/{plan_id}/approve", data={"csrf_token": token}
+        ).status_code
+        == 401
+    )
+    assert (
+        client.post("/shifts/facility", data={"csrf_token": token}).status_code == 401
+    )
 
 
 def test_view_only_user_cannot_edit_or_solve(plan_id):
@@ -67,10 +89,30 @@ def test_view_only_user_cannot_edit_or_solve(plan_id):
     token = client.cookies.get(CSRF_COOKIE_NAME) or ""
 
     # 作成・求解・承認・セル編集は 403
-    assert client.post("/shifts/plans", data={"target_month": "2026-12", "csrf_token": token}).status_code == 403
-    assert client.post(f"/shifts/plans/{plan_id}/solve", data={"csrf_token": token}).status_code == 403
-    assert client.post(f"/shifts/plans/{plan_id}/approve", data={"csrf_token": token}).status_code == 403
-    assert client.post(f"/shifts/plans/{plan_id}/cells", data={"csrf_token": token}).status_code == 403
+    assert (
+        client.post(
+            "/shifts/plans", data={"target_month": "2026-12", "csrf_token": token}
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"/shifts/plans/{plan_id}/solve", data={"csrf_token": token}
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"/shifts/plans/{plan_id}/approve", data={"csrf_token": token}
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"/shifts/plans/{plan_id}/cells", data={"csrf_token": token}
+        ).status_code
+        == 403
+    )
 
     # 管理者専用エンドポイント（施設設定・契約）は 403
     assert client.get("/shifts/facility").status_code == 403

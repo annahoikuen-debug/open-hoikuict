@@ -4,11 +4,18 @@ from datetime import date
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
-from auth import Role, StaffUser
-from models import Child, ChildStatus, Classroom, Family, ParentAccount, ParentAccountStatus
 import routers.families as families_module
+from auth import Role, StaffUser
+from models import (
+    Child,
+    ChildStatus,
+    Classroom,
+    Family,
+    ParentAccount,
+    ParentAccountStatus,
+)
 
 
 class FamilyManagementTests(unittest.TestCase):
@@ -35,8 +42,12 @@ class FamilyManagementTests(unittest.TestCase):
         def override_get_current_staff_user():
             return self.current_user
 
-        self.app.dependency_overrides[families_module.get_session] = override_get_session
-        self.app.dependency_overrides[families_module.get_current_staff_user] = override_get_current_staff_user
+        self.app.dependency_overrides[families_module.get_session] = (
+            override_get_session
+        )
+        self.app.dependency_overrides[families_module.get_current_staff_user] = (
+            override_get_current_staff_user
+        )
         self.client = TestClient(self.app)
 
         with Session(self.engine) as session:
@@ -44,8 +55,16 @@ class FamilyManagementTests(unittest.TestCase):
             session.add(classroom)
             session.flush()
 
-            family_a = Family(family_name="田中家", home_address="Old Address", home_phone="03-1111-1111")
-            family_b = Family(family_name="佐藤家", home_address="Other Address", home_phone="03-2222-2222")
+            family_a = Family(
+                family_name="田中家",
+                home_address="Old Address",
+                home_phone="03-1111-1111",
+            )
+            family_b = Family(
+                family_name="佐藤家",
+                home_address="Other Address",
+                home_phone="03-2222-2222",
+            )
             session.add(family_a)
             session.add(family_b)
             session.flush()
@@ -135,14 +154,20 @@ class FamilyManagementTests(unittest.TestCase):
 
         with Session(self.engine) as session:
             family = session.get(Family, self.family_id)
-            children = session.exec(select(Child).where(Child.id.in_([self.child_a_id, self.child_b_id]))).all()
+            children = session.exec(
+                select(Child).where(Child.id.in_([self.child_a_id, self.child_b_id]))
+            ).all()
             account = session.get(ParentAccount, self.account_id)
 
         self.assertEqual(account.family_id, self.family_id)
         self.assertEqual({child.family_id for child in children}, {self.family_id})
-        self.assertEqual({child.home_address for child in children}, {"New Shared Address"})
+        self.assertEqual(
+            {child.home_address for child in children}, {"New Shared Address"}
+        )
         self.assertEqual(family.home_phone, "03-9999-9999")
-        self.assertEqual(family.shared_profile["guardians"][0]["email"], "mayumi@example.com")
+        self.assertEqual(
+            family.shared_profile["guardians"][0]["email"], "mayumi@example.com"
+        )
         self.assertEqual(
             family.shared_profile["guardians"][0]["parent_account_id"],
             self.account_id,

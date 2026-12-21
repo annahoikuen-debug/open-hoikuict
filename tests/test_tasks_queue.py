@@ -1,4 +1,5 @@
 """バックグラウンドタスクキュー（Redis & インメモリフォールバック）のテスト。"""
+
 from __future__ import annotations
 
 import unittest
@@ -20,8 +21,12 @@ class TaskQueueTests(unittest.TestCase):
 
     def test_enqueue_falls_back_to_in_memory_when_no_redis(self):
         """Redis が利用できない場合はインメモリスレッドプールへフォールバックすること。"""
-        with patch("tasks.queue.is_redis_available", return_value=False), \
-             patch("shift_schedule.services.solve_jobs._solve_executor.submit") as mock_submit:
+        with (
+            patch("tasks.queue.is_redis_available", return_value=False),
+            patch(
+                "shift_schedule.services.solve_jobs._solve_executor.submit"
+            ) as mock_submit,
+        ):
             res = enqueue_solve_job(123)
             assert res == "in_memory"
             mock_submit.assert_called_once()
@@ -29,8 +34,10 @@ class TaskQueueTests(unittest.TestCase):
     def test_enqueue_uses_redis_when_available(self):
         """Redis が利用可能な場合は Redis キューへ投入されること。"""
         mock_client = MagicMock()
-        with patch("tasks.queue.is_redis_available", return_value=True), \
-             patch("tasks.queue.get_redis_client", return_value=mock_client):
+        with (
+            patch("tasks.queue.is_redis_available", return_value=True),
+            patch("tasks.queue.get_redis_client", return_value=mock_client),
+        ):
             res = enqueue_solve_job(456)
             assert res == "redis"
             mock_client.rpush.assert_called_once_with(SOLVE_QUEUE_KEY, "456")

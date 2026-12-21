@@ -1,4 +1,5 @@
 """マイグレーション定義の整合性と全SQLModelカラム存在を検証するテスト (Phase 1 #9)。"""
+
 from __future__ import annotations
 
 import os
@@ -24,7 +25,9 @@ def test_sqlite_migration_ids_are_unique_and_ordered() -> None:
         m = re.match(r"^(\d+)_", m_id)
         assert m, f"マイグレーションIDは 'NNN_name' 形式である必要があります: {m_id}"
         prefixes.append(int(m.group(1)))
-    assert prefixes == sorted(prefixes), "マイグレーション番号は昇順である必要があります"
+    assert prefixes == sorted(prefixes), (
+        "マイグレーション番号は昇順である必要があります"
+    )
 
 
 def test_all_model_columns_exist_after_init() -> None:

@@ -34,4 +34,3 @@ def sanitize_csv_cell(value: Any) -> Any:
     except ValueError:
         pass
     return _CSV_QUOTE_PREFIX + value
-

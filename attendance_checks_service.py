@@ -47,7 +47,9 @@ def _rust_build_alarm_reasons(
         return None
 
     payload = {
-        "record_check_in_at": record.check_in_at.isoformat() if record and record.check_in_at else None,
+        "record_check_in_at": record.check_in_at.isoformat()
+        if record and record.check_in_at
+        else None,
         "entry_contact_type": entry.contact_type.value if entry else None,
         "verification_status": verification.status.value if verification else None,
         "confirmation_action": confirmation.action if confirmation else None,
@@ -71,7 +73,10 @@ def build_alarm_reasons(
     if rust_result is not None:
         return rust_result
 
-    if verification is None or verification.status == AttendanceVerificationStatus.unknown:
+    if (
+        verification is None
+        or verification.status == AttendanceVerificationStatus.unknown
+    ):
         return []
 
     reasons: list[str] = []
@@ -85,14 +90,17 @@ def build_alarm_reasons(
         reasons.append("punched_but_not_present")
 
     has_absence_contact = (
-        entry.contact_type in {ParentContactType.absent_private, ParentContactType.absent_sick}
-        if entry else confirmation is not None and confirmation.action == "received"
+        entry.contact_type
+        in {ParentContactType.absent_private, ParentContactType.absent_sick}
+        if entry
+        else confirmation is not None and confirmation.action == "received"
     )
     if has_absence_contact and visually_present:
         reasons.append("absence_contact_but_present")
 
     contact_received = (
-        confirmation is not None and confirmation.action == "received"
+        confirmation is not None
+        and confirmation.action == "received"
         and confirmation.status == verification.status
     )
     if entry is None and visually_absent and not contact_received:
@@ -112,30 +120,41 @@ def sync_attendance_alarm(
     now: Optional[datetime] = None,
 ) -> AttendanceAlarmState:
     timestamp = now or utc_now()
-    entry = entry or session.exec(
-        select(DailyContactEntry).where(
-            DailyContactEntry.child_id == child_id,
-            DailyContactEntry.target_date == target_date,
-        )
-    ).first()
-    record = record or session.exec(
-        select(AttendanceRecord).where(
-            AttendanceRecord.child_id == child_id,
-            AttendanceRecord.attendance_date == target_date,
-        )
-    ).first()
-    verification = verification or session.exec(
-        select(AttendanceVerification).where(
-            AttendanceVerification.child_id == child_id,
-            AttendanceVerification.target_date == target_date,
-        )
-    ).first()
+    entry = (
+        entry
+        or session.exec(
+            select(DailyContactEntry).where(
+                DailyContactEntry.child_id == child_id,
+                DailyContactEntry.target_date == target_date,
+            )
+        ).first()
+    )
+    record = (
+        record
+        or session.exec(
+            select(AttendanceRecord).where(
+                AttendanceRecord.child_id == child_id,
+                AttendanceRecord.attendance_date == target_date,
+            )
+        ).first()
+    )
+    verification = (
+        verification
+        or session.exec(
+            select(AttendanceVerification).where(
+                AttendanceVerification.child_id == child_id,
+                AttendanceVerification.target_date == target_date,
+            )
+        ).first()
+    )
 
     confirmation = session.exec(
-        select(AttendanceContactConfirmation).where(
+        select(AttendanceContactConfirmation)
+        .where(
             AttendanceContactConfirmation.child_id == child_id,
             AttendanceContactConfirmation.target_date == target_date,
-        ).order_by(AttendanceContactConfirmation.id.desc())
+        )
+        .order_by(AttendanceContactConfirmation.id.desc())
     ).first()
     reasons = build_alarm_reasons(record, entry, verification, confirmation)
     next_is_active = bool(reasons)
@@ -161,7 +180,9 @@ def sync_attendance_alarm(
         )
         should_log = True
     else:
-        if state.is_active != next_is_active or (state.reasons or []) != (reasons_payload or []):
+        if state.is_active != next_is_active or (state.reasons or []) != (
+            reasons_payload or []
+        ):
             should_log = True
         state.is_active = next_is_active
         state.reasons = reasons_payload

@@ -6,6 +6,7 @@ GET/POST /shifts/plans/{id}/export/* - CSV / Excel / ICS 出力。
 from __future__ import annotations
 
 import io
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse
 from sqlmodel import Session
@@ -54,7 +55,9 @@ def export_shift_csv(
     output.write(f"# {DISCLAIMER_TEXT}\n")
     output.write("職員ID,日付,スロット,状態\n")
     for cell in sorted(cells, key=lambda c: (c.target_date, c.staff_user_id)):
-        output.write(f"{cell.staff_user_id},{cell.target_date},{cell.slot_label},{cell.cell_state}\n")
+        output.write(
+            f"{cell.staff_user_id},{cell.target_date},{cell.slot_label},{cell.cell_state}\n"
+        )
 
     content = "\ufeff" + output.getvalue()
     return Response(
@@ -86,16 +89,18 @@ def export_shift_ics(
     ]
     for cell in cells:
         dt_str = cell.target_date.strftime("%Y%m%d")
-        lines.extend([
-            "BEGIN:VEVENT",
-            f"UID:shift-{plan_id}-{cell.staff_user_id}-{dt_str}@open-hoikuict",
-            f"DTSTAMP:{dt_str}T000000Z",
-            f"DTSTART;VALUE=DATE:{dt_str}",
-            f"DTEND;VALUE=DATE:{dt_str}",
-            f"SUMMARY:シフト: {cell.slot_label} (職員ID {cell.staff_user_id})",
-            f"DESCRIPTION:状態: {cell.cell_state}\\n{DISCLAIMER_TEXT}",
-            "END:VEVENT",
-        ])
+        lines.extend(
+            [
+                "BEGIN:VEVENT",
+                f"UID:shift-{plan_id}-{cell.staff_user_id}-{dt_str}@open-hoikuict",
+                f"DTSTAMP:{dt_str}T000000Z",
+                f"DTSTART;VALUE=DATE:{dt_str}",
+                f"DTEND;VALUE=DATE:{dt_str}",
+                f"SUMMARY:シフト: {cell.slot_label} (職員ID {cell.staff_user_id})",
+                f"DESCRIPTION:状態: {cell.cell_state}\\n{DISCLAIMER_TEXT}",
+                "END:VEVENT",
+            ]
+        )
     lines.append("END:VCALENDAR")
     lines.append("")
 
@@ -129,7 +134,9 @@ def export_shift_xlsx(
 
     # 免責事項ヘッダー
     ws_matrix.append([DISCLAIMER_TEXT])
-    ws_matrix.append([f"対象月: {plan.target_month}", f"基準: {plan.staffing_standard_key}"])
+    ws_matrix.append(
+        [f"対象月: {plan.target_month}", f"基準: {plan.staffing_standard_key}"]
+    )
     ws_matrix.append([])
 
     dates = sorted({c.target_date for c in cells})
@@ -137,11 +144,15 @@ def export_shift_xlsx(
     cell_map: dict[tuple[int, object], list[str]] = {}
     for c in cells:
         if c.cell_state and c.cell_state != "off":
-            cell_map.setdefault((c.staff_user_id, c.target_date), []).append(c.slot_label)
+            cell_map.setdefault((c.staff_user_id, c.target_date), []).append(
+                c.slot_label
+            )
 
     header_row = ["職員ID"] + [d.strftime("%m/%d") for d in dates] + ["出勤日数"]
     ws_matrix.append(header_row)
-    header_fill = PatternFill(start_color="E0E7FF", end_color="E0E7FF", fill_type="solid")
+    header_fill = PatternFill(
+        start_color="E0E7FF", end_color="E0E7FF", fill_type="solid"
+    )
     for cell_obj in ws_matrix[ws_matrix.max_row]:
         cell_obj.font = Font(bold=True)
         cell_obj.fill = header_fill
@@ -154,7 +165,9 @@ def export_shift_xlsx(
             labels = cell_map.get((sid, d), [])
             if labels:
                 work_days += 1
-                row_vals.append(f"{labels[0]}〜{labels[-1]}" if len(labels) > 1 else labels[0])
+                row_vals.append(
+                    f"{labels[0]}〜{labels[-1]}" if len(labels) > 1 else labels[0]
+                )
             else:
                 row_vals.append("休")
         row_vals.append(work_days)
@@ -162,8 +175,12 @@ def export_shift_xlsx(
 
     ws_detail = wb.create_sheet("日別明細")
     ws_detail.append(["職員ID", "日付", "スロット", "状態"])
-    for c in sorted(cells, key=lambda x: (x.target_date, x.staff_user_id, x.slot_label)):
-        ws_detail.append([c.staff_user_id, c.target_date.isoformat(), c.slot_label, c.cell_state])
+    for c in sorted(
+        cells, key=lambda x: (x.target_date, x.staff_user_id, x.slot_label)
+    ):
+        ws_detail.append(
+            [c.staff_user_id, c.target_date.isoformat(), c.slot_label, c.cell_state]
+        )
 
     buf = io.BytesIO()
     wb.save(buf)
@@ -194,7 +211,9 @@ def print_shift_plan(
     cell_map: dict[tuple[int, object], list[str]] = {}
     for c in cells:
         if c.cell_state and c.cell_state != "off":
-            cell_map.setdefault((c.staff_user_id, c.target_date), []).append(c.slot_label)
+            cell_map.setdefault((c.staff_user_id, c.target_date), []).append(
+                c.slot_label
+            )
 
     rows = []
     for sid in staff_ids:

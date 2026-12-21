@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Optional
+
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlmodel import Session, col, select
@@ -120,9 +121,13 @@ def get_template_options(
     """連絡帳返信・お知らせ作成モーダル用の定型文一覧JSON。"""
     ensure_default_templates(session)
     cat = category or scope
-    query = select(MessageTemplate).where(MessageTemplate.is_active.is_(True)).order_by(
-        col(MessageTemplate.display_order),
-        col(MessageTemplate.id),
+    query = (
+        select(MessageTemplate)
+        .where(MessageTemplate.is_active.is_(True))
+        .order_by(
+            col(MessageTemplate.display_order),
+            col(MessageTemplate.id),
+        )
     )
     if cat:
         query = query.where(MessageTemplate.category == cat)

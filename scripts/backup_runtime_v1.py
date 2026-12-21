@@ -14,7 +14,6 @@ from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-
 BACKUP_FORMAT_VERSION = 1
 JST = timezone(timedelta(hours=9), name="JST")
 ATTACHMENT_TABLES = {
@@ -59,7 +58,9 @@ def _iso_jst(value: datetime) -> str:
 def _sqlite_path_from_url(database_url: str) -> Path:
     prefix = "sqlite:///"
     if not database_url.startswith(prefix):
-        raise BackupError("HOIKUICT_DATABASE_URLはfile-based SQLiteである必要があります")
+        raise BackupError(
+            "HOIKUICT_DATABASE_URLはfile-based SQLiteである必要があります"
+        )
     raw_path = database_url[len(prefix) :].split("?", 1)[0].split("#", 1)[0]
     if not raw_path or raw_path == ":memory:" or raw_path.startswith("file:"):
         raise BackupError("memory DBまたはSQLite URIはbackup対象にできません")
@@ -112,8 +113,14 @@ def _assert_safe_layout(
     *, output_root: Path, main_db: Path, facility_db: Path, storage_root: Path
 ) -> None:
     resolved_output = output_root.resolve()
-    for source_root in {main_db.parent.resolve(), facility_db.parent.resolve(), storage_root.resolve()}:
-        if _is_within(resolved_output, source_root) or _is_within(source_root, resolved_output):
+    for source_root in {
+        main_db.parent.resolve(),
+        facility_db.parent.resolve(),
+        storage_root.resolve(),
+    }:
+        if _is_within(resolved_output, source_root) or _is_within(
+            source_root, resolved_output
+        ):
             raise BackupError(
                 "backup出力先をruntime DBまたはstorage配下に置くことはできません"
             )
@@ -137,14 +144,18 @@ def _copy_sqlite_database(source: Path, destination: Path) -> None:
     try:
         with closing(sqlite3.connect(destination)) as destination_connection:
             journal_mode = str(
-                destination_connection.execute("PRAGMA journal_mode=DELETE").fetchone()[0]
+                destination_connection.execute("PRAGMA journal_mode=DELETE").fetchone()[
+                    0
+                ]
             ).lower()
             if journal_mode != "delete":
                 raise BackupError(
                     f"backup DBをstandalone形式へ変換できませんでした: {destination}"
                 )
     except sqlite3.Error as exc:
-        raise BackupError(f"backup DBのjournal正規化に失敗しました: {destination}: {exc}") from exc
+        raise BackupError(
+            f"backup DBのjournal正規化に失敗しました: {destination}: {exc}"
+        ) from exc
     destination.chmod(stat.S_IRUSR | stat.S_IWUSR)
 
 
@@ -164,7 +175,9 @@ def _lock_sqlite_source_writes(database_paths: list[Path]):
             connection.execute("BEGIN IMMEDIATE")
         yield
     except sqlite3.Error as exc:
-        raise BackupError(f"backup用のSQLite書き込みlockを取得できません: {exc}") from exc
+        raise BackupError(
+            f"backup用のSQLite書き込みlockを取得できません: {exc}"
+        ) from exc
     finally:
         for connection in reversed(connections):
             try:
@@ -202,12 +215,16 @@ def _copy_attachment_tree(source_root: Path, destination_root: Path) -> None:
         destination.chmod(stat.S_IRUSR | stat.S_IWUSR)
 
 
-def _sqlite_integrity(database_path: Path, *, check_foreign_keys: bool) -> dict[str, Any]:
+def _sqlite_integrity(
+    database_path: Path, *, check_foreign_keys: bool
+) -> dict[str, Any]:
     try:
         with closing(
             sqlite3.connect(f"file:{database_path.as_posix()}?mode=ro", uri=True)
         ) as connection:
-            integrity_rows = [row[0] for row in connection.execute("PRAGMA integrity_check")]
+            integrity_rows = [
+                row[0] for row in connection.execute("PRAGMA integrity_check")
+            ]
             foreign_key_rows = (
                 [list(row) for row in connection.execute("PRAGMA foreign_key_check")]
                 if check_foreign_keys
@@ -240,7 +257,9 @@ def _table_counts(database_path: Path) -> dict[str, int]:
         for table_name in sorted(_table_names(connection)):
             escaped_name = table_name.replace('"', '""')
             counts[table_name] = int(
-                connection.execute(f'SELECT COUNT(*) FROM "{escaped_name}"').fetchone()[0]
+                connection.execute(f'SELECT COUNT(*) FROM "{escaped_name}"').fetchone()[
+                    0
+                ]
             )
     return counts
 
@@ -307,7 +326,9 @@ def _attachment_verification(database_path: Path, storage_root: Path) -> dict[st
 
             orphan_files = sorted(actual_files - references)
             results[table_name] = {
-                "status": "ok" if not (missing or size_mismatches or unsafe_paths) else "failed",
+                "status": "ok"
+                if not (missing or size_mismatches or unsafe_paths)
+                else "failed",
                 "database_rows": len(rows),
                 "actual_files": len(actual_files),
                 "missing": sorted(missing),
@@ -323,7 +344,9 @@ def _payload_inventory(backup_root: Path) -> list[dict[str, Any]]:
     for directory_name in ("db", "storage"):
         directory = backup_root / directory_name
         if directory.exists():
-            payload_paths.extend(path for path in directory.rglob("*") if path.is_file())
+            payload_paths.extend(
+                path for path in directory.rglob("*") if path.is_file()
+            )
     inventory = []
     for path in sorted(payload_paths):
         if path.is_symlink():
@@ -359,7 +382,9 @@ def _read_sha256sums(backup_root: Path) -> dict[str, str]:
     if not sums_path.is_file():
         raise BackupError("SHA256SUMSがありません")
     entries: dict[str, str] = {}
-    for line_number, line in enumerate(sums_path.read_text(encoding="utf-8").splitlines(), start=1):
+    for line_number, line in enumerate(
+        sums_path.read_text(encoding="utf-8").splitlines(), start=1
+    ):
         if not line:
             continue
         if "  " not in line:
@@ -373,7 +398,9 @@ def _read_sha256sums(backup_root: Path) -> dict[str, str]:
     return entries
 
 
-def _verification_payload(main_db: Path, facility_db: Path, storage_root: Path) -> dict[str, Any]:
+def _verification_payload(
+    main_db: Path, facility_db: Path, storage_root: Path
+) -> dict[str, Any]:
     main_integrity = _sqlite_integrity(main_db, check_foreign_keys=True)
     facility_integrity = _sqlite_integrity(facility_db, check_foreign_keys=False)
     attachments = _attachment_verification(main_db, storage_root)
@@ -584,7 +611,9 @@ def _build_parser() -> argparse.ArgumentParser:
     create_parser.add_argument(
         "--facility-db",
         type=Path,
-        default=Path(os.getenv("HOIKU_FACILITY_BUNREI_DB_PATH", "data/facility.sqlite")),
+        default=Path(
+            os.getenv("HOIKU_FACILITY_BUNREI_DB_PATH", "data/facility.sqlite")
+        ),
     )
     create_parser.add_argument(
         "--storage-root",

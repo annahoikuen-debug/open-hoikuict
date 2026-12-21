@@ -6,7 +6,10 @@ from uuid import UUID
 
 from fastapi import Depends, FastAPI, File, Request, Response, UploadFile, WebSocket
 from fastapi.testclient import TestClient
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
+import routers.staff_auth as staff_auth_module
 from auth import (
     Role,
     StaffSessionSubject,
@@ -20,7 +23,6 @@ from auth import (
 from csrf import CSRF_COOKIE_NAME, CsrfTokenMiddleware, verify_csrf
 from kiosk_security import KIOSK_DEVICE_COOKIE, kiosk_device_cookie_is_valid
 from routers.guardian import router as guardian_router
-import routers.staff_auth as staff_auth_module
 from security_config import (
     csrf_enforced,
     parent_push_transport,
@@ -28,9 +30,7 @@ from security_config import (
     validate_runtime_security,
     websocket_runtime_available,
 )
-from starlette.exceptions import HTTPException as StarletteHTTPException
 from testing_helpers import authenticate_mock_staff, configure_test_environment
-from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 
 class SecurityControlTests(unittest.TestCase):
@@ -252,11 +252,23 @@ class SecurityControlTests(unittest.TestCase):
         cases = (
             ("HOIKUICT_SECRET_KEY", "replace-with-random-secret-key-at-least-32-bytes"),
             ("HOIKUICT_SECRET_KEY", "replace-with-32-plus-char-random-secret"),
-            ("HOIKUICT_LOGIN_THROTTLE_HMAC_KEY", "replace-with-32-plus-byte-random-hmac-key"),
-            ("HOIKUICT_LOGIN_THROTTLE_HMAC_KEY", "replace-with-random-hmac-key-at-least-32-bytes"),
+            (
+                "HOIKUICT_LOGIN_THROTTLE_HMAC_KEY",
+                "replace-with-32-plus-byte-random-hmac-key",
+            ),
+            (
+                "HOIKUICT_LOGIN_THROTTLE_HMAC_KEY",
+                "replace-with-random-hmac-key-at-least-32-bytes",
+            ),
             ("HOIKUICT_LOGIN_THROTTLE_HMAC_KEY", "32バイト以上の固定値へ変更"),
-            ("HOIKUICT_LOGIN_THROTTLE_HMAC_KEY", "<random-fixed-value-2-with-padding-xx>"),
-            ("HOIKUICT_ENCRYPTION_KEY", "replace-with-random-encryption-key-at-least-32-bytes"),
+            (
+                "HOIKUICT_LOGIN_THROTTLE_HMAC_KEY",
+                "<random-fixed-value-2-with-padding-xx>",
+            ),
+            (
+                "HOIKUICT_ENCRYPTION_KEY",
+                "replace-with-random-encryption-key-at-least-32-bytes",
+            ),
             ("HOIKUICT_METRICS_TOKEN", "replace-with-metrics-token"),
         )
         for name, value in cases:
@@ -266,7 +278,9 @@ class SecurityControlTests(unittest.TestCase):
                     patch.dict(os.environ, settings, clear=True),
                     patch("security_config.os.path.isfile", return_value=True),
                 ):
-                    with self.assertRaisesRegex(RuntimeError, f"{name} が設定サンプルの仮の値"):
+                    with self.assertRaisesRegex(
+                        RuntimeError, f"{name} が設定サンプルの仮の値"
+                    ):
                         validate_runtime_security()
 
     def test_production_rejects_placeholder_kiosk_token_only_in_token_mode(self):
@@ -279,7 +293,9 @@ class SecurityControlTests(unittest.TestCase):
             patch.dict(os.environ, token_mode, clear=True),
             patch("security_config.os.path.isfile", return_value=True),
         ):
-            with self.assertRaisesRegex(RuntimeError, "HOIKUICT_KIOSK_TOKEN が設定サンプルの仮の値"):
+            with self.assertRaisesRegex(
+                RuntimeError, "HOIKUICT_KIOSK_TOKEN が設定サンプルの仮の値"
+            ):
                 validate_runtime_security()
         # token モードでなければ（トークンを使わないので）この値では止めない
         disabled_mode = {**base, "HOIKUICT_KIOSK_ACCESS_MODE": "disabled"}
@@ -321,13 +337,15 @@ class SecurityControlTests(unittest.TestCase):
                 settings = {
                     "HOIKUICT_ENV": "production",
                     "HOIKUICT_SECRET_KEY": "s" * 40,
-            "HOIKUICT_ENCRYPTION_KEY": "e" * 40,
+                    "HOIKUICT_ENCRYPTION_KEY": "e" * 40,
                     "HOIKUICT_PUSH_TRANSPORT": transport,
                 }
                 with patch.dict(os.environ, settings, clear=True):
                     with self.assertRaisesRegex(
                         RuntimeError,
-                        "capture" if transport == "capture" else "HOIKUICT_PUSH_VAPID_PUBLIC_KEY",
+                        "capture"
+                        if transport == "capture"
+                        else "HOIKUICT_PUSH_VAPID_PUBLIC_KEY",
                     ):
                         validate_runtime_security()
 

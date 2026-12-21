@@ -17,9 +17,10 @@ from models import (
 )
 from time_utils import ensure_utc, utc_now
 
-
 ATTENDANCE_CONFIRMATION_TITLE = "本日の出欠確認のお願い"
-ATTENDANCE_CONFIRMATION_BODY = "本日の連絡をいただいておりません。出席か欠席かお知らせください。"
+ATTENDANCE_CONFIRMATION_BODY = (
+    "本日の連絡をいただいておりません。出席か欠席かお知らせください。"
+)
 
 
 def notify_attendance_confirmation_needed(
@@ -38,7 +39,10 @@ def notify_attendance_confirmation_needed(
     created_at = now or utc_now()
     parent_accounts = session.exec(
         select(ParentAccount)
-        .join(ParentChildLink, col(ParentChildLink.parent_account_id) == col(ParentAccount.id))
+        .join(
+            ParentChildLink,
+            col(ParentChildLink.parent_account_id) == col(ParentAccount.id),
+        )
         .where(
             ParentChildLink.child_id == child.id,
             ParentAccount.status == ParentAccountStatus.active,
@@ -86,8 +90,14 @@ def notify_attendance_confirmation_needed(
             ),
         )
         from parent_notification_email_service import queue_notification_email
-        queue_notification_email(session, notification, attendance_confirmation_push_expires_at(
-            target_date=target_date, created_at=created_at))
+
+        queue_notification_email(
+            session,
+            notification,
+            attendance_confirmation_push_expires_at(
+                target_date=target_date, created_at=created_at
+            ),
+        )
         notifications.append(notification)
     return notifications
 

@@ -1,12 +1,17 @@
+import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
-import xml.etree.ElementTree as ET
 
+import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 from sqlmodel import Session, SQLModel, create_engine, select
-import pytest
+from test_guardian_account_sync import create_account
+from test_guardian_account_sync import pilot as pilot_fixture
+from test_parent_enrollment import profile, review
 
+import parent_public_registration as public
+import routers.parent_auth as routes
 from auth import Role, StaffUser
 from csrf import CSRF_COOKIE_NAME, CsrfTokenMiddleware, verify_csrf
 from models import (
@@ -25,10 +30,6 @@ from models import (
     PasswordCredential,
 )
 from parent_auth import dispatch_pending_parent_mail, token_hash
-import parent_public_registration as public
-import routers.parent_auth as routes
-from test_guardian_account_sync import pilot as pilot_fixture, create_account
-from test_parent_enrollment import profile, review
 from time_utils import utc_now
 
 
@@ -228,14 +229,24 @@ def test_browser_review_error_preserves_inputs_and_pending_application(pilot):
     registration_id, account_id, _ = submit(pilot)
     response = client.post(
         f"/parent-accounts/{account_id}/authentication/registrations/{registration_id}/review",
-        data={"decision": "approve", "reason": "面談で本人確認済み", "enrollment_confirmed": "yes", "public_child_target": ""},
+        data={
+            "decision": "approve",
+            "reason": "面談で本人確認済み",
+            "enrollment_confirmed": "yes",
+            "public_child_target": "",
+        },
         headers={"Accept": "text/html"},
     )
-    assert response.status_code == 400 and "text/html" in response.headers["content-type"]
+    assert (
+        response.status_code == 400 and "text/html" in response.headers["content-type"]
+    )
     assert "面談で本人確認済み" in response.text and 'role="alert"' in response.text
     assert response.context["review_values"]["enrollment_confirmed"] == "yes"
     with Session(engine) as session:
-        assert session.get(ParentRegistrationRequest, registration_id).status == "pending_review"
+        assert (
+            session.get(ParentRegistrationRequest, registration_id).status
+            == "pending_review"
+        )
         assert not session.exec(select(ParentChildLink)).all()
 
 

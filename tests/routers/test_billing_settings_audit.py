@@ -6,14 +6,16 @@
 - P8-4: 口座振替不能（残高不足等）の翌月サイクル繰越
 - P8-5: 請求確定前自動検算レポート (0円請求、繰越、減免期限満了、不一致の検出)
 """
+
 import unittest
 from datetime import date
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
+import routers.billing as billing_router_module
 from auth import Role, StaffUser
 from models import (
     BillingChargeLine,
@@ -32,7 +34,6 @@ from models import (
     FeeItem,
     User,
 )
-import routers.billing as billing_router_module
 from routers.billing import (
     apply_child_exemptions,
     audit_billing_cycle,
@@ -51,7 +52,9 @@ class BillingSettingsAndAuditTests(unittest.TestCase):
         with Session(self.engine) as session:
             self.admin_id = self._create_admin_user(session)
             session.commit()
-        self.current_user = StaffUser(role=Role.ADMIN, name="園長", user_id=self.admin_id)
+        self.current_user = StaffUser(
+            role=Role.ADMIN, name="園長", user_id=self.admin_id
+        )
 
     def tearDown(self):
         self.engine.dispose()
@@ -78,8 +81,12 @@ class BillingSettingsAndAuditTests(unittest.TestCase):
         def override_get_current_staff_user():
             return self.current_user
 
-        app.dependency_overrides[billing_router_module.get_session] = override_get_session
-        app.dependency_overrides[billing_router_module.get_current_staff_user] = override_get_current_staff_user
+        app.dependency_overrides[billing_router_module.get_session] = (
+            override_get_session
+        )
+        app.dependency_overrides[billing_router_module.get_current_staff_user] = (
+            override_get_current_staff_user
+        )
         return TestClient(app)
 
     # ==========================================
@@ -113,7 +120,9 @@ class BillingSettingsAndAuditTests(unittest.TestCase):
         self.assertIn("写真代（遠足）", add_resp.text)
 
         with Session(self.engine) as session:
-            item = session.exec(select(FeeItem).where(FeeItem.code == "test_photo")).first()
+            item = session.exec(
+                select(FeeItem).where(FeeItem.code == "test_photo")
+            ).first()
             self.assertIsNotNone(item)
             self.assertEqual(item.default_amount, 150)
             item_id = item.id
@@ -266,7 +275,9 @@ class BillingSettingsAndAuditTests(unittest.TestCase):
         self.assertIn("第3子全額免除", resp.text)
 
         with Session(self.engine) as session:
-            ex = session.exec(select(BillingExemption).where(BillingExemption.child_id == child_id)).first()
+            ex = session.exec(
+                select(BillingExemption).where(BillingExemption.child_id == child_id)
+            ).first()
             self.assertIsNotNone(ex)
             self.assertEqual(ex.exemption_type, ExemptionType.full)
             ex_id = ex.id
@@ -312,7 +323,9 @@ class BillingSettingsAndAuditTests(unittest.TestCase):
             self.assertIn("-¥4,500", note_fixed)
 
         # 3. 減免登録の削除
-        del_resp = client.post(f"/billing/settings/exemptions/{ex_id}/delete", follow_redirects=True)
+        del_resp = client.post(
+            f"/billing/settings/exemptions/{ex_id}/delete", follow_redirects=True
+        )
         self.assertEqual(del_resp.status_code, 200)
         with Session(self.engine) as session:
             deleted_ex = session.get(BillingExemption, ex_id)
@@ -386,7 +399,9 @@ class BillingSettingsAndAuditTests(unittest.TestCase):
             self.assertEqual(claim_11.total_amount, 7300)
 
             lines = session.exec(
-                select(BillingChargeLine).where(BillingChargeLine.billing_claim_id == claim_11.id)
+                select(BillingChargeLine).where(
+                    BillingChargeLine.billing_claim_id == claim_11.id
+                )
             ).all()
             self.assertEqual(len(lines), 1)
             self.assertEqual(lines[0].source_type, BillingChargeSourceType.manual)
@@ -439,7 +454,9 @@ class BillingSettingsAndAuditTests(unittest.TestCase):
             session.add(claim_b)
             session.flush()
 
-            fee_item = FeeItem(code="meal_test", name="給食費", category="meal", charge_unit="monthly")
+            fee_item = FeeItem(
+                code="meal_test", name="給食費", category="meal", charge_unit="monthly"
+            )
             session.add(fee_item)
             session.flush()
 
@@ -504,7 +521,9 @@ class BillingSettingsAndAuditTests(unittest.TestCase):
         # 明細不一致エラーの検出検証
         with Session(self.engine) as session:
             # 田中家の合計を意図的に 6,000 円に不整合化
-            claim_a_obj = session.exec(select(BillingClaim).where(BillingClaim.family_id == family_a_id)).first()
+            claim_a_obj = session.exec(
+                select(BillingClaim).where(BillingClaim.family_id == family_a_id)
+            ).first()
             claim_a_obj.total_amount = 6000
             session.add(claim_a_obj)
             session.commit()
@@ -513,9 +532,14 @@ class BillingSettingsAndAuditTests(unittest.TestCase):
         self.assertEqual(resp_err.status_code, 200)
         report_err = resp_err.json()
         self.assertFalse(report_err["is_valid"])
-        error_warnings = [w for w in report_err["warnings"] if w.get("level") == "error"]
+        error_warnings = [
+            w for w in report_err["warnings"] if w.get("level") == "error"
+        ]
         self.assertEqual(len(error_warnings), 1)
-        self.assertIn("明細合計 (¥5,000) と請求合計 (¥6,000) が一致しません", error_warnings[0]["message"])
+        self.assertIn(
+            "明細合計 (¥5,000) と請求合計 (¥6,000) が一致しません",
+            error_warnings[0]["message"],
+        )
 
 
 if __name__ == "__main__":

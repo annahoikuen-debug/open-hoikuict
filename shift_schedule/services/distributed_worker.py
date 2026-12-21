@@ -24,7 +24,9 @@ from time_utils import utc_now
 logger = logging.getLogger(__name__)
 
 SOLVER_QUEUE_KEY = os.getenv("HOIKUICT_SOLVER_QUEUE_KEY", "hoikuict:shift:solve_queue")
-SOLVER_PROGRESS_CHANNEL = os.getenv("HOIKUICT_SOLVER_PROGRESS_CHANNEL", "hoikuict:shift:progress")
+SOLVER_PROGRESS_CHANNEL = os.getenv(
+    "HOIKUICT_SOLVER_PROGRESS_CHANNEL", "hoikuict:shift:progress"
+)
 
 
 def process_single_distributed_job(
@@ -35,7 +37,9 @@ def process_single_distributed_job(
     job_id = job_payload.get("job_id")
     plan_id = job_payload.get("plan_id")
     target_month = job_payload.get("target_month")
-    staffing_standard_key = job_payload.get("staffing_standard_key", "全国基準（厚労省）")
+    staffing_standard_key = job_payload.get(
+        "staffing_standard_key", "全国基準（厚労省）"
+    )
     time_limit_sec = job_payload.get("time_limit_sec", 30)
 
     if not job_id or not plan_id or not target_month:
@@ -85,6 +89,8 @@ def publish_progress_event(
         "timestamp": utc_now().isoformat(),
     }
     try:
-        redis_client.publish(SOLVER_PROGRESS_CHANNEL, json.dumps(event, ensure_ascii=False))
+        redis_client.publish(
+            SOLVER_PROGRESS_CHANNEL, json.dumps(event, ensure_ascii=False)
+        )
     except Exception as e:
         logger.warning(f"進捗イベントの発行に失敗しました: {e}")

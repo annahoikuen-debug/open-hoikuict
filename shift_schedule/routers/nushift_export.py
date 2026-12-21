@@ -17,7 +17,12 @@ from auth import StaffUser, get_current_staff_user, require_admin
 from database import get_session
 from routers.document_exports import log_export
 from staff_permissions import require_document_exporter
-from ..services.nushift_export import children_csv_string, preferences_csv_string, staff_csv_string
+
+from ..services.nushift_export import (
+    children_csv_string,
+    preferences_csv_string,
+    staff_csv_string,
+)
 
 router = APIRouter(prefix="/shifts", tags=["nushift_export"])
 
@@ -42,10 +47,13 @@ def _parse_month_range(month_str: str) -> tuple[date, date]:
         else:
             end_date = date(year, month + 1, 1)
         from datetime import timedelta
+
         end_date = end_date - timedelta(days=1)
         return start_date, end_date
     except Exception as e:
-        raise HTTPException(status_code=400, detail=f"無効な年月指定です: {month_str} (形式: YYYY-MM)") from e
+        raise HTTPException(
+            status_code=400, detail=f"無効な年月指定です: {month_str} (形式: YYYY-MM)"
+        ) from e
 
 
 @router.get("/nushift-export")
@@ -58,6 +66,7 @@ def export_nushift_data(
     _check_export_permission(session, current_user)
     if not month:
         from time_utils import local_today
+
         month = local_today().strftime("%Y-%m")
 
     start_date, end_date = _parse_month_range(month)
@@ -72,7 +81,9 @@ def export_nushift_data(
                 export_type="nushift",
                 export_format="csv",
                 target_month=month,
-                exported_by_user_id=str(current_user.user_id) if current_user.user_id else None,
+                exported_by_user_id=str(current_user.user_id)
+                if current_user.user_id
+                else None,
                 exported_by_name=current_user.name,
                 file_size_bytes=len(content_bytes),
                 record_count=record_count,
@@ -81,7 +92,9 @@ def export_nushift_data(
             return Response(
                 content=content_bytes,
                 media_type="text/csv; charset=utf-8",
-                headers={"Content-Disposition": f'attachment; filename="nushift_children_{month}.csv"'},
+                headers={
+                    "Content-Disposition": f'attachment; filename="nushift_children_{month}.csv"'
+                },
             )
         elif kind == "staff":
             content = staff_csv_string(session)
@@ -92,7 +105,9 @@ def export_nushift_data(
                 export_type="nushift",
                 export_format="csv",
                 target_month=month,
-                exported_by_user_id=str(current_user.user_id) if current_user.user_id else None,
+                exported_by_user_id=str(current_user.user_id)
+                if current_user.user_id
+                else None,
                 exported_by_name=current_user.name,
                 file_size_bytes=len(content_bytes),
                 record_count=record_count,
@@ -101,7 +116,9 @@ def export_nushift_data(
             return Response(
                 content=content_bytes,
                 media_type="text/csv; charset=utf-8",
-                headers={"Content-Disposition": f'attachment; filename="nushift_staff_{month}.csv"'},
+                headers={
+                    "Content-Disposition": f'attachment; filename="nushift_staff_{month}.csv"'
+                },
             )
         elif kind == "preferences":
             content = preferences_csv_string(session, start_date, end_date)
@@ -112,7 +129,9 @@ def export_nushift_data(
                 export_type="nushift",
                 export_format="csv",
                 target_month=month,
-                exported_by_user_id=str(current_user.user_id) if current_user.user_id else None,
+                exported_by_user_id=str(current_user.user_id)
+                if current_user.user_id
+                else None,
                 exported_by_name=current_user.name,
                 file_size_bytes=len(content_bytes),
                 record_count=record_count,
@@ -121,7 +140,9 @@ def export_nushift_data(
             return Response(
                 content=content_bytes,
                 media_type="text/csv; charset=utf-8",
-                headers={"Content-Disposition": f'attachment; filename="nushift_preferences_{month}.csv"'},
+                headers={
+                    "Content-Disposition": f'attachment; filename="nushift_preferences_{month}.csv"'
+                },
             )
         elif kind == "zip":
             c_csv = children_csv_string(session, start_date, end_date)
@@ -146,7 +167,9 @@ def export_nushift_data(
                 export_type="nushift",
                 export_format="zip",
                 target_month=month,
-                exported_by_user_id=str(current_user.user_id) if current_user.user_id else None,
+                exported_by_user_id=str(current_user.user_id)
+                if current_user.user_id
+                else None,
                 exported_by_name=current_user.name,
                 file_size_bytes=len(zip_bytes),
                 record_count=total_records,
@@ -155,7 +178,9 @@ def export_nushift_data(
             return Response(
                 content=zip_bytes,
                 media_type="application/zip",
-                headers={"Content-Disposition": f'attachment; filename="nushift_export_{month}.zip"'},
+                headers={
+                    "Content-Disposition": f'attachment; filename="nushift_export_{month}.zip"'
+                },
             )
     except HTTPException:
         raise
@@ -165,12 +190,16 @@ def export_nushift_data(
             export_type="nushift",
             export_format="zip" if kind == "zip" else "csv",
             target_month=month,
-            exported_by_user_id=str(current_user.user_id) if current_user.user_id else None,
+            exported_by_user_id=str(current_user.user_id)
+            if current_user.user_id
+            else None,
             exported_by_name=current_user.name,
             status="error",
             error_message=str(exc),
         )
-        raise HTTPException(status_code=500, detail=f"エクスポート処理に失敗しました: {exc}") from exc
+        raise HTTPException(
+            status_code=500, detail=f"エクスポート処理に失敗しました: {exc}"
+        ) from exc
 
 
 @router.post("/import-repaired-shift")

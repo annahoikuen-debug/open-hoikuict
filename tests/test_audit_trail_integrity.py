@@ -36,7 +36,9 @@ def test_audit_entry_schema_validation() -> None:
     """監査ログエントリの各フィールドが期待する型・フォーマットに従うこと。"""
     with tempfile.TemporaryDirectory() as tmpdir:
         log_path = os.path.join(tmpdir, "audit.jsonl")
-        logger = AuditLogger(name="hoikuict.audit.test.integrity.schema", log_file=log_path)
+        logger = AuditLogger(
+            name="hoikuict.audit.test.integrity.schema", log_file=log_path
+        )
 
         try:
             event = logger.record(
@@ -54,8 +56,16 @@ def test_audit_entry_schema_validation() -> None:
             record = records[0]
 
             # 必須フィールドの存在
-            for field in ("actor_user_id", "actor_role", "target_resource", "resource_id",
-                          "action", "ip_address", "timestamp", "detail"):
+            for field in (
+                "actor_user_id",
+                "actor_role",
+                "target_resource",
+                "resource_id",
+                "action",
+                "ip_address",
+                "timestamp",
+                "detail",
+            ):
                 assert field in record, f"フィールド {field} が存在しません"
 
             # タイムスタンプは ISO 8601 UTC 形式
@@ -88,7 +98,9 @@ def test_audit_entry_no_log_injection() -> None:
     """改行文字や NULL 文字などのログインジェクション文字が混入しないこと。"""
     with tempfile.TemporaryDirectory() as tmpdir:
         log_path = os.path.join(tmpdir, "audit.jsonl")
-        logger = AuditLogger(name="hoikuict.audit.test.integrity.injection", log_file=log_path)
+        logger = AuditLogger(
+            name="hoikuict.audit.test.integrity.injection", log_file=log_path
+        )
 
         try:
             # 悪意のある値を含むイベントを記録（改行・NULL・キャリッジリターン）
@@ -119,8 +131,12 @@ def test_audit_entry_no_log_injection() -> None:
 
             # 生の行に未エスケープの改行やNULL文字が含まれていないことを確認
             raw_line = raw_lines[0]
-            assert "\n" not in raw_line.rstrip("\n"), "生のログ行に未エスケープの改行が含まれています"
-            assert "\r" not in raw_line, "生のログ行にキャリッジリターンが含まれています"
+            assert "\n" not in raw_line.rstrip("\n"), (
+                "生のログ行に未エスケープの改行が含まれています"
+            )
+            assert "\r" not in raw_line, (
+                "生のログ行にキャリッジリターンが含まれています"
+            )
             assert "\x00" not in raw_line, "生のログ行に NULL 文字が含まれています"
 
             # 各フィールドの解析後の値（NULL文字はJSONデコード後に復元されるため、

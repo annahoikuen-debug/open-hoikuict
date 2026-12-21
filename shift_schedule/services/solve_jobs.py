@@ -19,12 +19,20 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 
 from pulp import PULP_CBC_CMD
-from sqlmodel import col, select
-
+from shiftai.domain import CellState
 from shiftai.local_rules import build_standard
 from shiftai.shift_patterns import default_patterns
-from shiftai.solver import is_highs_available, snap_to_patterns, solve_shift  # noqa: F401
+from shiftai.solver import (  # noqa: F401
+    is_highs_available,
+    snap_to_patterns,
+    solve_shift,
+)
 from shiftai.standards import build_requirements
+from sqlmodel import col, select
+
+from database import commit_with_retry
+from models import AttendanceRecord, Child, User
+from time_utils import utc_now
 
 from ..bridge import (
     build_child_plan,
@@ -43,12 +51,6 @@ from ..db_models import (
 )
 from ..store import ShiftRepository, ShiftRepositoryDep
 from .diff_review import create_proposal
-from .solver_manager import JobPriority, solver_manager
-from database import commit_with_retry
-from models import AttendanceRecord, Child, User
-from time_utils import utc_now
-
-from shiftai.domain import CellState
 from .duty_patterns import (
     calculate_monthly_holiday_target,
     get_active_duty_patterns,
@@ -57,6 +59,7 @@ from .duty_patterns import (
 from .monthly_engine import MonthlySolveContext, solve_monthly_hierarchical
 from .prior_history import get_prior_month_duty_streaks
 from .solve_inputs import build_fixed_assignments
+from .solver_manager import JobPriority, solver_manager
 
 # 統合提案 2.7: CBC はリクエスト経路で起動しない。専用ワーカー。
 _solve_executor = ThreadPoolExecutor(max_workers=min(4, (os.cpu_count() or 2)))
@@ -114,7 +117,9 @@ def _format_user_error_message(exc: Exception) -> str:
         return "シフト作成が制限時間内に完了しませんでした。対象期間や条件を少し緩めて再実行してください。"
     if "infeasible" in msg:
         return "シフト条件を満たす組み合わせが見つかりませんでした。休日希望や勤務時間条件を見直してください。"
-    return "シフト生成中に予期しないエラーが発生しました。時間をおいて再実行してください。"
+    return (
+        "シフト生成中に予期しないエラーが発生しました。時間をおいて再実行してください。"
+    )
 
 
 def _run_solve_sync(
@@ -135,7 +140,10 @@ def _run_solve_sync(
         if job is None:
             return
 
-        if solver_manager.is_cancelled(job_id) or job.status == SolveJobStatus.CANCELLED:
+        if (
+            solver_manager.is_cancelled(job_id)
+            or job.status == SolveJobStatus.CANCELLED
+        ):
             job.status = SolveJobStatus.CANCELLED
             job.finished_at = utc_now()
             repo.save_job(job)
@@ -171,17 +179,25 @@ def _run_solve_sync(
         )
 
         # 園定義勤務パターンマスタの取得
-        duty_patterns_rows = get_active_duty_patterns(session, setting_id=(facility_settings_row.id if facility_settings_row else None) or 1)
+        duty_patterns_rows = get_active_duty_patterns(
+            session,
+            setting_id=(facility_settings_row.id if facility_settings_row else None)
+            or 1,
+        )
         shiftai_patterns = to_shiftai_patterns(duty_patterns_rows)
         if not shiftai_patterns:
-            shiftai_patterns = default_patterns(facility_settings.day_open, facility_settings.day_close)
+            shiftai_patterns = default_patterns(
+                facility_settings.day_open, facility_settings.day_close
+            )
 
         # 対象月の全日付一覧を計算
         start_date = date.fromisoformat(target_month + "-01")
         if start_date.month == 12:
             end_date = date(start_date.year + 1, 1, 1) - timedelta(days=1)
         else:
-            end_date = date(start_date.year, start_date.month + 1, 1) - timedelta(days=1)
+            end_date = date(start_date.year, start_date.month + 1, 1) - timedelta(
+                days=1
+            )
 
         all_days: list[date] = []
         cur = start_date
@@ -198,37 +214,50 @@ def _run_solve_sync(
         )
 
         all_cells: list[ShiftPlanCells] = [
-            ec for ec in existing_cells if getattr(ec, "is_pinned", False) or ec.cell_state == "pinned"
+            ec
+            for ec in existing_cells
+            if getattr(ec, "is_pinned", False) or ec.cell_state == "pinned"
         ]
         all_violations: list[ShiftViolations] = []
 
         # 園児・職員一覧を事前取得（N+1クエリ完全解消）
         # 園児は月末日時点で在籍しうる園児を一括取得し、日ごとに判定
         from models import ChildStatus
+
         candidate_children = session.exec(
             select(Child).where(
                 Child.status == ChildStatus.enrolled,
                 Child.enrollment_date <= end_date,
-                (col(Child.withdrawal_date).is_(None)) | (col(Child.withdrawal_date) >= start_date),
+                (col(Child.withdrawal_date).is_(None))
+                | (col(Child.withdrawal_date) >= start_date),
             )
         ).all()
         users = session.exec(select(User)).all()
 
         # 全日登園記録の一括プリロード
         att_records = session.exec(
-            select(AttendanceRecord).where(col(AttendanceRecord.attendance_date).in_(all_days))
+            select(AttendanceRecord).where(
+                col(AttendanceRecord.attendance_date).in_(all_days)
+            )
         ).all()
         att_map: dict[tuple[int, date], AttendanceRecord] = {
-            (ar.child_id, ar.attendance_date): ar for ar in att_records if ar.child_id is not None
+            (ar.child_id, ar.attendance_date): ar
+            for ar in att_records
+            if ar.child_id is not None
         }
 
         # 当該月出欠確認の一括取得
         from models import AttendanceVerification
+
         verif_records = session.exec(
-            select(AttendanceVerification).where(col(AttendanceVerification.target_date).in_(all_days))
+            select(AttendanceVerification).where(
+                col(AttendanceVerification.target_date).in_(all_days)
+            )
         ).all()
         verif_map: dict[tuple[int, date], AttendanceVerification] = {
-            (vr.child_id, vr.target_date): vr for vr in verif_records if vr.child_id is not None
+            (vr.child_id, vr.target_date): vr
+            for vr in verif_records
+            if vr.child_id is not None
         }
 
         all_defaults = session.exec(
@@ -244,11 +273,17 @@ def _run_solve_sync(
 
         # 園児全件の有効認定を一括取得
         from models import ChildCareCertification
+
         all_certs = session.exec(
-            select(ChildCareCertification).where(
+            select(ChildCareCertification)
+            .where(
                 ChildCareCertification.is_active == True,  # noqa: E712
                 ChildCareCertification.effective_from <= end_date,
-            ).order_by(col(ChildCareCertification.effective_from).desc(), col(ChildCareCertification.id).desc())
+            )
+            .order_by(
+                col(ChildCareCertification.effective_from).desc(),
+                col(ChildCareCertification.id).desc(),
+            )
         ).all()
         certs_by_child: dict[int, list[ChildCareCertification]] = {}
         for c in all_certs:
@@ -264,7 +299,9 @@ def _run_solve_sync(
                 and (c.withdrawal_date is None or c.withdrawal_date > day_date)
             ]
             for child in active_kids:
-                attendance_record = att_map.get((child.id, day_date)) if child.id else None
+                attendance_record = (
+                    att_map.get((child.id, day_date)) if child.id else None
+                )
                 planned_default = None
                 child_defs = defaults_by_child.get(child.id, []) if child.id else []
                 for cd in child_defs:
@@ -289,7 +326,9 @@ def _run_solve_sync(
                     attendance_record=attendance_record,
                     planned_arrival_default=planned_default,
                     certification=effective_cert,
-                    verification=verif_map.get((child.id, day_date)) if child.id is not None else None,
+                    verification=verif_map.get((child.id, day_date))
+                    if child.id is not None
+                    else None,
                 )
                 if cp is not None:
                     day_plans.append(cp)
@@ -302,7 +341,8 @@ def _run_solve_sync(
         all_contracts = session.exec(
             select(StaffContracts).where(
                 StaffContracts.effective_from <= end_date,
-                (col(StaffContracts.effective_to).is_(None)) | (col(StaffContracts.effective_to) >= start_date),
+                (col(StaffContracts.effective_to).is_(None))
+                | (col(StaffContracts.effective_to) >= start_date),
             )
         ).all()
         contracts_by_user = {str(c.staff_user_id): c for c in all_contracts}
@@ -334,9 +374,11 @@ def _run_solve_sync(
 
         # 休園日・祝日の一括取得
         from shift_schedule.db_models import ShiftFacilityClosedDays
+
         closed_rows = session.exec(
             select(ShiftFacilityClosedDays).where(
-                ShiftFacilityClosedDays.setting_id == ((facility_settings_row.id if facility_settings_row else None) or 1),
+                ShiftFacilityClosedDays.setting_id
+                == ((facility_settings_row.id if facility_settings_row else None) or 1),
                 col(ShiftFacilityClosedDays.target_date).in_(all_days),
             )
         ).all()
@@ -345,6 +387,7 @@ def _run_solve_sync(
 
         # 施設設定に休園日・祝日を反映
         import dataclasses
+
         facility_settings = dataclasses.replace(
             facility_settings,
             closed_days=frozenset(closed_days),
@@ -354,7 +397,11 @@ def _run_solve_sync(
         # 休園日の全職員スロットを OFF 固定として保護
         for closed_d in closed_days:
             for s in day_staff:
-                for sl_label in [f"{h:02d}:{m:02d}-{(h + (m + 30)//60):02d}:{(m + 30)%60:02d}" for h in range(7, 20) for m in (0, 30)]:
+                for sl_label in [
+                    f"{h:02d}:{m:02d}-{(h + (m + 30) // 60):02d}:{(m + 30) % 60:02d}"
+                    for h in range(7, 20)
+                    for m in (0, 30)
+                ]:
                     fixed_assignments[(s.staff_id, closed_d, sl_label)] = CellState.OFF
 
         # 全月間の必要人員テーブルを一括構築
@@ -376,13 +423,17 @@ def _run_solve_sync(
         monthly_holiday_target = calculate_monthly_holiday_target(
             session,
             target_month,
-            setting_id=(facility_settings_row.id if facility_settings_row else None) or 1,
+            setting_id=(facility_settings_row.id if facility_settings_row else None)
+            or 1,
         )
 
         # 施設別制約重みの構築 (Timefold: Runtime Constraint Weights)
         from .weights import build_runtime_objective_weights
+
         runtime_weights = build_runtime_objective_weights(
-            session, facility_id=(facility_settings_row.id if facility_settings_row else None) or 1
+            session,
+            facility_id=(facility_settings_row.id if facility_settings_row else None)
+            or 1,
         )
 
         # 階層的月次求解コンテキスト構築
@@ -406,8 +457,10 @@ def _run_solve_sync(
         # 不変スナップショット（Immutable Solve Payload）の永続化 (Phase 3)
         try:
             import json
-            from ..db_models import ShiftSolveSnapshots
+
             from models.organization import DEFAULT_FACILITY_ID
+
+            from ..db_models import ShiftSolveSnapshots
 
             snapshot_payload = {
                 "plan_id": plan_id,
@@ -438,6 +491,7 @@ def _run_solve_sync(
 
         # サーバーレス・ソルバーAPIが設定されている場合は外部オフロードを優先試行
         from .serverless_client import execute_via_serverless_if_available
+
         result = execute_via_serverless_if_available(
             context=context,
             facility_id=getattr(plan, "facility_id", 1),
@@ -465,7 +519,9 @@ def _run_solve_sync(
                 repo.save_job(job)
                 return
 
-        is_job_cancelled = solver_manager.is_cancelled(job_id) or getattr(result, "stats", {}).get("cancelled", False)
+        is_job_cancelled = solver_manager.is_cancelled(job_id) or getattr(
+            result, "stats", {}
+        ).get("cancelled", False)
 
         # 結果をセルに変換
         for sd in getattr(result, "shift_days", []):
@@ -473,6 +529,7 @@ def _run_solve_sync(
                 sid_str = str(staff_id)
                 try:
                     from uuid import UUID
+
                     sid_clean = UUID(sid_str).hex
                 except (ValueError, AttributeError):
                     sid_clean = sid_str
@@ -527,6 +584,7 @@ def _run_solve_sync(
         diagnostics_data = {}
         try:
             from .diagnostics_service import enrich_solve_job_with_diagnostics
+
             diagnostics_data = enrich_solve_job_with_diagnostics(
                 session=session,
                 job=job,
@@ -546,16 +604,25 @@ def _run_solve_sync(
         import json
 
         result_status_name = getattr(getattr(result, "status", None), "name", "")
-        is_infeasible_empty = result_status_name == "INFEASIBLE" and not getattr(result, "shift_days", [])
+        is_infeasible_empty = result_status_name == "INFEASIBLE" and not getattr(
+            result, "shift_days", []
+        )
 
         if is_infeasible_empty:
             job.status = SolveJobStatus.FAILED
-            job.error_message = "; ".join(getattr(result, "messages", []) or ["求解条件を満たすシフトを生成できませんでした。"])
+            job.error_message = "; ".join(
+                getattr(result, "messages", [])
+                or ["求解条件を満たすシフトを生成できませんでした。"]
+            )
         else:
             plan.status = PlanStatus.GENERATED
             plan.updated_at = utc_now()
             session.add(plan)
-            job.status = SolveJobStatus.CANCELLED if is_job_cancelled else SolveJobStatus.SUCCEEDED
+            job.status = (
+                SolveJobStatus.CANCELLED
+                if is_job_cancelled
+                else SolveJobStatus.SUCCEEDED
+            )
 
         job.finished_at = utc_now()
         stats_payload = {
@@ -607,11 +674,15 @@ def schedule_solve(
         active_job = session.exec(
             select(ShiftSolveJobs).where(
                 ShiftSolveJobs.plan_id == plan_id,
-                col(ShiftSolveJobs.status).in_([SolveJobStatus.QUEUED, SolveJobStatus.RUNNING]),
+                col(ShiftSolveJobs.status).in_(
+                    [SolveJobStatus.QUEUED, SolveJobStatus.RUNNING]
+                ),
             )
         ).first()
         if active_job is not None:
-            raise RuntimeError(f"Plan {plan_id} has an active solve job ({active_job.id})")
+            raise RuntimeError(
+                f"Plan {plan_id} has an active solve job ({active_job.id})"
+            )
 
     session = open_tenant_session(facility_id)
     repo: ShiftRepository = ShiftRepositoryDep(session)
@@ -647,7 +718,10 @@ def process_next_solve_job(facility_id: str | None = None) -> bool:
             next_job = session.exec(
                 select(ShiftSolveJobs)
                 .where(ShiftSolveJobs.status == SolveJobStatus.QUEUED)
-                .order_by(col(ShiftSolveJobs.priority).asc(), col(ShiftSolveJobs.requested_at).asc())
+                .order_by(
+                    col(ShiftSolveJobs.priority).asc(),
+                    col(ShiftSolveJobs.requested_at).asc(),
+                )
             ).first()
 
             if next_job is None or next_job.id is None:
@@ -665,7 +739,9 @@ def process_next_solve_job(facility_id: str | None = None) -> bool:
                 commit_with_retry(session)
                 return True
 
-            plan = session.exec(select(ShiftPlans).where(ShiftPlans.id == plan_id)).first()
+            plan = session.exec(
+                select(ShiftPlans).where(ShiftPlans.id == plan_id)
+            ).first()
             if plan is None:
                 next_job.status = SolveJobStatus.FAILED
                 next_job.error_message = f"plan {plan_id} が見つかりません"
@@ -706,7 +782,9 @@ def recover_stale_jobs(facility_id: str | None = None) -> int:
         ).all()
         for j in stale_jobs:
             j.status = SolveJobStatus.FAILED
-            j.error_message = "サーバー再起動により求解処理が中断されました。再実行してください。"
+            j.error_message = (
+                "サーバー再起動により求解処理が中断されました。再実行してください。"
+            )
             j.finished_at = utc_now()
             session.add(j)
             recovered_count += 1

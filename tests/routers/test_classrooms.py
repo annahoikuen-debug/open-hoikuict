@@ -5,12 +5,12 @@ from datetime import date
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
-from auth import Role, StaffUser
-from models import Child, ChildStatus, Classroom, Family
 import routers.children as children_module
 import routers.classrooms as classrooms_module
+from auth import Role, StaffUser
+from models import Child, ChildStatus, Classroom, Family
 
 
 class ClassroomManagementTests(unittest.TestCase):
@@ -35,9 +35,15 @@ class ClassroomManagementTests(unittest.TestCase):
             with Session(self.engine) as session:
                 yield session
 
-        self.app.dependency_overrides[classrooms_module.get_session] = override_get_session
-        self.app.dependency_overrides[children_module.get_session] = override_get_session
-        self.app.dependency_overrides[children_module.get_current_staff_user] = lambda: self.child_record_user
+        self.app.dependency_overrides[classrooms_module.get_session] = (
+            override_get_session
+        )
+        self.app.dependency_overrides[children_module.get_session] = (
+            override_get_session
+        )
+        self.app.dependency_overrides[children_module.get_current_staff_user] = lambda: (
+            self.child_record_user
+        )
         self.client = TestClient(self.app)
 
         with Session(self.engine) as session:
@@ -95,7 +101,9 @@ class ClassroomManagementTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         for name, count in expected.items():
             self.assertIsNotNone(
-                re.search(rf">{re.escape(name)}</td>\s*<td[^>]*>{count}人</td>", response.text),
+                re.search(
+                    rf">{re.escape(name)}</td>\s*<td[^>]*>{count}人</td>", response.text
+                ),
                 f"{name} の表示人数が {count} 人と一致しません。",
             )
 
@@ -111,18 +119,26 @@ class ClassroomManagementTests(unittest.TestCase):
         with Session(self.engine) as session:
             for order, (name, enrolled, withdrawn) in enumerate(samples, start=1):
                 if order <= 2:
-                    classroom = session.get(Classroom, self.hiyoko_id if order == 1 else self.usagi_id)
+                    classroom = session.get(
+                        Classroom, self.hiyoko_id if order == 1 else self.usagi_id
+                    )
                     classroom.name = name
                 else:
                     classroom = Classroom(name=name, display_order=order)
                 session.add(classroom)
                 session.flush()
                 for _ in range(enrolled - (1 if order == 1 else 0)):
-                    self._add_child(session, classroom_id=classroom.id, status=ChildStatus.enrolled)
+                    self._add_child(
+                        session, classroom_id=classroom.id, status=ChildStatus.enrolled
+                    )
                 for _ in range(withdrawn):
-                    self._add_child(session, classroom_id=classroom.id, status=ChildStatus.withdrawn)
+                    self._add_child(
+                        session, classroom_id=classroom.id, status=ChildStatus.withdrawn
+                    )
             session.commit()
-            before = session.exec(select(Child.id, Child.status, Child.classroom_id).order_by(Child.id)).all()
+            before = session.exec(
+                select(Child.id, Child.status, Child.classroom_id).order_by(Child.id)
+            ).all()
 
         self._assert_classroom_counts(
             self.client.get("/classrooms/"),
@@ -133,7 +149,9 @@ class ClassroomManagementTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.context["total"], expected)
         with Session(self.engine) as session:
-            after = session.exec(select(Child.id, Child.status, Child.classroom_id).order_by(Child.id)).all()
+            after = session.exec(
+                select(Child.id, Child.status, Child.classroom_id).order_by(Child.id)
+            ).all()
         self.assertEqual(after, before)
 
     def test_zero_enrolled_and_empty_classes_remain_visible(self):
@@ -149,7 +167,9 @@ class ClassroomManagementTests(unittest.TestCase):
             {"ひよこ組": 1, "うさぎ組": 0, "新設クラス": 0},
         )
         self.assertEqual(self.client.get("/children/").context["total"], 2)
-        self.assertEqual(self.client.get("/children/?status=graduated").context["total"], 1)
+        self.assertEqual(
+            self.client.get("/children/?status=graduated").context["total"], 1
+        )
         with Session(self.engine) as session:
             classroom = session.get(Classroom, self.usagi_id)
             self.assertEqual(len(classroom.children), 2)
@@ -160,17 +180,22 @@ class ClassroomManagementTests(unittest.TestCase):
                 response = self.client.post(
                     f"/children/{self.child_id}/edit",
                     data={
-                        "last_name": "田中", "first_name": "さくら",
-                        "last_name_kana": "タナカ", "first_name_kana": "サクラ",
-                        "birth_date": "2021-04-05", "enrollment_date": "2024-04-01",
-                        "status": status, "classroom_id": str(self.hiyoko_id),
+                        "last_name": "田中",
+                        "first_name": "さくら",
+                        "last_name_kana": "タナカ",
+                        "first_name_kana": "サクラ",
+                        "birth_date": "2021-04-05",
+                        "enrollment_date": "2024-04-01",
+                        "status": status,
+                        "classroom_id": str(self.hiyoko_id),
                         "family_selection": str(self.family_id),
                     },
                     follow_redirects=False,
                 )
                 self.assertEqual(response.status_code, 303)
                 self._assert_classroom_counts(
-                    self.client.get("/classrooms/"), {"ひよこ組": count, "うさぎ組": 0},
+                    self.client.get("/classrooms/"),
+                    {"ひよこ組": count, "うさぎ組": 0},
                 )
                 self.assertEqual(self.client.get("/children/").context["total"], count)
                 with Session(self.engine) as session:
@@ -187,7 +212,8 @@ class ClassroomManagementTests(unittest.TestCase):
             session.commit()
 
         self._assert_classroom_counts(
-            self.client.get("/classrooms/"), {"ひよこ組": 1, "うさぎ組": 0},
+            self.client.get("/classrooms/"),
+            {"ひよこ組": 1, "うさぎ組": 0},
         )
         self.assertEqual(self.client.get("/children/").context["total"], 1)
 
@@ -214,7 +240,9 @@ class ClassroomManagementTests(unittest.TestCase):
         self.assertEqual(create_response.status_code, 303)
 
         with Session(self.engine) as session:
-            classroom = session.exec(select(Classroom).where(Classroom.name == "うさぎ2組")).first()
+            classroom = session.exec(
+                select(Classroom).where(Classroom.name == "うさぎ2組")
+            ).first()
 
         self.assertIsNotNone(classroom)
 

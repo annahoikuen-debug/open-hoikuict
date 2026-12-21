@@ -4,6 +4,7 @@
 - レスポンスに UUID 形式の error_id が含まれること
 - スタックトレース文字列がレスポンスに漏洩しないこと
 """
+
 from __future__ import annotations
 
 import re
@@ -22,7 +23,9 @@ def _build_app():
 
     @app.get("/boom")
     def boom():
-        raise RuntimeError("secret stack trace detail: /E:/openict/open-hoikuict/main.py")
+        raise RuntimeError(
+            "secret stack trace detail: /E:/openict/open-hoikuict/main.py"
+        )
 
     return app
 

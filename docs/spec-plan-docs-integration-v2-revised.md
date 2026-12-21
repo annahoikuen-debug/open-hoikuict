@@ -130,8 +130,7 @@ open-hoikuict 側のモック認証 cookie は次を正とする。
 def resolve_plan_docs_staff_user(
     request: Request,
     session: Session = Depends(get_session),
-) -> StaffUser:
-    ...
+) -> StaffUser: ...
 ```
 
 plan-docs 由来の `StaffAuthBackend` Protocol を残す場合でも、DB を読む処理は FastAPI dependency 経由に寄せる。`request` だけで `classrooms` を読む設計にはしない。テストでは `resolve_plan_docs_staff_user` と `get_session` を dependency override できることを完了条件に含める。

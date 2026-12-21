@@ -3,6 +3,7 @@
 本モジュールは純関数と読み取り系のルックアップのみを提供し、
 書き込み（DB更新）は行わない。案2/3/4で共通して利用する。
 """
+
 from __future__ import annotations
 
 import re
@@ -24,7 +25,9 @@ def previous_month(target_month: str) -> str:
 
 def iso_week_monday(target_date: date) -> date:
     """対象日付の属する ISO 週の月曜日を返す。"""
-    return target_date.fromisocalendar(target_date.isocalendar()[0], target_date.isocalendar()[1], 1)
+    return target_date.fromisocalendar(
+        target_date.isocalendar()[0], target_date.isocalendar()[1], 1
+    )
 
 
 def previous_business_day(target_date: date) -> date:
@@ -47,7 +50,9 @@ def common_field_keys_for_template(age: int) -> set[str]:
     return keys
 
 
-def monthly_sheet_key(nursery_ref: str, classroom_id: int, target_month: str, age: int) -> str:
+def monthly_sheet_key(
+    nursery_ref: str, classroom_id: int, target_month: str, age: int
+) -> str:
     """monthly_library._scope と同一規則で monthly_sheet_key を生成する。"""
     import json
 

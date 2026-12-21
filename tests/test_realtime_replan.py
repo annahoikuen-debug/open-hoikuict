@@ -1,11 +1,18 @@
 """突発欠勤に対するリアルタイム部分再計画 (Real-time Replan) のテスト。"""
 
 import datetime as dt
+
 from sqlmodel import Session, select
 
 from database import engine
 from models import User
-from shift_schedule.db_models import ShiftFacilitySettings, ShiftPlanCells, ShiftPlanProposals, ShiftPlans, ShiftSolveJobs
+from shift_schedule.db_models import (
+    ShiftFacilitySettings,
+    ShiftPlanCells,
+    ShiftPlanProposals,
+    ShiftPlans,
+    ShiftSolveJobs,
+)
 from shift_schedule.services.replan import execute_realtime_replan
 
 
@@ -18,8 +25,16 @@ def test_realtime_replan_handles_sudden_absence():
         users = session.exec(select(User)).all()
         if len(users) < 3:
             import uuid
+
             for i in range(3 - len(users)):
-                session.add(User(email=f"replan_{uuid.uuid4().hex[:8]}@example.com", display_name=f"再計画職員{i}", staff_role="can_edit", is_active=True))
+                session.add(
+                    User(
+                        email=f"replan_{uuid.uuid4().hex[:8]}@example.com",
+                        display_name=f"再計画職員{i}",
+                        staff_role="can_edit",
+                        is_active=True,
+                    )
+                )
             session.commit()
             users = session.exec(select(User)).all()
         assert len(users) >= 3
@@ -27,12 +42,14 @@ def test_realtime_replan_handles_sudden_absence():
         u2_id = users[1].id.hex
         u3_id = users[2].id.hex  # noqa: F841
 
-        plan = ShiftPlans(target_month="2026-11", status="draft", staffing_standard_key="福岡市")
+        plan = ShiftPlans(
+            target_month="2026-11", status="draft", staffing_standard_key="福岡市"
+        )
         session.add(plan)
         session.commit()
         session.refresh(plan)
 
-        day_past = dt.date(2026, 11, 1)    # 過去日（再計画対象外）
+        day_past = dt.date(2026, 11, 1)  # 過去日（再計画対象外）
         day_target = dt.date(2026, 11, 2)  # 当日（突発欠勤発生日）
 
         # 既存セル: day_past は u1 が出勤
@@ -85,7 +102,9 @@ def test_realtime_replan_handles_sudden_absence():
         # クリーンアップ
         session.delete(prop)
         session.commit()
-        cells = session.exec(select(ShiftPlanCells).where(ShiftPlanCells.plan_id == plan.id)).all()
+        cells = session.exec(
+            select(ShiftPlanCells).where(ShiftPlanCells.plan_id == plan.id)
+        ).all()
         for c in cells:
             session.delete(c)
         session.commit()

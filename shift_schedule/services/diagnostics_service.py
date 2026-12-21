@@ -12,7 +12,7 @@ import hashlib
 import json
 from collections import defaultdict
 from datetime import date, datetime, timezone
-from typing import Any, cast, Optional
+from typing import Any, Optional, cast
 
 from sqlmodel import Session, col, select
 
@@ -83,14 +83,16 @@ def generate_diagnostics_report(
         if isinstance(d, date):
             shortfall_dates.add(d)
 
-        shortfall_summary.append({
-            "day": d.isoformat() if isinstance(d, date) else str(d),
-            "slot": sf.get("slot") or sf.get("slot_label", ""),
-            "needed": sf.get("needed", 0),
-            "assigned": sf.get("assigned", 0),
-            "deficit": sf.get("deficit", 1),
-            "class_name": sf.get("class_name", "全体"),
-        })
+        shortfall_summary.append(
+            {
+                "day": d.isoformat() if isinstance(d, date) else str(d),
+                "slot": sf.get("slot") or sf.get("slot_label", ""),
+                "needed": sf.get("needed", 0),
+                "assigned": sf.get("assigned", 0),
+                "deficit": sf.get("deficit", 1),
+                "class_name": sf.get("class_name", "全体"),
+            }
+        )
 
     # 2. 制約起訴（Constraint Indictment）の集計
     staff_penalties: dict[str, dict[str, Any]] = defaultdict(
@@ -100,7 +102,9 @@ def generate_diagnostics_report(
     for (sid, _d_key), ind in indictments.items():
         sid_str = str(sid)
         staff_penalties[sid_str]["hard_count"] += getattr(ind, "hard_penalty_count", 0)
-        staff_penalties[sid_str]["soft_total"] += getattr(ind, "soft_penalty_total", 0.0)
+        staff_penalties[sid_str]["soft_total"] += getattr(
+            ind, "soft_penalty_total", 0.0
+        )
         v_list = getattr(ind, "violations", [])
         for v in v_list:
             if v not in staff_penalties[sid_str]["violations"]:
@@ -129,12 +133,14 @@ def generate_diagnostics_report(
         for un in unavail_rows:
             sid_clean = str(un.staff_user_id).replace("-", "")
             name = user_name_map.get(sid_clean, f"職員({sid_clean[:6]})")
-            unavail_by_date[un.target_date].append({
-                "staff_user_id": sid_clean,
-                "name": name,
-                "kind": un.kind,
-                "reason": un.reason,
-            })
+            unavail_by_date[un.target_date].append(
+                {
+                    "staff_user_id": sid_clean,
+                    "name": name,
+                    "kind": un.kind,
+                    "reason": un.reason,
+                }
+            )
 
         for d in sorted(shortfall_dates):
             d_str = d.isoformat()
@@ -144,31 +150,43 @@ def generate_diagnostics_report(
 
             if unavails:
                 names = [str(u["name"]) for u in unavails if u["name"]]
-                staff_ids = [str(u["staff_user_id"]) for u in unavails if u["staff_user_id"]]
-                suggestions.append({
-                    "id": compute_suggestion_id("SHIFT_REQUEST_CONCESSION", d_str, staff_ids),
-                    "type": "SHIFT_REQUEST_CONCESSION",
-                    "target_date": d_str,
-                    "severity": "HIGH",
-                    "title": f"{d_str} の希望休・有休の調整検討",
-                    "description": f"{d_str} に {total_deficit} コマの人員不足が発生しています。同日に {', '.join(names)} が「{unavails[0]['kind']}」を取得しています。一部職員への出勤打診を推奨します。",
-                    "action_staff_ids": staff_ids,
-                })
+                staff_ids = [
+                    str(u["staff_user_id"]) for u in unavails if u["staff_user_id"]
+                ]
+                suggestions.append(
+                    {
+                        "id": compute_suggestion_id(
+                            "SHIFT_REQUEST_CONCESSION", d_str, staff_ids
+                        ),
+                        "type": "SHIFT_REQUEST_CONCESSION",
+                        "target_date": d_str,
+                        "severity": "HIGH",
+                        "title": f"{d_str} の希望休・有休の調整検討",
+                        "description": f"{d_str} に {total_deficit} コマの人員不足が発生しています。同日に {', '.join(names)} が「{unavails[0]['kind']}」を取得しています。一部職員への出勤打診を推奨します。",
+                        "action_staff_ids": staff_ids,
+                    }
+                )
             else:
-                suggestions.append({
-                    "id": compute_suggestion_id("EXTERNAL_OR_OVERTIME", d_str, []),
-                    "type": "EXTERNAL_OR_OVERTIME",
-                    "target_date": d_str,
-                    "severity": "MEDIUM",
-                    "title": f"{d_str} のパート延長または応援要請",
-                    "description": f"{d_str} に {total_deficit} コマの人員不足が発生しています。在籍パート職員の勤務時間延長（契約変更）またはフリー保育士・派遣応援の配置を検討してください。",
-                    "action_staff_ids": [],
-                })
+                suggestions.append(
+                    {
+                        "id": compute_suggestion_id("EXTERNAL_OR_OVERTIME", d_str, []),
+                        "type": "EXTERNAL_OR_OVERTIME",
+                        "target_date": d_str,
+                        "severity": "MEDIUM",
+                        "title": f"{d_str} のパート延長または応援要請",
+                        "description": f"{d_str} に {total_deficit} コマの人員不足が発生しています。在籍パート職員の勤務時間延長（契約変更）またはフリー保育士・派遣応援の配置を検討してください。",
+                        "action_staff_ids": [],
+                    }
+                )
 
     # 4. 全体サマリ文の構築
-    is_fully_feasible = len(shortfall_summary) == 0 and (score.is_feasible if score else True)
+    is_fully_feasible = len(shortfall_summary) == 0 and (
+        score.is_feasible if score else True
+    )
     if is_fully_feasible:
-        summary_text = "すべての法令配置基準およびハード制約が充足された安全なシフトです。"
+        summary_text = (
+            "すべての法令配置基準およびハード制約が充足された安全なシフトです。"
+        )
     else:
         summary_text = (
             f"法令配置基準の不足スロットが {len(shortfall_summary)} 箇所検出されました。"
@@ -307,7 +325,9 @@ def send_concession_notifications(
     return target_ids
 
 
-def _format_rejection_reason(reason_code: Optional[str], reason_note: Optional[str]) -> str:
+def _format_rejection_reason(
+    reason_code: Optional[str], reason_note: Optional[str]
+) -> str:
     code = (reason_code or "").strip()
     note = (reason_note or "").strip()
     if code == "その他":
@@ -330,7 +350,10 @@ def reconcile_resolved_holds(
             ShiftSuggestionActions.plan_id == plan.id,
             ShiftSuggestionActions.facility_id == plan.facility_id,
         )
-        .order_by(col(ShiftSuggestionActions.created_at).desc(), col(ShiftSuggestionActions.id).desc())
+        .order_by(
+            col(ShiftSuggestionActions.created_at).desc(),
+            col(ShiftSuggestionActions.id).desc(),
+        )
     ).all()
 
     latest_by_id: dict[str, ShiftSuggestionActions] = {}
@@ -389,7 +412,9 @@ def get_plan_suggestions_with_state(
     )
     active_ids = {str(sg["id"]) for sg in suggestions if sg.get("id")}
     if has_solved_job:
-        reconcile_resolved_holds(session, plan, active_ids, snapshot_id=latest_snapshot_id)
+        reconcile_resolved_holds(
+            session, plan, active_ids, snapshot_id=latest_snapshot_id
+        )
 
     history_rows = session.exec(
         select(ShiftSuggestionActions)
@@ -397,7 +422,10 @@ def get_plan_suggestions_with_state(
             ShiftSuggestionActions.plan_id == plan.id,
             ShiftSuggestionActions.facility_id == plan.facility_id,
         )
-        .order_by(col(ShiftSuggestionActions.created_at).desc(), col(ShiftSuggestionActions.id).desc())
+        .order_by(
+            col(ShiftSuggestionActions.created_at).desc(),
+            col(ShiftSuggestionActions.id).desc(),
+        )
     ).all()
 
     # 同一施設内の過去の却下履歴（同 type の「前回却下」表示用）
@@ -407,7 +435,10 @@ def get_plan_suggestions_with_state(
             ShiftSuggestionActions.facility_id == plan.facility_id,
             ShiftSuggestionActions.action == "rejected",
         )
-        .order_by(col(ShiftSuggestionActions.created_at).desc(), col(ShiftSuggestionActions.id).desc())
+        .order_by(
+            col(ShiftSuggestionActions.created_at).desc(),
+            col(ShiftSuggestionActions.id).desc(),
+        )
     ).all()
     prev_rejected_by_type: dict[str, str] = {}
     for rej in facility_rejections:
@@ -426,7 +457,9 @@ def get_plan_suggestions_with_state(
 
     # 職員名マップ
     users = session.exec(select(User)).all()
-    user_name_map = {str(u.id).replace("-", ""): (u.display_name or u.email) for u in users}
+    user_name_map = {
+        str(u.id).replace("-", ""): (u.display_name or u.email) for u in users
+    }
 
     now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
     enriched: list[dict[str, Any]] = []
@@ -434,7 +467,11 @@ def get_plan_suggestions_with_state(
         sg_copy = dict(sg)
         sg_id = str(sg_copy.get("id", ""))
         latest = latest_by_id.get(sg_id)
-        status = latest.action if latest and latest.action in ("adopted", "hold", "rejected") else "pending_action"
+        status = (
+            latest.action
+            if latest and latest.action in ("adopted", "hold", "rejected")
+            else "pending_action"
+        )
 
         hold_days = 0
         if status == "hold" and sg_id in hold_started_by_id:
@@ -443,10 +480,14 @@ def get_plan_suggestions_with_state(
                 started = started.astimezone(timezone.utc).replace(tzinfo=None)
             hold_days = max(0, (now_utc - started).days)
 
-        staff_ids = [str(x).replace("-", "") for x in (sg_copy.get("action_staff_ids") or [])]
+        staff_ids = [
+            str(x).replace("-", "") for x in (sg_copy.get("action_staff_ids") or [])
+        ]
         sg_copy["status"] = status
         sg_copy["hold_days"] = hold_days
-        sg_copy["prev_rejected_reason"] = prev_rejected_by_type.get(str(sg_copy.get("type", "")))
+        sg_copy["prev_rejected_reason"] = prev_rejected_by_type.get(
+            str(sg_copy.get("type", ""))
+        )
         sg_copy["action_staff_names"] = [
             user_name_map.get(sid, f"職員({sid[:6]})") for sid in staff_ids
         ]
@@ -472,7 +513,9 @@ def record_suggestion_action(
 ) -> ShiftSuggestionActions:
     """サジェストに対する採用・保留・却下を記録する。"""
     if plan.status == "approved":
-        raise SuggestionActionError("確定済みプランのサジェストは操作できません。", status_code=409)
+        raise SuggestionActionError(
+            "確定済みプランのサジェストは操作できません。", status_code=409
+        )
 
     if action not in ("adopted", "hold", "rejected"):
         raise SuggestionActionError("不正なアクションです。", status_code=400)
@@ -483,12 +526,20 @@ def record_suggestion_action(
         if not code:
             raise SuggestionActionError("却下理由を選択してください。", status_code=400)
         if code == "その他" and not note:
-            raise SuggestionActionError("「その他」を選択した場合は補足理由を入力してください。", status_code=400)
+            raise SuggestionActionError(
+                "「その他」を選択した場合は補足理由を入力してください。",
+                status_code=400,
+            )
 
     diag = get_plan_diagnostics(session, plan.id or 0)
-    target_sg = next((sg for sg in (diag.get("suggestions") or []) if sg.get("id") == suggestion_id), None)
+    target_sg = next(
+        (sg for sg in (diag.get("suggestions") or []) if sg.get("id") == suggestion_id),
+        None,
+    )
     if target_sg is None:
-        raise SuggestionActionError("対象のサジェストが見つかりません。", status_code=404)
+        raise SuggestionActionError(
+            "対象のサジェストが見つかりません。", status_code=404
+        )
 
     existing_adopted = session.exec(
         select(ShiftSuggestionActions).where(
@@ -500,7 +551,9 @@ def record_suggestion_action(
     ).first()
 
     if action == "adopted" and existing_adopted is not None:
-        raise SuggestionActionError("このサジェストは既に打診済みのため二重採用できません。", status_code=409)
+        raise SuggestionActionError(
+            "このサジェストは既に打診済みのため二重採用できません。", status_code=409
+        )
 
     latest_snapshot = session.exec(
         select(ShiftSolveSnapshots)
@@ -513,7 +566,9 @@ def record_suggestion_action(
 
     notified_ids: Optional[list[str]] = None
     if action == "adopted":
-        notified_ids = send_concession_notifications(session, plan, target_sg, note=reason_note)
+        notified_ids = send_concession_notifications(
+            session, plan, target_sg, note=reason_note
+        )
 
     row = ShiftSuggestionActions(
         facility_id=plan.facility_id,

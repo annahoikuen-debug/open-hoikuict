@@ -32,7 +32,9 @@ AUTO_GENERATE_VARS = {
 }
 
 # プレースホルダー値のパターン（例値を含む行を検出）
-PLACEHOLDER_PATTERN = re.compile(r"^(HOIKUICT_SECRET_KEY|HOIKUICT_LOGIN_THROTTLE_HMAC_KEY)=replace-with-")
+PLACEHOLDER_PATTERN = re.compile(
+    r"^(HOIKUICT_SECRET_KEY|HOIKUICT_LOGIN_THROTTLE_HMAC_KEY)=replace-with-"
+)
 
 
 def load_example_lines() -> list[str]:
@@ -72,7 +74,10 @@ def generate_env_lines(lines: list[str]) -> list[str]:
 
 def write_env(content: str, out_path: Path) -> None:
     if out_path.exists():
-        print(f"Error: {out_path} already exists. Remove it first or use a different output path.", file=sys.stderr)
+        print(
+            f"Error: {out_path} already exists. Remove it first or use a different output path.",
+            file=sys.stderr,
+        )
         sys.exit(1)
     out_path.write_text(content, encoding="utf-8")
     print(f"Generated {out_path} with random secret keys.")
@@ -87,15 +92,23 @@ def _apply_env_lines(lines: list[str]) -> None:
         key, value = stripped.split("=", 1)
         key = key.strip()
         value = value.strip()
-        if (value.startswith('"') and value.endswith('"')) or (value.startswith("'") and value.endswith("'")):
+        if (value.startswith('"') and value.endswith('"')) or (
+            value.startswith("'") and value.endswith("'")
+        ):
             value = value[1:-1]
         if key:
             os.environ.setdefault(key, value)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate production .env from .env.production.example")
-    parser.add_argument("--check", action="store_true", help="ドライラン: プレースホルダー残存とセキュリティ設定をチェック")
+    parser = argparse.ArgumentParser(
+        description="Generate production .env from .env.production.example"
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="ドライラン: プレースホルダー残存とセキュリティ設定をチェック",
+    )
     parser.add_argument("--out", default=".env", help="出力先パス（デフォルト: .env）")
     args = parser.parse_args()
 
@@ -109,7 +122,10 @@ def main() -> None:
             sys.exit(1)
         env_lines = out_path.read_text(encoding="utf-8").splitlines()
         if has_placeholder(env_lines):
-            print("CHECK FAILED: プレースホルダー値が未置換のままです。.env.production.example を参照して実値に置き換えてください。", file=sys.stderr)
+            print(
+                "CHECK FAILED: プレースホルダー値が未置換のままです。.env.production.example を参照して実値に置き換えてください。",
+                file=sys.stderr,
+            )
             sys.exit(1)
         _apply_env_lines(env_lines)
         if str(ROOT) not in sys.path:
@@ -119,9 +135,14 @@ def main() -> None:
         try:
             validate_runtime_security()
         except Exception as exc:
-            print(f"CHECK FAILED: セキュリティ設定検証に失敗しました: {exc}", file=sys.stderr)
+            print(
+                f"CHECK FAILED: セキュリティ設定検証に失敗しました: {exc}",
+                file=sys.stderr,
+            )
             sys.exit(1)
-        print("CHECK OK: すべてのプレースホルダー値は置換済みです。セキュリティ検証もパスしました。")
+        print(
+            "CHECK OK: すべてのプレースホルダー値は置換済みです。セキュリティ検証もパスしました。"
+        )
         sys.exit(0)
 
     lines = load_example_lines()

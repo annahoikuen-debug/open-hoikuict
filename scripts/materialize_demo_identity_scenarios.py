@@ -7,7 +7,6 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-
 BASE_DIR = Path(__file__).resolve().parents[1]
 FULL_DIR = BASE_DIR / "demo_data" / "full"
 IMPORT_DIR = BASE_DIR / "demo_data" / "import_compatible"
@@ -39,57 +38,246 @@ ORIGINAL_FAMILY_NAMES: dict[int, str] = {
 }
 
 CHILD_PERSONAS: dict[int, dict[str, str]] = {
-    60: {"last_name": "Garcia", "first_name": "Sofia", "last_name_kana": "ガルシア", "first_name_kana": "ソフィア", "verification": "Sofia Garcia"},
-    7: {"last_name": "Garcia", "first_name": "Mateo", "last_name_kana": "ガルシア", "first_name_kana": "マテオ", "verification": "Mateo Garcia"},
-    61: {"last_name": "Moreau", "first_name": "Sota", "last_name_kana": "モロー", "first_name_kana": "ソウタ", "verification": "Sota Moreau"},
-    3: {"last_name": "Moreau", "first_name": "Tsumugi", "last_name_kana": "モロー", "first_name_kana": "ツムギ", "verification": "Tsumugi Moreau"},
-    63: {"last_name": "Chen", "first_name": "Emma", "last_name_kana": "チェン", "first_name_kana": "エマ", "verification": "Emma Chen"},
-    9: {"last_name": "Chen", "first_name": "Leo", "last_name_kana": "チェン", "first_name_kana": "レオ", "verification": "Leo Chen"},
-    11: {"last_name": "Nguyen", "first_name": "Linh", "last_name_kana": "グエン", "first_name_kana": "リン", "verification": "Linh Nguyen"},
-    28: {"last_name": "Patel", "first_name": "Anaya", "last_name_kana": "パテル", "first_name_kana": "アナヤ", "verification": "Anaya Patel"},
-    45: {"last_name": "O'Connor", "first_name": "Haruto", "last_name_kana": "オコナー", "first_name_kana": "ハルト", "verification": "Haruto O'Connor"},
-    56: {"last_name": "Müller", "first_name": "Mia", "last_name_kana": "ミュラー", "first_name_kana": "ミア", "verification": "Mia Müller"},
-    75: {"last_name": "Santos", "first_name": "Gabriela", "last_name_kana": "サントス", "first_name_kana": "ガブリエラ", "verification": "Gabriela Santos"},
-    95: {"last_name": "Hassan", "first_name": "Layla", "last_name_kana": "ハッサン", "first_name_kana": "ライラ", "verification": "Layla Hassan"},
+    60: {
+        "last_name": "Garcia",
+        "first_name": "Sofia",
+        "last_name_kana": "ガルシア",
+        "first_name_kana": "ソフィア",
+        "verification": "Sofia Garcia",
+    },
+    7: {
+        "last_name": "Garcia",
+        "first_name": "Mateo",
+        "last_name_kana": "ガルシア",
+        "first_name_kana": "マテオ",
+        "verification": "Mateo Garcia",
+    },
+    61: {
+        "last_name": "Moreau",
+        "first_name": "Sota",
+        "last_name_kana": "モロー",
+        "first_name_kana": "ソウタ",
+        "verification": "Sota Moreau",
+    },
+    3: {
+        "last_name": "Moreau",
+        "first_name": "Tsumugi",
+        "last_name_kana": "モロー",
+        "first_name_kana": "ツムギ",
+        "verification": "Tsumugi Moreau",
+    },
+    63: {
+        "last_name": "Chen",
+        "first_name": "Emma",
+        "last_name_kana": "チェン",
+        "first_name_kana": "エマ",
+        "verification": "Emma Chen",
+    },
+    9: {
+        "last_name": "Chen",
+        "first_name": "Leo",
+        "last_name_kana": "チェン",
+        "first_name_kana": "レオ",
+        "verification": "Leo Chen",
+    },
+    11: {
+        "last_name": "Nguyen",
+        "first_name": "Linh",
+        "last_name_kana": "グエン",
+        "first_name_kana": "リン",
+        "verification": "Linh Nguyen",
+    },
+    28: {
+        "last_name": "Patel",
+        "first_name": "Anaya",
+        "last_name_kana": "パテル",
+        "first_name_kana": "アナヤ",
+        "verification": "Anaya Patel",
+    },
+    45: {
+        "last_name": "O'Connor",
+        "first_name": "Haruto",
+        "last_name_kana": "オコナー",
+        "first_name_kana": "ハルト",
+        "verification": "Haruto O'Connor",
+    },
+    56: {
+        "last_name": "Müller",
+        "first_name": "Mia",
+        "last_name_kana": "ミュラー",
+        "first_name_kana": "ミア",
+        "verification": "Mia Müller",
+    },
+    75: {
+        "last_name": "Santos",
+        "first_name": "Gabriela",
+        "last_name_kana": "サントス",
+        "first_name_kana": "ガブリエラ",
+        "verification": "Gabriela Santos",
+    },
+    95: {
+        "last_name": "Hassan",
+        "first_name": "Layla",
+        "last_name_kana": "ハッサン",
+        "first_name_kana": "ライラ",
+        "verification": "Layla Hassan",
+    },
 }
 
 PARENT_PERSONAS: dict[int, dict[str, str]] = {
-    7: {"display_name": "Elena Garcia", "verification": "Elena Garcia", "type": "latin"},
-    8: {"display_name": "Carlos Garcia", "verification": "Carlos Garcia", "type": "latin"},
+    7: {
+        "display_name": "Elena Garcia",
+        "verification": "Elena Garcia",
+        "type": "latin",
+    },
+    8: {
+        "display_name": "Carlos Garcia",
+        "verification": "Carlos Garcia",
+        "type": "latin",
+    },
     14: {"display_name": "木村 美穂", "verification": "キムラ ミホ", "type": "kana"},
-    15: {"display_name": "Alexandre Moreau", "verification": "Alexandre Moreau", "type": "latin"},
+    15: {
+        "display_name": "Alexandre Moreau",
+        "verification": "Alexandre Moreau",
+        "type": "latin",
+    },
     22: {"display_name": "Mei Chen", "verification": "Mei Chen", "type": "latin"},
     23: {"display_name": "Jun Chen", "verification": "Jun Chen", "type": "latin"},
     31: {"display_name": "Lan Nguyen", "verification": "Lan Nguyen", "type": "latin"},
     32: {"display_name": "Minh Nguyen", "verification": "Minh Nguyen", "type": "latin"},
     52: {"display_name": "Priya Patel", "verification": "Priya Patel", "type": "latin"},
     72: {"display_name": "小林 奈々", "verification": "コバヤシ ナナ", "type": "kana"},
-    73: {"display_name": "Daniel O'Connor", "verification": "Daniel O'Connor", "type": "latin"},
+    73: {
+        "display_name": "Daniel O'Connor",
+        "verification": "Daniel O'Connor",
+        "type": "latin",
+    },
     92: {"display_name": "Anna Müller", "verification": "Anna Müller", "type": "latin"},
-    93: {"display_name": "Lukas Müller", "verification": "Lukas Müller", "type": "latin"},
-    117: {"display_name": "Ana-Maria Santos", "verification": "Ana-Maria Santos", "type": "latin"},
-    146: {"display_name": "Amina Hassan", "verification": "Amina Hassan", "type": "latin"},
-    147: {"display_name": "Omar Hassan", "verification": "Omar Hassan", "type": "latin"},
+    93: {
+        "display_name": "Lukas Müller",
+        "verification": "Lukas Müller",
+        "type": "latin",
+    },
+    117: {
+        "display_name": "Ana-Maria Santos",
+        "verification": "Ana-Maria Santos",
+        "type": "latin",
+    },
+    146: {
+        "display_name": "Amina Hassan",
+        "verification": "Amina Hassan",
+        "type": "latin",
+    },
+    147: {
+        "display_name": "Omar Hassan",
+        "verification": "Omar Hassan",
+        "type": "latin",
+    },
 }
 
 GUARDIAN_PERSONAS_BY_PHONE: dict[str, dict[str, str]] = {
-    "090-0001-0004": {"last_name": "Garcia", "first_name": "Elena", "last_name_kana": "ガルシア", "first_name_kana": "エレナ"},
-    "090-0002-0004": {"last_name": "Garcia", "first_name": "Carlos", "last_name_kana": "ガルシア", "first_name_kana": "カルロス"},
-    "090-0002-0008": {"last_name": "Moreau", "first_name": "Alexandre", "last_name_kana": "モロー", "first_name_kana": "アレクサンドル"},
-    "090-0001-0012": {"last_name": "Chen", "first_name": "Mei", "last_name_kana": "チェン", "first_name_kana": "メイ"},
-    "090-0002-0012": {"last_name": "Chen", "first_name": "Jun", "last_name_kana": "チェン", "first_name_kana": "ジュン"},
-    "090-0001-0017": {"last_name": "Nguyen", "first_name": "Lan", "last_name_kana": "グエン", "first_name_kana": "ラン"},
-    "090-0002-0017": {"last_name": "Nguyen", "first_name": "Minh", "last_name_kana": "グエン", "first_name_kana": "ミン"},
-    "090-0001-0028": {"last_name": "Patel", "first_name": "Priya", "last_name_kana": "パテル", "first_name_kana": "プリヤ"},
-    "090-0002-0028": {"last_name": "Patel", "first_name": "Ravi", "last_name_kana": "パテル", "first_name_kana": "ラヴィ"},
-    "090-0002-0039": {"last_name": "O'Connor", "first_name": "Daniel", "last_name_kana": "オコナー", "first_name_kana": "ダニエル"},
-    "090-0001-0050": {"last_name": "Müller", "first_name": "Anna", "last_name_kana": "ミュラー", "first_name_kana": "アンナ"},
-    "090-0002-0050": {"last_name": "Müller", "first_name": "Lukas", "last_name_kana": "ミュラー", "first_name_kana": "ルーカス"},
-    "090-0001-0063": {"last_name": "Santos", "first_name": "Ana-Maria", "last_name_kana": "サントス", "first_name_kana": "アナマリア"},
-    "090-0002-0063": {"last_name": "Santos", "first_name": "Paulo", "last_name_kana": "サントス", "first_name_kana": "パウロ"},
-    "090-0003-0063": {"last_name": "Santos", "first_name": "Rosa", "last_name_kana": "サントス", "first_name_kana": "ローザ"},
-    "090-0001-0079": {"last_name": "Hassan", "first_name": "Amina", "last_name_kana": "ハッサン", "first_name_kana": "アミナ"},
-    "090-0002-0079": {"last_name": "Hassan", "first_name": "Omar", "last_name_kana": "ハッサン", "first_name_kana": "オマル"},
+    "090-0001-0004": {
+        "last_name": "Garcia",
+        "first_name": "Elena",
+        "last_name_kana": "ガルシア",
+        "first_name_kana": "エレナ",
+    },
+    "090-0002-0004": {
+        "last_name": "Garcia",
+        "first_name": "Carlos",
+        "last_name_kana": "ガルシア",
+        "first_name_kana": "カルロス",
+    },
+    "090-0002-0008": {
+        "last_name": "Moreau",
+        "first_name": "Alexandre",
+        "last_name_kana": "モロー",
+        "first_name_kana": "アレクサンドル",
+    },
+    "090-0001-0012": {
+        "last_name": "Chen",
+        "first_name": "Mei",
+        "last_name_kana": "チェン",
+        "first_name_kana": "メイ",
+    },
+    "090-0002-0012": {
+        "last_name": "Chen",
+        "first_name": "Jun",
+        "last_name_kana": "チェン",
+        "first_name_kana": "ジュン",
+    },
+    "090-0001-0017": {
+        "last_name": "Nguyen",
+        "first_name": "Lan",
+        "last_name_kana": "グエン",
+        "first_name_kana": "ラン",
+    },
+    "090-0002-0017": {
+        "last_name": "Nguyen",
+        "first_name": "Minh",
+        "last_name_kana": "グエン",
+        "first_name_kana": "ミン",
+    },
+    "090-0001-0028": {
+        "last_name": "Patel",
+        "first_name": "Priya",
+        "last_name_kana": "パテル",
+        "first_name_kana": "プリヤ",
+    },
+    "090-0002-0028": {
+        "last_name": "Patel",
+        "first_name": "Ravi",
+        "last_name_kana": "パテル",
+        "first_name_kana": "ラヴィ",
+    },
+    "090-0002-0039": {
+        "last_name": "O'Connor",
+        "first_name": "Daniel",
+        "last_name_kana": "オコナー",
+        "first_name_kana": "ダニエル",
+    },
+    "090-0001-0050": {
+        "last_name": "Müller",
+        "first_name": "Anna",
+        "last_name_kana": "ミュラー",
+        "first_name_kana": "アンナ",
+    },
+    "090-0002-0050": {
+        "last_name": "Müller",
+        "first_name": "Lukas",
+        "last_name_kana": "ミュラー",
+        "first_name_kana": "ルーカス",
+    },
+    "090-0001-0063": {
+        "last_name": "Santos",
+        "first_name": "Ana-Maria",
+        "last_name_kana": "サントス",
+        "first_name_kana": "アナマリア",
+    },
+    "090-0002-0063": {
+        "last_name": "Santos",
+        "first_name": "Paulo",
+        "last_name_kana": "サントス",
+        "first_name_kana": "パウロ",
+    },
+    "090-0003-0063": {
+        "last_name": "Santos",
+        "first_name": "Rosa",
+        "last_name_kana": "サントス",
+        "first_name_kana": "ローザ",
+    },
+    "090-0001-0079": {
+        "last_name": "Hassan",
+        "first_name": "Amina",
+        "last_name_kana": "ハッサン",
+        "first_name_kana": "アミナ",
+    },
+    "090-0002-0079": {
+        "last_name": "Hassan",
+        "first_name": "Omar",
+        "last_name_kana": "ハッサン",
+        "first_name_kana": "オマル",
+    },
 }
 
 
@@ -106,14 +294,18 @@ def _write_csv(path: Path, fieldnames: list[str], rows: list[dict[str, Any]]) ->
         writer.writerows(rows)
 
 
-def _insert_after(fieldnames: list[str], after: str, additions: tuple[str, ...]) -> list[str]:
+def _insert_after(
+    fieldnames: list[str], after: str, additions: tuple[str, ...]
+) -> list[str]:
     result = [name for name in fieldnames if name not in additions]
     position = result.index(after) + 1
     result[position:position] = list(additions)
     return result
 
 
-def _materialize_full_data() -> tuple[dict[tuple[str, str, str], dict[str, str]], dict[str, dict[str, str]]]:
+def _materialize_full_data() -> tuple[
+    dict[tuple[str, str, str], dict[str, str]], dict[str, dict[str, str]]
+]:
     guardian_path = FULL_DIR / "guardians.csv"
     guardian_fields, guardians = _read_csv(guardian_path)
     for row in guardians:
@@ -141,20 +333,23 @@ def _materialize_full_data() -> tuple[dict[tuple[str, str, str], dict[str, str]]
         old_key = (row["last_name_kana"], row["first_name_kana"], row["birth_date"])
         persona = CHILD_PERSONAS.get(int(row["id"]))
         if persona:
-            row.update({key: value for key, value in persona.items() if key != "verification"})
+            row.update(
+                {key: value for key, value in persona.items() if key != "verification"}
+            )
             row["registration_verification_name"] = persona["verification"]
             row["registration_verification_name_type"] = "latin"
         else:
-            row["registration_verification_name"] = f"{row['last_name_kana']} {row['first_name_kana']}"
+            row["registration_verification_name"] = (
+                f"{row['last_name_kana']} {row['first_name_kana']}"
+            )
             row["registration_verification_name_type"] = "kana"
         child_lookup[old_key] = row
-        child_lookup[(row["last_name_kana"], row["first_name_kana"], row["birth_date"])] = row
+        child_lookup[
+            (row["last_name_kana"], row["first_name_kana"], row["birth_date"])
+        ] = row
     _write_csv(child_path, child_fields, children)
 
-    family_id_by_child_id = {
-        row["id"]: row["family_id"]
-        for row in children
-    }
+    family_id_by_child_id = {row["id"]: row["family_id"] for row in children}
     guardian_fields_for_profile = (
         "order",
         "last_name",
@@ -228,7 +423,9 @@ def _materialize_import_data(
     }
     child_path = IMPORT_DIR / "children.csv"
     child_fields, children = _read_csv(child_path)
-    child_fields = _insert_after(child_fields, "名カナ", ("照合用氏名", "照合用氏名種別"))
+    child_fields = _insert_after(
+        child_fields, "名カナ", ("照合用氏名", "照合用氏名種別")
+    )
     for row in children:
         source = child_lookup[(row["姓カナ"], row["名カナ"], row["生年月日"])]
         row.update(
@@ -246,7 +443,9 @@ def _materialize_import_data(
 
     parent_path = IMPORT_DIR / "parent_accounts.csv"
     parent_fields, parents = _read_csv(parent_path)
-    parent_fields = _insert_after(parent_fields, "表示名", ("照合用氏名", "照合用氏名種別"))
+    parent_fields = _insert_after(
+        parent_fields, "表示名", ("照合用氏名", "照合用氏名種別")
+    )
     for row in parents:
         source = parent_by_email[row["メールアドレス"]]
         row["表示名"] = source["display_name"]
@@ -290,8 +489,7 @@ def _materialize_sqlite_template(db_path: Path) -> None:
     try:
         for table_name in ("children", "parent_accounts"):
             columns = {
-                row[1]
-                for row in connection.execute(f"PRAGMA table_info({table_name})")
+                row[1] for row in connection.execute(f"PRAGMA table_info({table_name})")
             }
             for column_name, column_type in (
                 ("registration_verification_name", "VARCHAR(200)"),

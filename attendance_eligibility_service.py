@@ -9,6 +9,7 @@
 - 発熱欠席の翌日以降、解熱（37.0°C 未満）から丸2日経過で「登園目安」
 - 主な感染症の出席停止期間の目安（学校保健安全法準拠の保育所運用例）
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -26,21 +27,38 @@ TEMP_REVIEW_C = 38.0
 # 主な感染症の出席停止期間の目安（診断名キーワード → 解熱後待機日数）
 # 学校保健安全法の第2種・第3種を保育所運用に置き換えた参考値
 INFECTION_POLICIES: dict[str, dict[str, object]] = {
-    "インフルエンザ": {"wait_days": 0, "after_fever": True, "label": "解熱後5日（解熱2日とする園あり）"},
-    "新型コロナ": {"wait_days": 0, "after_fever": True, "label": "解熱後1日以上（症状により調整）"},
+    "インフルエンザ": {
+        "wait_days": 0,
+        "after_fever": True,
+        "label": "解熱後5日（解熱2日とする園あり）",
+    },
+    "新型コロナ": {
+        "wait_days": 0,
+        "after_fever": True,
+        "label": "解熱後1日以上（症状により調整）",
+    },
     "はしか": {"wait_days": 3, "after_fever": True, "label": "解熱後3日"},
     "風疹": {"wait_days": 0, "after_fever": True, "label": "発疹消失後"},
     "水痘": {"wait_days": 0, "after_fever": False, "label": "発疹全部が痂皮化"},
     "おたふく": {"wait_days": 0, "after_fever": False, "label": "耳下腺腫脹消失後5日"},
-    "溶連菌": {"wait_days": 1, "after_fever": True, "label": "治療開始後24〜48時間経過"},
+    "溶連菌": {
+        "wait_days": 1,
+        "after_fever": True,
+        "label": "治療開始後24〜48時間経過",
+    },
     "咽頭結膜熱": {"wait_days": 2, "after_fever": True, "label": "主要症状消退後2日"},
-    "流行性角結膜炎": {"wait_days": 2, "after_fever": False, "label": "眼科医の登園許可"},
+    "流行性角結膜炎": {
+        "wait_days": 2,
+        "after_fever": False,
+        "label": "眼科医の登園許可",
+    },
 }
 
 
 @dataclass(frozen=True)
 class EligibilityResult:
     """登園可否の判定結果。"""
+
     allowed: bool
     level: str  # "ok" / "caution" / "review" / "blocked"
     messages: list[str]
@@ -64,7 +82,9 @@ def _rust_judge_fever(
     if core is None or not hasattr(core, "eligibility_judge_fever_json"):
         return None
 
-    target_date_str = target_date.isoformat() if isinstance(target_date, date) else str(target_date)
+    target_date_str = (
+        target_date.isoformat() if isinstance(target_date, date) else str(target_date)
+    )
     fever_free_since_str = fever_free_since.isoformat() if fever_free_since else None
     payload = {
         "target_date": target_date_str,
@@ -131,9 +151,7 @@ def judge_fever(
         messages.append("解熱日の指定が未来です。日付を確認してください。")
         return EligibilityResult(True, "caution", messages)
     if days < return_days:
-        messages.append(
-            f"解熱から{days}日経過。登園目安は解熱後{return_days}日です。"
-        )
+        messages.append(f"解熱から{days}日経過。登園目安は解熱後{return_days}日です。")
         return EligibilityResult(False, "review", messages)
     messages.append(f"解熱から{days}日経過。登園目安を満たしています。")
     return EligibilityResult(True, "ok", messages)
@@ -150,7 +168,9 @@ def _rust_judge_infection(
     if core is None or not hasattr(core, "eligibility_judge_infection_json"):
         return None
 
-    target_date_str = target_date.isoformat() if isinstance(target_date, date) else str(target_date)
+    target_date_str = (
+        target_date.isoformat() if isinstance(target_date, date) else str(target_date)
+    )
     payload = {
         "diagnosis": diagnosis,
         "onset_date": onset_date.isoformat() if onset_date else None,
@@ -204,7 +224,9 @@ def judge_infection(
             matched_name = keyword
             break
     if policy is None:
-        messages.append(f"「{diagnosis}」は既知の出席停止基準に未登録です。園の判断を優先してください。")
+        messages.append(
+            f"「{diagnosis}」は既知の出席停止基準に未登録です。園の判断を優先してください。"
+        )
         return EligibilityResult(True, "caution", messages)
 
     label = policy["label"]
@@ -231,7 +253,9 @@ def judge_infection(
         messages.append(f"{matched_name}: 基準（{label}）を確認してください。")
         return EligibilityResult(True, "caution", messages)
 
-    messages.append(f"{matched_name}: 基準（{label}）を満たしているか職員が確認してください。")
+    messages.append(
+        f"{matched_name}: 基準（{label}）を満たしているか職員が確認してください。"
+    )
     return EligibilityResult(True, "caution", messages)
 
 
@@ -250,7 +274,9 @@ def _rust_judge_attendance(
     if core is None or not hasattr(core, "eligibility_judge_attendance_json"):
         return None
 
-    target_date_str = target_date.isoformat() if isinstance(target_date, date) else str(target_date)
+    target_date_str = (
+        target_date.isoformat() if isinstance(target_date, date) else str(target_date)
+    )
     payload = {
         "target_date": target_date_str,
         "temperature_c": temperature_c,

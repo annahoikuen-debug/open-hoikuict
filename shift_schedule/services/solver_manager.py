@@ -13,13 +13,13 @@ import time
 from enum import IntEnum
 from typing import Any, Optional
 
+from shiftai.domain import CancellationToken
 from sqlmodel import select
 
 from database_tenants.dispatcher import open_tenant_session
 from shift_schedule.contracts import SolveJobStatus
 from shift_schedule.db_models import ShiftSolveJobs
 from time_utils import utc_now
-from shiftai.domain import CancellationToken
 
 logger = logging.getLogger(__name__)
 
@@ -27,8 +27,8 @@ logger = logging.getLogger(__name__)
 class JobPriority(IntEnum):
     """求解ジョブの優先度。数値が小さいほど優先度が高い。"""
 
-    URGENT_REPLAN = 1   # 突発欠勤・現場緊急再計画
-    INTERACTIVE = 2     # UIからの通常手動求解
+    URGENT_REPLAN = 1  # 突発欠勤・現場緊急再計画
+    INTERACTIVE = 2  # UIからの通常手動求解
     BATCH_BACKGROUND = 3  # 夜間バッチ・ローリングホライズン自動再計画
 
 
@@ -127,7 +127,9 @@ class SolverManager:
             last_sync = self._last_db_sync.get(job_id, 0.0)
             stage = payload.get("stage", "")
             # ステージ完了時または3秒以上経過している場合にDB書き込み
-            if stage in ("STAGE_1_DONE", "DONE", "CANCELLED") or (now - last_sync >= 3.0):
+            if stage in ("STAGE_1_DONE", "DONE", "CANCELLED") or (
+                now - last_sync >= 3.0
+            ):
                 should_sync_db = True
                 self._last_db_sync[job_id] = now
 
@@ -151,7 +153,9 @@ class SolverManager:
             except Exception as e:
                 logger.debug("Minor failure updating job progress in DB: %s", e)
 
-    def get_progress(self, job_id: int, *, facility_id: str | None = None) -> dict[str, Any]:
+    def get_progress(
+        self, job_id: int, *, facility_id: str | None = None
+    ) -> dict[str, Any]:
         """ジョブの最新進捗を取得する。メモリキャッシュを優先し、なければDBから復元。"""
         with self._state_lock:
             if job_id in self._progress:
@@ -167,8 +171,12 @@ class SolverManager:
                     res: dict[str, Any] = {
                         "job_id": job.id,
                         "status": job.status,
-                        "started_at": job.started_at.isoformat() if job.started_at else None,
-                        "finished_at": job.finished_at.isoformat() if job.finished_at else None,
+                        "started_at": job.started_at.isoformat()
+                        if job.started_at
+                        else None,
+                        "finished_at": job.finished_at.isoformat()
+                        if job.finished_at
+                        else None,
                         "time_limit_sec": job.time_limit_sec,
                     }
                     if job.stats:

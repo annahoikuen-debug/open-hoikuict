@@ -2,7 +2,7 @@ import unittest
 from datetime import date
 
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
 from demo_data_generation import (
     demo_attendance_range,
@@ -127,12 +127,16 @@ class DemoDataGenerationTests(unittest.TestCase):
                 (row.child_id, row.target_date): row.status for row in verifications
             }
             for entry in daily_contacts:
-                verification_status = verification_by_key[(entry.child_id, entry.target_date)]
+                verification_status = verification_by_key[
+                    (entry.child_id, entry.target_date)
+                ]
                 if verification_status.value == "sick_absent":
                     self.assertEqual(entry.contact_type, ParentContactType.absent_sick)
                     self.assertTrue(entry.absence_symptoms)
                 elif verification_status.value == "private_absent":
-                    self.assertEqual(entry.contact_type, ParentContactType.absent_private)
+                    self.assertEqual(
+                        entry.contact_type, ParentContactType.absent_private
+                    )
                 else:
                     self.assertEqual(entry.contact_type, ParentContactType.present)
                     self.assertTrue(entry.temperature)

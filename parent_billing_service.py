@@ -4,6 +4,7 @@ Provides real-time extended care charge aggregations and confirmed billing claim
 statements for the Parent Portal, with strict family ID scoping (IDOR defense)
 and facility-level ON/OFF gating.
 """
+
 from __future__ import annotations
 
 from calendar import monthrange
@@ -80,7 +81,9 @@ def get_parent_realtime_extended_care_summary(
 
     # 家族に所属する園児を取得
     children = session.exec(select(Child).where(Child.family_id == family_id)).all()
-    child_map = {c.id: f"{c.last_name} {c.first_name}" for c in children if c.id is not None}
+    child_map = {
+        c.id: f"{c.last_name} {c.first_name}" for c in children if c.id is not None
+    }
     child_ids = list(child_map.keys())
 
     if not child_ids:
@@ -106,7 +109,9 @@ def get_parent_realtime_extended_care_summary(
     att_ids = [c.attendance_record_id for c in charges if c.attendance_record_id]
     att_map: dict[int, AttendanceRecord] = {}
     if att_ids:
-        atts = session.exec(select(AttendanceRecord).where(AttendanceRecord.id.in_(att_ids))).all()
+        atts = session.exec(
+            select(AttendanceRecord).where(AttendanceRecord.id.in_(att_ids))
+        ).all()
         att_map = {a.id: a for a in atts if a.id is not None}
 
     items = []
@@ -129,20 +134,26 @@ def get_parent_realtime_extended_care_summary(
             check_out_time_str = charge.actual_check_out_at.strftime("%H:%M")
 
         weekday_str = WEEKDAY_JA[charge.target_date.weekday()]
-        formatted_date = f"{charge.target_date.month}/{charge.target_date.day:02d} ({weekday_str})"
+        formatted_date = (
+            f"{charge.target_date.month}/{charge.target_date.day:02d} ({weekday_str})"
+        )
 
-        items.append({
-            "id": charge.id,
-            "child_id": charge.child_id,
-            "child_name": child_map.get(charge.child_id, "園児"),
-            "target_date": charge.target_date,
-            "formatted_date": formatted_date,
-            "check_out_time": check_out_time_str,
-            "extended_minutes": charge.extended_minutes or 0,
-            "amount": charge.final_amount or 0,
-            "has_snack": has_snack,
-            "status": charge.status.value if hasattr(charge.status, "value") else str(charge.status),
-        })
+        items.append(
+            {
+                "id": charge.id,
+                "child_id": charge.child_id,
+                "child_name": child_map.get(charge.child_id, "園児"),
+                "target_date": charge.target_date,
+                "formatted_date": formatted_date,
+                "check_out_time": check_out_time_str,
+                "extended_minutes": charge.extended_minutes or 0,
+                "amount": charge.final_amount or 0,
+                "has_snack": has_snack,
+                "status": charge.status.value
+                if hasattr(charge.status, "value")
+                else str(charge.status),
+            }
+        )
 
     return {
         "year_month": target_ym,
@@ -179,20 +190,26 @@ def get_parent_billing_claims_list(
     for claim, cycle in rows:
         status_enum = claim.status
         status_label = CLAIM_STATUS_LABELS.get(status_enum, str(status_enum))
-        result.append({
-            "id": claim.id,
-            "year_month": cycle.year_month,
-            "period_start": cycle.period_start,
-            "period_end": cycle.period_end,
-            "withdrawal_date": cycle.withdrawal_date,
-            "due_date": cycle.due_date,
-            "payment_method": claim.payment_method.value if hasattr(claim.payment_method, "value") else str(claim.payment_method),
-            "total_amount": claim.total_amount,
-            "formatted_total_amount": f"{claim.total_amount:,}",
-            "status": claim.status.value if hasattr(claim.status, "value") else str(claim.status),
-            "status_label": status_label,
-            "paid_at": claim.paid_at,
-        })
+        result.append(
+            {
+                "id": claim.id,
+                "year_month": cycle.year_month,
+                "period_start": cycle.period_start,
+                "period_end": cycle.period_end,
+                "withdrawal_date": cycle.withdrawal_date,
+                "due_date": cycle.due_date,
+                "payment_method": claim.payment_method.value
+                if hasattr(claim.payment_method, "value")
+                else str(claim.payment_method),
+                "total_amount": claim.total_amount,
+                "formatted_total_amount": f"{claim.total_amount:,}",
+                "status": claim.status.value
+                if hasattr(claim.status, "value")
+                else str(claim.status),
+                "status_label": status_label,
+                "paid_at": claim.paid_at,
+            }
+        )
     return result
 
 
@@ -230,7 +247,9 @@ def get_parent_claim_detail(
         raw_num = profile.account_number or ""
         masked_num = f"***{raw_num[-4:]}" if len(raw_num) >= 4 else raw_num
         account_info = {
-            "payment_method": profile.payment_method.value if hasattr(profile.payment_method, "value") else str(profile.payment_method),
+            "payment_method": profile.payment_method.value
+            if hasattr(profile.payment_method, "value")
+            else str(profile.payment_method),
             "bank_name": profile.bank_name_kana or "",
             "branch_name": profile.branch_name_kana or "",
             "account_type": profile.account_type or "普通",
@@ -240,7 +259,9 @@ def get_parent_claim_detail(
 
     # 園児情報
     children = session.exec(select(Child).where(Child.family_id == family_id)).all()
-    child_map = {c.id: f"{c.last_name} {c.first_name}" for c in children if c.id is not None}
+    child_map = {
+        c.id: f"{c.last_name} {c.first_name}" for c in children if c.id is not None
+    }
 
     # 明細行の取得
     lines = session.exec(
@@ -262,15 +283,17 @@ def get_parent_claim_detail(
                 "lines": [],
             }
         child_sections[c_id]["subtotal"] += line.amount
-        child_sections[c_id]["lines"].append({
-            "id": line.id,
-            "description": line.description,
-            "quantity": line.quantity,
-            "unit_label": line.unit_label or "式",
-            "unit_price": line.unit_price,
-            "amount": line.amount,
-            "source_date": line.source_date,
-        })
+        child_sections[c_id]["lines"].append(
+            {
+                "id": line.id,
+                "description": line.description,
+                "quantity": line.quantity,
+                "unit_label": line.unit_label or "式",
+                "unit_price": line.unit_price,
+                "amount": line.amount,
+                "source_date": line.source_date,
+            }
+        )
 
     status_label = CLAIM_STATUS_LABELS.get(claim.status, str(claim.status))
 
@@ -283,7 +306,9 @@ def get_parent_claim_detail(
         "due_date": cycle.due_date,
         "total_amount": claim.total_amount,
         "formatted_total_amount": f"{claim.total_amount:,}",
-        "status": claim.status.value if hasattr(claim.status, "value") else str(claim.status),
+        "status": claim.status.value
+        if hasattr(claim.status, "value")
+        else str(claim.status),
         "status_label": status_label,
         "paid_at": claim.paid_at,
         "account_info": account_info,

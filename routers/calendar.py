@@ -8,7 +8,16 @@ from typing import Any
 from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi import (
+    APIRouter,
+    Depends,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    WebSocket,
+    WebSocketDisconnect,
+)
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlmodel import Session, select
 
@@ -31,6 +40,7 @@ from calendar_service import (
     find_occurrence,
     format_date_local,
     format_datetime_local,
+    get_calendar_context,
     list_calendar_contexts,
     list_occurrences,
     local_today,
@@ -47,7 +57,6 @@ from calendar_service import (
     update_default_calendar_if_needed,
     view_window_dates,
     view_window_utc,
-    get_calendar_context,
 )
 from database import commit_with_retry, get_session
 from institutional_record_service import (
@@ -68,17 +77,17 @@ from models import (
     EventKind,
     EventLifecycleStatus,
     EventOverride,
-    EventVisibility,
     EventSeriesMemberTargetType,
+    EventVisibility,
     NotificationJob,
     RecurrenceFrequency,
     RecurrenceRule,
     Reminder,
     User,
 )
+from security_config import websocket_origin_allowed
 from time_utils import utc_now
 from url_utils import safe_internal_redirect
-from security_config import websocket_origin_allowed
 
 router = APIRouter(tags=["calendar"])
 mock_login_router = APIRouter(tags=["calendar-mock"])
@@ -195,7 +204,9 @@ def _require_calendar_user(session: Session, request: Request) -> User:
     return user
 
 
-def _mock_login_redirect(request: Request, fallback: str = "/calendar") -> RedirectResponse:
+def _mock_login_redirect(
+    request: Request, fallback: str = "/calendar"
+) -> RedirectResponse:
     target = request.url.path
     if request.url.query:
         target = f"{target}?{request.url.query}"
@@ -257,7 +268,9 @@ def _ensure_calendar_member(
     return member
 
 
-def _ensure_facility_shared_memberships(session: Session, calendar: Calendar) -> set[UUID]:
+def _ensure_facility_shared_memberships(
+    session: Session, calendar: Calendar
+) -> set[UUID]:
     active_users = session.exec(
         select(User)
         .where(User.is_active.is_(True))
@@ -265,8 +278,14 @@ def _ensure_facility_shared_memberships(session: Session, calendar: Calendar) ->
     ).all()
     broadcast_ids = {calendar.id}
     for user in active_users:
-        role = CalendarMemberRole.owner if user.id == calendar.owner_user_id else (
-            CalendarMemberRole.editor if user.can_edit_calendar else CalendarMemberRole.viewer
+        role = (
+            CalendarMemberRole.owner
+            if user.id == calendar.owner_user_id
+            else (
+                CalendarMemberRole.editor
+                if user.can_edit_calendar
+                else CalendarMemberRole.viewer
+            )
         )
         _ensure_calendar_member(session, calendar=calendar, target_user=user, role=role)
         ensure_calendar_user_preferences(
@@ -283,24 +302,37 @@ def _sync_staff_shared_calendars(session: Session, user: User) -> None:
     """Include staff added after a shared calendar was created; keep their preferences."""
     if not user.is_active:
         return
-    member_calendar_ids = set(session.exec(
-        select(CalendarMember.calendar_id).where(CalendarMember.user_id == user.id)
-    ).all())
-    calendars = session.exec(select(Calendar).where(
-        Calendar.calendar_type == CalendarType.facility_shared,
-        Calendar.is_archived.is_(False),
-    )).all()
+    member_calendar_ids = set(
+        session.exec(
+            select(CalendarMember.calendar_id).where(CalendarMember.user_id == user.id)
+        ).all()
+    )
+    calendars = session.exec(
+        select(Calendar).where(
+            Calendar.calendar_type == CalendarType.facility_shared,
+            Calendar.is_archived.is_(False),
+        )
+    ).all()
     changed = False
     for calendar in calendars:
         if calendar.id in member_calendar_ids:
             continue
-        role = CalendarMemberRole.owner if user.id == calendar.owner_user_id else (
-            CalendarMemberRole.editor if user.can_edit_calendar else CalendarMemberRole.viewer
+        role = (
+            CalendarMemberRole.owner
+            if user.id == calendar.owner_user_id
+            else (
+                CalendarMemberRole.editor
+                if user.can_edit_calendar
+                else CalendarMemberRole.viewer
+            )
         )
         _ensure_calendar_member(session, calendar=calendar, target_user=user, role=role)
         ensure_calendar_user_preferences(
-            session, calendar_id=calendar.id, user_id=user.id,
-            is_visible=True, display_order=_calendar_display_order(CalendarType.facility_shared),
+            session,
+            calendar_id=calendar.id,
+            user_id=user.id,
+            is_visible=True,
+            display_order=_calendar_display_order(CalendarType.facility_shared),
         )
         changed = True
     if changed:
@@ -308,7 +340,10 @@ def _sync_staff_shared_calendars(session: Session, user: User) -> None:
 
 
 def _can_manage_calendar_settings(user: User, context: CalendarContext) -> bool:
-    if context.calendar.calendar_type == CalendarType.facility_shared and user.is_calendar_admin:
+    if (
+        context.calendar.calendar_type == CalendarType.facility_shared
+        and user.is_calendar_admin
+    ):
         return True
     return context.can_manage_sharing
 
@@ -346,7 +381,9 @@ def _record_shared_calendar_log(
     )
 
 
-def _shared_logs_by_calendar(session: Session, contexts: list[CalendarContext], *, include_for_admin: bool) -> dict[UUID, list[CalendarActivityLog]]:
+def _shared_logs_by_calendar(
+    session: Session, contexts: list[CalendarContext], *, include_for_admin: bool
+) -> dict[UUID, list[CalendarActivityLog]]:
     if not include_for_admin:
         return {}
     shared_ids = [item.calendar.id for item in contexts if item.is_facility_shared]
@@ -370,19 +407,33 @@ def _delete_calendar_records(session: Session, calendar: Calendar) -> None:
     from models import CalendarImportBatch, CalendarImportSource
 
     for model in (CalendarImportSource, CalendarImportBatch):
-        for item in session.exec(select(model).where(model.calendar_id == calendar.id)).all():
+        for item in session.exec(
+            select(model).where(model.calendar_id == calendar.id)
+        ).all():
             session.delete(item)
     session.flush()
-    event_rows = session.exec(select(Event).where(Event.calendar_id == calendar.id)).all()
+    event_rows = session.exec(
+        select(Event).where(Event.calendar_id == calendar.id)
+    ).all()
     event_ids = [item.id for item in event_rows]
-    recurrence_rule_ids = {item.recurrence_rule_id for item in event_rows if item.recurrence_rule_id}
+    recurrence_rule_ids = {
+        item.recurrence_rule_id for item in event_rows if item.recurrence_rule_id
+    }
 
     if event_ids:
-        for job in session.exec(select(NotificationJob).where(NotificationJob.source_event_id.in_(event_ids))).all():
+        for job in session.exec(
+            select(NotificationJob).where(
+                NotificationJob.source_event_id.in_(event_ids)
+            )
+        ).all():
             session.delete(job)
-        for reminder in session.exec(select(Reminder).where(Reminder.event_id.in_(event_ids))).all():
+        for reminder in session.exec(
+            select(Reminder).where(Reminder.event_id.in_(event_ids))
+        ).all():
             session.delete(reminder)
-        for override in session.exec(select(EventOverride).where(EventOverride.series_event_id.in_(event_ids))).all():
+        for override in session.exec(
+            select(EventOverride).where(EventOverride.series_event_id.in_(event_ids))
+        ).all():
             session.delete(override)
         session.flush()
         for event in event_rows:
@@ -402,11 +453,21 @@ def _delete_calendar_records(session: Session, calendar: Calendar) -> None:
         if rule is not None:
             session.delete(rule)
 
-    for preference in session.exec(select(CalendarUserPreference).where(CalendarUserPreference.calendar_id == calendar.id)).all():
+    for preference in session.exec(
+        select(CalendarUserPreference).where(
+            CalendarUserPreference.calendar_id == calendar.id
+        )
+    ).all():
         session.delete(preference)
-    for member in session.exec(select(CalendarMember).where(CalendarMember.calendar_id == calendar.id)).all():
+    for member in session.exec(
+        select(CalendarMember).where(CalendarMember.calendar_id == calendar.id)
+    ).all():
         session.delete(member)
-    for log in session.exec(select(CalendarActivityLog).where(CalendarActivityLog.calendar_id == calendar.id)).all():
+    for log in session.exec(
+        select(CalendarActivityLog).where(
+            CalendarActivityLog.calendar_id == calendar.id
+        )
+    ).all():
         session.delete(log)
     session.flush()
     session.delete(calendar)
@@ -417,10 +478,16 @@ def _anchor_date(raw_date: str | None, user: User) -> date:
 
 
 def _visible_calendar_ids(contexts: list[CalendarContext]) -> set[UUID]:
-    visible = {item.calendar.id for item in contexts if item.is_visible and not item.calendar.is_archived}
+    visible = {
+        item.calendar.id
+        for item in contexts
+        if item.is_visible and not item.calendar.is_archived
+    }
     if visible:
         return visible
-    fallback = next((item.calendar.id for item in contexts if not item.calendar.is_archived), None)
+    fallback = next(
+        (item.calendar.id for item in contexts if not item.calendar.is_archived), None
+    )
     return {fallback} if fallback else set()
 
 
@@ -464,7 +531,8 @@ def _day_occurrences_map(
     end_date: date,
 ) -> dict[date, list[dict[str, Any]]]:
     result: dict[date, list[dict[str, Any]]] = {
-        start_date + timedelta(days=offset): [] for offset in range((end_date - start_date).days)
+        start_date + timedelta(days=offset): []
+        for offset in range((end_date - start_date).days)
     }
     for occurrence in occurrences:
         for day_value in list(result.keys()):
@@ -490,13 +558,23 @@ def _day_occurrences_map(
                     "status": occurrence.status.value,
                     "local_start": local_start,
                     "local_end": local_end,
-                    "description": occurrence.description if occurrence.can_view_details else None,
-                    "location": occurrence.location if occurrence.can_view_details else None,
+                    "description": occurrence.description
+                    if occurrence.can_view_details
+                    else None,
+                    "location": occurrence.location
+                    if occurrence.can_view_details
+                    else None,
                     "calendar_name": occurrence.calendar.name,
                 }
             )
     for items in result.values():
-        items.sort(key=lambda item: (item["is_all_day"] is False, item["local_start"], item["title"].lower()))
+        items.sort(
+            key=lambda item: (
+                item["is_all_day"] is False,
+                item["local_start"],
+                item["title"].lower(),
+            )
+        )
     return result
 
 
@@ -515,7 +593,10 @@ def _main_fragment_context(
         start_date=start_date,
         end_date=end_date,
     )
-    dates = [start_date + timedelta(days=offset) for offset in range((end_date - start_date).days)]
+    dates = [
+        start_date + timedelta(days=offset)
+        for offset in range((end_date - start_date).days)
+    ]
     month_weeks = [dates[index : index + 7] for index in range(0, len(dates), 7)]
     return {
         **state,
@@ -546,24 +627,44 @@ def _sidebar_context(
     toast_message: str = "",
 ) -> dict[str, Any]:
     state = _calendar_state(session, user, mode=mode, anchor=anchor)
-    active_contexts = [item for item in state["contexts"] if not item.calendar.is_archived]
+    active_contexts = [
+        item for item in state["contexts"] if not item.calendar.is_archived
+    ]
     personal_contexts = [item for item in active_contexts if item.is_staff_personal]
     shared_contexts = [item for item in active_contexts if item.is_facility_shared]
-    owned_contexts = [item for item in state["contexts"] if item.membership.role == CalendarMemberRole.owner]
-    shared_management_contexts = [item for item in state["contexts"] if item.is_facility_shared] if user.is_calendar_admin else [
-        item for item in owned_contexts if item.is_facility_shared
+    owned_contexts = [
+        item
+        for item in state["contexts"]
+        if item.membership.role == CalendarMemberRole.owner
     ]
-    manageable_contexts = [item for item in owned_contexts if item.is_staff_personal] + shared_management_contexts
+    shared_management_contexts = (
+        [item for item in state["contexts"] if item.is_facility_shared]
+        if user.is_calendar_admin
+        else [item for item in owned_contexts if item.is_facility_shared]
+    )
+    manageable_contexts = [
+        item for item in owned_contexts if item.is_staff_personal
+    ] + shared_management_contexts
     return {
         **state,
         "personal_contexts": personal_contexts,
         "shared_contexts": shared_contexts,
-        "owned_personal_contexts": [item for item in owned_contexts if item.is_staff_personal],
-        "owned_shared_contexts": [item for item in owned_contexts if item.is_facility_shared],
+        "owned_personal_contexts": [
+            item for item in owned_contexts if item.is_staff_personal
+        ],
+        "owned_shared_contexts": [
+            item for item in owned_contexts if item.is_facility_shared
+        ],
         "shared_management_contexts": shared_management_contexts,
-        "manageable_active_contexts": [item for item in manageable_contexts if not item.calendar.is_archived],
-        "manageable_archived_contexts": [item for item in manageable_contexts if item.calendar.is_archived],
-        "shared_logs_by_calendar": _shared_logs_by_calendar(session, state["contexts"], include_for_admin=user.is_calendar_admin),
+        "manageable_active_contexts": [
+            item for item in manageable_contexts if not item.calendar.is_archived
+        ],
+        "manageable_archived_contexts": [
+            item for item in manageable_contexts if item.calendar.is_archived
+        ],
+        "shared_logs_by_calendar": _shared_logs_by_calendar(
+            session, state["contexts"], include_for_admin=user.is_calendar_admin
+        ),
         "can_create_calendars": user.is_calendar_admin,
         "calendar_role_label": user.calendar_role_label,
         "calendar_color_options": CALENDAR_COLOR_OPTIONS,
@@ -580,7 +681,7 @@ def _bundle_response(
     mode: str,
     anchor: date,
     toast_message: str = "",
-    ) -> HTMLResponse:
+) -> HTMLResponse:
     return templates.TemplateResponse(
         request,
         "calendar/_bundle.html",
@@ -588,7 +689,9 @@ def _bundle_response(
             "request": request,
             "current_user": user,
             "main": _main_fragment_context(session, user, mode=mode, anchor=anchor),
-            "sidebar": _sidebar_context(session, user, mode=mode, anchor=anchor, toast_message=toast_message),
+            "sidebar": _sidebar_context(
+                session, user, mode=mode, anchor=anchor, toast_message=toast_message
+            ),
             "format_datetime_local": format_datetime_local,
             "toast_message": toast_message,
         },
@@ -611,7 +714,9 @@ def _shell_response(
             "request": request,
             "current_user": user,
             "main": _main_fragment_context(session, user, mode=mode, anchor=anchor),
-            "sidebar": _sidebar_context(session, user, mode=mode, anchor=anchor, toast_message=toast_message),
+            "sidebar": _sidebar_context(
+                session, user, mode=mode, anchor=anchor, toast_message=toast_message
+            ),
             "format_datetime_local": format_datetime_local,
             "toast_message": toast_message,
         },
@@ -642,9 +747,23 @@ def _redirect_or_bundle(
 ) -> HTMLResponse | RedirectResponse:
     if request.headers.get("HX-Request") == "true":
         if request.headers.get("HX-Target") == "event-modal":
-            response = _bundle_response(request, session, user, mode=mode, anchor=anchor, toast_message=toast_message)
+            response = _bundle_response(
+                request,
+                session,
+                user,
+                mode=mode,
+                anchor=anchor,
+                toast_message=toast_message,
+            )
         else:
-            response = _shell_response(request, session, user, mode=mode, anchor=anchor, toast_message=toast_message)
+            response = _shell_response(
+                request,
+                session,
+                user,
+                mode=mode,
+                anchor=anchor,
+                toast_message=toast_message,
+            )
         return _apply_hx_triggers(response, triggers=triggers)
     return RedirectResponse(url=redirect_to, status_code=303)
 
@@ -698,7 +817,11 @@ def _recurrence_rule_from_form(
 
     if recurrence_mode == "monthly" and recurrence_monthly_weekday is not None:
         selection = recurrence_monthly_weekday.strip()
-        allowed = {f"{ordinal}{weekday}" for ordinal in (1, 2, 3, 4, 5, -1) for weekday in ("MO", "TU", "WE", "TH", "FR", "SA", "SU")}
+        allowed = {
+            f"{ordinal}{weekday}"
+            for ordinal in (1, 2, 3, 4, 5, -1)
+            for weekday in ("MO", "TU", "WE", "TH", "FR", "SA", "SU")
+        }
         if selection and selection not in allowed:
             raise HTTPException(400, "毎月の曜日を選び直してください。")
         recurrence_by_weekday = selection
@@ -708,7 +831,9 @@ def _recurrence_rule_from_form(
     until_date = parse_iso_date(recurrence_until)
     until_at = None
     if until_date:
-        until_at = combine_local_date(until_date + timedelta(days=1), timezone_name) - timedelta(seconds=1)
+        until_at = combine_local_date(
+            until_date + timedelta(days=1), timezone_name
+        ) - timedelta(seconds=1)
 
     count_value = None
     if recurrence_count and recurrence_count.strip():
@@ -753,8 +878,16 @@ def _event_form_defaults(
 ) -> dict[str, Any]:
     context = source_context
     timezone_name = (
-        occurrence.timezone if occurrence else event.timezone if event else user.timezone
-    ) if (occurrence or event) else user.timezone
+        (
+            occurrence.timezone
+            if occurrence
+            else event.timezone
+            if event
+            else user.timezone
+        )
+        if (occurrence or event)
+        else user.timezone
+    )
     if occurrence:
         start_at = occurrence.start_at
         end_at = occurrence.end_at
@@ -772,7 +905,9 @@ def _event_form_defaults(
         visibility = event.visibility.value
         is_all_day = event.is_all_day
     else:
-        local_now = localize_datetime(utc_now(), user.timezone).replace(minute=0, second=0, microsecond=0)
+        local_now = localize_datetime(utc_now(), user.timezone).replace(
+            minute=0, second=0, microsecond=0
+        )
         local_end = local_now + timedelta(hours=1)
         start_at = to_utc_from_local(local_now.replace(tzinfo=None), user.timezone)
         end_at = to_utc_from_local(local_end.replace(tzinfo=None), user.timezone)
@@ -791,7 +926,9 @@ def _event_form_defaults(
         ]
 
     return {
-        "calendar_id": str(context.calendar.id) if context else (str(event.calendar_id) if event else ""),
+        "calendar_id": str(context.calendar.id)
+        if context
+        else (str(event.calendar_id) if event else ""),
         "title": title,
         "description": description,
         "location": location,
@@ -821,8 +958,12 @@ def _event_form_context(
 ) -> HTMLResponse:
     contexts = list_calendar_contexts(session, user.id, include_archived=False)
     editable_contexts = [item for item in contexts if item.can_create_events]
-    editable_personal_contexts = [item for item in editable_contexts if item.is_staff_personal]
-    editable_shared_contexts = [item for item in editable_contexts if item.is_facility_shared]
+    editable_personal_contexts = [
+        item for item in editable_contexts if item.is_staff_personal
+    ]
+    editable_shared_contexts = [
+        item for item in editable_contexts if item.is_facility_shared
+    ]
     defaults = form_values or _event_form_defaults(
         session,
         user,
@@ -830,14 +971,32 @@ def _event_form_context(
         occurrence=occurrence,
         event=event,
     )
-    recurrence_rule = session.get(RecurrenceRule, event.recurrence_rule_id) if event and event.recurrence_rule_id else None
+    recurrence_rule = (
+        session.get(RecurrenceRule, event.recurrence_rule_id)
+        if event and event.recurrence_rule_id
+        else None
+    )
     recurrence_mode = recurrence_rule.freq.value if recurrence_rule else ""
     recurrence_interval = recurrence_rule.interval if recurrence_rule else 1
-    recurrence_by_weekday = recurrence_rule.by_weekday if recurrence_rule and recurrence_rule.by_weekday else ""
-    recurrence_by_month_day = recurrence_rule.by_month_day if recurrence_rule and recurrence_rule.by_month_day else ""
-    recurrence_count = recurrence_rule.count if recurrence_rule and recurrence_rule.count is not None else ""
+    recurrence_by_weekday = (
+        recurrence_rule.by_weekday
+        if recurrence_rule and recurrence_rule.by_weekday
+        else ""
+    )
+    recurrence_by_month_day = (
+        recurrence_rule.by_month_day
+        if recurrence_rule and recurrence_rule.by_month_day
+        else ""
+    )
+    recurrence_count = (
+        recurrence_rule.count
+        if recurrence_rule and recurrence_rule.count is not None
+        else ""
+    )
     recurrence_until = (
-        format_date_local(recurrence_rule.until_at, recurrence_rule.timezone, "%Y-%m-%d")
+        format_date_local(
+            recurrence_rule.until_at, recurrence_rule.timezone, "%Y-%m-%d"
+        )
         if recurrence_rule and recurrence_rule.until_at
         else ""
     )
@@ -863,7 +1022,9 @@ def _event_form_context(
             "recurrence_by_month_day": recurrence_by_month_day,
             "recurrence_count": recurrence_count,
             "recurrence_until": recurrence_until,
-            "scope_default": "one" if occurrence and event and event.kind == EventKind.series_master else "all",
+            "scope_default": "one"
+            if occurrence and event and event.kind == EventKind.series_master
+            else "all",
             "view_mode": mode,
             "anchor_date": anchor.isoformat(),
         },
@@ -878,7 +1039,10 @@ def _load_event(session: Session, event_id: UUID) -> Event:
 
 
 def _ensure_owner_membership(calendar: Calendar, member: CalendarMember) -> None:
-    if member.role == CalendarMemberRole.owner and member.user_id != calendar.owner_user_id:
+    if (
+        member.role == CalendarMemberRole.owner
+        and member.user_id != calendar.owner_user_id
+    ):
         raise HTTPException(status_code=400, detail="管理者情報が一致していません。")
 
 
@@ -902,7 +1066,9 @@ def mock_login_page(
     session: Session = Depends(get_session),
 ):
     target = safe_internal_redirect(redirect, "/calendar")
-    return RedirectResponse(url=f"/staff/login?redirect={quote(target, safe='/?:=&')}", status_code=303)
+    return RedirectResponse(
+        url=f"/staff/login?redirect={quote(target, safe='/?:=&')}", status_code=303
+    )
 
 
 @mock_login_router.post(
@@ -917,8 +1083,16 @@ def mock_login(
     user = session.get(User, _coerce_uuid(user_id) or UUID(int=0))
     if user is None or not user.is_active:
         return RedirectResponse(url="/staff/login", status_code=303)
-    response = RedirectResponse(url=safe_internal_redirect(redirect_to, "/calendar"), status_code=303)
-    role = Role.ADMIN if user.staff_role == "admin" else Role.CAN_EDIT if user.staff_role == "can_edit" else Role.VIEW_ONLY
+    response = RedirectResponse(
+        url=safe_internal_redirect(redirect_to, "/calendar"), status_code=303
+    )
+    role = (
+        Role.ADMIN
+        if user.staff_role == "admin"
+        else Role.CAN_EDIT
+        if user.staff_role == "can_edit"
+        else Role.VIEW_ONLY
+    )
     set_staff_cookies(response, role=role, name=user.display_name, user_id=str(user.id))
     return response
 
@@ -948,7 +1122,9 @@ def calendar_index(
         {
             "request": request,
             "current_user": user,
-            "main": _main_fragment_context(session, user, mode=valid_mode, anchor=anchor),
+            "main": _main_fragment_context(
+                session, user, mode=valid_mode, anchor=anchor
+            ),
             "sidebar": _sidebar_context(session, user, mode=valid_mode, anchor=anchor),
             "format_datetime_local": format_datetime_local,
         },
@@ -1007,7 +1183,11 @@ def toggle_calendar_visibility(
         return _mock_login_redirect(request)
 
     calendar_uuid = _coerce_uuid(calendar_id)
-    context = get_calendar_context(session, user.id, calendar_uuid, include_archived=True) if calendar_uuid else None
+    context = (
+        get_calendar_context(session, user.id, calendar_uuid, include_archived=True)
+        if calendar_uuid
+        else None
+    )
     if context is None:
         raise HTTPException(status_code=404, detail="カレンダーが見つかりません。")
     preference = ensure_calendar_user_preferences(
@@ -1046,7 +1226,9 @@ async def create_calendar(
     if user is None:
         return _mock_login_redirect(request)
     if not user.is_calendar_admin:
-        raise HTTPException(status_code=403, detail="カレンダーを作成できるのは管理者のみです。")
+        raise HTTPException(
+            status_code=403, detail="カレンダーを作成できるのは管理者のみです。"
+        )
 
     normalized_calendar_type = _calendar_type_from_form(calendar_type)
     calendar = Calendar(
@@ -1060,7 +1242,9 @@ async def create_calendar(
     )
     session.add(calendar)
     session.flush()
-    _ensure_calendar_member(session, calendar=calendar, target_user=user, role=CalendarMemberRole.owner)
+    _ensure_calendar_member(
+        session, calendar=calendar, target_user=user, role=CalendarMemberRole.owner
+    )
     broadcast_calendar_ids = {calendar.id}
     if normalized_calendar_type == CalendarType.facility_shared:
         broadcast_calendar_ids = _ensure_facility_shared_memberships(session, calendar)
@@ -1072,7 +1256,10 @@ async def create_calendar(
             is_visible=True,
             display_order=_calendar_display_order(normalized_calendar_type),
         )
-    if user.default_calendar_id is None and normalized_calendar_type == CalendarType.staff_personal:
+    if (
+        user.default_calendar_id is None
+        and normalized_calendar_type == CalendarType.staff_personal
+    ):
         user.default_calendar_id = calendar.id
         user.updated_at = utc_now()
         session.add(user)
@@ -1086,7 +1273,9 @@ async def create_calendar(
     commit_with_retry(session)
     await socket_manager.broadcast(
         broadcast_calendar_ids,
-        _broadcast_payload(user, mode=_valid_mode(mode), anchor=_anchor_date(anchor_date, user)),
+        _broadcast_payload(
+            user, mode=_valid_mode(mode), anchor=_anchor_date(anchor_date, user)
+        ),
     )
     return _redirect_or_bundle(
         request,
@@ -1113,7 +1302,11 @@ async def update_calendar(
     if user is None:
         return _mock_login_redirect(request)
     calendar_uuid = _coerce_uuid(calendar_id)
-    context = get_calendar_context(session, user.id, calendar_uuid, include_archived=True) if calendar_uuid else None
+    context = (
+        get_calendar_context(session, user.id, calendar_uuid, include_archived=True)
+        if calendar_uuid
+        else None
+    )
     if context is None or not _can_manage_calendar_settings(user, context):
         raise HTTPException(status_code=403, detail="カレンダー設定を変更できません。")
     context.calendar.name = name.strip() or context.calendar.name
@@ -1129,7 +1322,12 @@ async def update_calendar(
         summary=f"共有カレンダー「{context.calendar.name}」の設定を更新しました。",
     )
     commit_with_retry(session)
-    await socket_manager.broadcast({context.calendar.id}, _broadcast_payload(user, mode=_valid_mode(mode), anchor=_anchor_date(anchor_date, user)))
+    await socket_manager.broadcast(
+        {context.calendar.id},
+        _broadcast_payload(
+            user, mode=_valid_mode(mode), anchor=_anchor_date(anchor_date, user)
+        ),
+    )
     return _redirect_or_bundle(
         request,
         session,
@@ -1152,10 +1350,18 @@ async def archive_calendar(
     if user is None:
         return _mock_login_redirect(request)
     calendar_uuid = _coerce_uuid(calendar_id)
-    context = get_calendar_context(session, user.id, calendar_uuid, include_archived=True) if calendar_uuid else None
+    context = (
+        get_calendar_context(session, user.id, calendar_uuid, include_archived=True)
+        if calendar_uuid
+        else None
+    )
     if context is None or not _can_manage_calendar_settings(user, context):
-        raise HTTPException(status_code=403, detail="カレンダーをアーカイブできません。")
-    affected_users = session.exec(select(User).where(User.default_calendar_id == context.calendar.id)).all()
+        raise HTTPException(
+            status_code=403, detail="カレンダーをアーカイブできません。"
+        )
+    affected_users = session.exec(
+        select(User).where(User.default_calendar_id == context.calendar.id)
+    ).all()
     context.calendar.is_archived = True
     context.calendar.updated_at = utc_now()
     session.add(context.calendar)
@@ -1178,7 +1384,12 @@ async def archive_calendar(
             list_calendar_contexts(session, affected_user.id, include_archived=True),
         )
     commit_with_retry(session)
-    await socket_manager.broadcast({context.calendar.id}, _broadcast_payload(user, mode=_valid_mode(mode), anchor=_anchor_date(anchor_date, user)))
+    await socket_manager.broadcast(
+        {context.calendar.id},
+        _broadcast_payload(
+            user, mode=_valid_mode(mode), anchor=_anchor_date(anchor_date, user)
+        ),
+    )
     return _redirect_or_bundle(
         request,
         session,
@@ -1201,9 +1412,15 @@ async def restore_calendar(
     if user is None:
         return _mock_login_redirect(request)
     calendar_uuid = _coerce_uuid(calendar_id)
-    context = get_calendar_context(session, user.id, calendar_uuid, include_archived=True) if calendar_uuid else None
+    context = (
+        get_calendar_context(session, user.id, calendar_uuid, include_archived=True)
+        if calendar_uuid
+        else None
+    )
     if context is None or not _can_manage_calendar_settings(user, context):
-        raise HTTPException(status_code=403, detail="選択したカレンダーは復元できません。")
+        raise HTTPException(
+            status_code=403, detail="選択したカレンダーは復元できません。"
+        )
 
     context.calendar.is_archived = False
     context.calendar.updated_at = utc_now()
@@ -1217,10 +1434,16 @@ async def restore_calendar(
     )
     member_user_ids = [
         item.user_id
-        for item in session.exec(select(CalendarMember).where(CalendarMember.calendar_id == context.calendar.id)).all()
+        for item in session.exec(
+            select(CalendarMember).where(
+                CalendarMember.calendar_id == context.calendar.id
+            )
+        ).all()
     ]
     if member_user_ids:
-        member_users = session.exec(select(User).where(User.id.in_(member_user_ids), User.is_active.is_(True))).all()
+        member_users = session.exec(
+            select(User).where(User.id.in_(member_user_ids), User.is_active.is_(True))
+        ).all()
         for member_user in member_users:
             update_default_calendar_if_needed(
                 session,
@@ -1228,7 +1451,12 @@ async def restore_calendar(
                 list_calendar_contexts(session, member_user.id, include_archived=True),
             )
     commit_with_retry(session)
-    await socket_manager.broadcast({context.calendar.id}, _broadcast_payload(user, mode=_valid_mode(mode), anchor=_anchor_date(anchor_date, user)))
+    await socket_manager.broadcast(
+        {context.calendar.id},
+        _broadcast_payload(
+            user, mode=_valid_mode(mode), anchor=_anchor_date(anchor_date, user)
+        ),
+    )
     return _redirect_or_bundle(
         request,
         session,
@@ -1251,12 +1479,18 @@ async def delete_calendar(
     if user is None:
         return _mock_login_redirect(request)
     calendar_uuid = _coerce_uuid(calendar_id)
-    context = get_calendar_context(session, user.id, calendar_uuid, include_archived=True) if calendar_uuid else None
+    context = (
+        get_calendar_context(session, user.id, calendar_uuid, include_archived=True)
+        if calendar_uuid
+        else None
+    )
     if context is None or not _can_delete_calendar(user, context):
         raise HTTPException(status_code=403, detail="このカレンダーは削除できません。")
 
     deleted_calendar = context.calendar
-    affected_users = session.exec(select(User).where(User.default_calendar_id == deleted_calendar.id)).all()
+    affected_users = session.exec(
+        select(User).where(User.default_calendar_id == deleted_calendar.id)
+    ).all()
     for affected_user in affected_users:
         affected_user.default_calendar_id = None
         affected_user.updated_at = utc_now()
@@ -1273,14 +1507,21 @@ async def delete_calendar(
         )
 
     commit_with_retry(session)
-    await socket_manager.broadcast({deleted_calendar.id}, _broadcast_payload(user, mode=_valid_mode(mode), anchor=_anchor_date(anchor_date, user)))
+    await socket_manager.broadcast(
+        {deleted_calendar.id},
+        _broadcast_payload(
+            user, mode=_valid_mode(mode), anchor=_anchor_date(anchor_date, user)
+        ),
+    )
     return _redirect_or_bundle(
         request,
         session,
         user,
         mode=_valid_mode(mode),
         anchor=_anchor_date(anchor_date, user),
-        toast_message="共有カレンダーを削除しました。" if deleted_calendar.calendar_type == CalendarType.facility_shared else "個人カレンダーを削除しました。",
+        toast_message="共有カレンダーを削除しました。"
+        if deleted_calendar.calendar_type == CalendarType.facility_shared
+        else "個人カレンダーを削除しました。",
     )
 
 
@@ -1298,7 +1539,11 @@ async def share_calendar(
     if user is None:
         return _mock_login_redirect(request)
     calendar_uuid = _coerce_uuid(calendar_id)
-    context = get_calendar_context(session, user.id, calendar_uuid, include_archived=True) if calendar_uuid else None
+    context = (
+        get_calendar_context(session, user.id, calendar_uuid, include_archived=True)
+        if calendar_uuid
+        else None
+    )
     if context is None or not _can_manage_calendar_settings(user, context):
         raise HTTPException(status_code=403, detail="共有設定を変更できません。")
 
@@ -1345,7 +1590,9 @@ def new_event_form(
     contexts = list_calendar_contexts(session, user.id, include_archived=False)
     context = default_create_context(contexts, user)
     if context is None:
-        raise HTTPException(status_code=403, detail="予定を登録できるカレンダーがありません。")
+        raise HTTPException(
+            status_code=403, detail="予定を登録できるカレンダーがありません。"
+        )
     return _event_form_context(
         request,
         session,
@@ -1374,10 +1621,14 @@ def event_detail(
     if event_uuid is None:
         raise HTTPException(status_code=404, detail="予定が見つかりません。")
     event = _load_event(session, event_uuid)
-    context = get_calendar_context(session, user.id, event.calendar_id, include_archived=True)
+    context = get_calendar_context(
+        session, user.id, event.calendar_id, include_archived=True
+    )
     if context is None:
         raise HTTPException(status_code=404, detail="予定が見つかりません。")
-    occurrence = find_occurrence(session, context, user, event, parse_iso_datetime(original_start_at))
+    occurrence = find_occurrence(
+        session, context, user, event, parse_iso_datetime(original_start_at)
+    )
     if occurrence is None:
         raise HTTPException(status_code=404, detail="対象の予定が見つかりません。")
     series = None
@@ -1439,10 +1690,14 @@ def edit_event_form(
     if event_uuid is None:
         raise HTTPException(status_code=404, detail="予定が見つかりません。")
     event = _load_event(session, event_uuid)
-    context = get_calendar_context(session, user.id, event.calendar_id, include_archived=True)
+    context = get_calendar_context(
+        session, user.id, event.calendar_id, include_archived=True
+    )
     if context is None:
         raise HTTPException(status_code=404, detail="予定が見つかりません。")
-    occurrence = find_occurrence(session, context, user, event, parse_iso_datetime(original_start_at))
+    occurrence = find_occurrence(
+        session, context, user, event, parse_iso_datetime(original_start_at)
+    )
     if occurrence is None or not occurrence.can_edit:
         raise HTTPException(status_code=403, detail="この予定は編集できません。")
     return _event_form_context(
@@ -1474,7 +1729,9 @@ async def _finalize_event_save(
     activity_action: CalendarActivityKind | None = None,
     activity_summary: str = "",
 ) -> HTMLResponse | RedirectResponse:
-    sync_event_reminders(session, event=event, user_id=user.id, minutes_before_values=reminder_values)
+    sync_event_reminders(
+        session, event=event, user_id=user.id, minutes_before_values=reminder_values
+    )
     rebuild_notification_jobs_for_event(session, event, calendar=calendar)
     if activity_action and activity_summary:
         _record_shared_calendar_log(
@@ -1485,7 +1742,9 @@ async def _finalize_event_save(
             summary=activity_summary,
         )
     commit_with_retry(session)
-    await socket_manager.broadcast(broadcast_calendar_ids, _broadcast_payload(user, mode=mode, anchor=anchor))
+    await socket_manager.broadcast(
+        broadcast_calendar_ids, _broadcast_payload(user, mode=mode, anchor=anchor)
+    )
     return _redirect_or_bundle(
         request,
         session,
@@ -1527,9 +1786,15 @@ async def create_event(
     anchor = _anchor_date(anchor_date, user)
     valid_mode = _valid_mode(mode)
     calendar_uuid = _coerce_uuid(calendar_id)
-    context = get_calendar_context(session, user.id, calendar_uuid, include_archived=False) if calendar_uuid else None
+    context = (
+        get_calendar_context(session, user.id, calendar_uuid, include_archived=False)
+        if calendar_uuid
+        else None
+    )
     if context is None or not context.can_create_events or context.calendar.is_archived:
-        raise HTTPException(status_code=403, detail="選択したカレンダーには予定を登録できません。")
+        raise HTTPException(
+            status_code=403, detail="選択したカレンダーには予定を登録できません。"
+        )
 
     try:
         start_at, end_at = _event_times_from_form(
@@ -1589,7 +1854,9 @@ async def create_event(
         end_at=end_at,
         timezone=timezone_name,
         is_all_day=is_all_day,
-        visibility=EventVisibility.private if visibility == EventVisibility.private.value else EventVisibility.normal,
+        visibility=EventVisibility.private
+        if visibility == EventVisibility.private.value
+        else EventVisibility.normal,
         status=EventLifecycleStatus.confirmed,
         recurrence_rule_id=recurrence_rule.id if recurrence_rule else None,
     )
@@ -1648,19 +1915,41 @@ async def update_event(
     if event_uuid is None:
         raise HTTPException(status_code=404, detail="予定が見つかりません。")
     event = _load_event(session, event_uuid)
-    current_context = get_calendar_context(session, user.id, event.calendar_id, include_archived=True)
+    current_context = get_calendar_context(
+        session, user.id, event.calendar_id, include_archived=True
+    )
     if current_context is None:
         raise HTTPException(status_code=404, detail="予定が見つかりません。")
     target_calendar_uuid = _coerce_uuid(calendar_id)
-    target_context = get_calendar_context(session, user.id, target_calendar_uuid, include_archived=False) if target_calendar_uuid else None
-    if target_context is None or not target_context.can_create_events or target_context.calendar.is_archived:
-        raise HTTPException(status_code=403, detail="選択したカレンダーには予定を登録できません。")
+    target_context = (
+        get_calendar_context(
+            session, user.id, target_calendar_uuid, include_archived=False
+        )
+        if target_calendar_uuid
+        else None
+    )
+    if (
+        target_context is None
+        or not target_context.can_create_events
+        or target_context.calendar.is_archived
+    ):
+        raise HTTPException(
+            status_code=403, detail="選択したカレンダーには予定を登録できません。"
+        )
 
     target_original_start = parse_iso_datetime(original_start_at)
     normalized_scope = _scope_value(event, scope)
-    if event.kind == EventKind.series_master and normalized_scope in {"one", "following"} and target_original_start is None:
-        raise HTTPException(status_code=400, detail="繰り返し予定の更新対象を指定してください。")
-    occurrence = find_occurrence(session, current_context, user, event, target_original_start)
+    if (
+        event.kind == EventKind.series_master
+        and normalized_scope in {"one", "following"}
+        and target_original_start is None
+    ):
+        raise HTTPException(
+            status_code=400, detail="繰り返し予定の更新対象を指定してください。"
+        )
+    occurrence = find_occurrence(
+        session, current_context, user, event, target_original_start
+    )
     if occurrence is None or not occurrence.can_edit:
         raise HTTPException(status_code=403, detail="この予定は編集できません。")
 
@@ -1669,14 +1958,16 @@ async def update_event(
         end_value=end_value,
         timezone_name=timezone_name,
         is_all_day=is_all_day,
-        )
+    )
     reminder_values = split_csv_numbers(reminders)
     old_calendar_id = event.calendar_id
 
     if event.kind != EventKind.series_master or normalized_scope == "single":
         recurrence_rule = _recurrence_rule_from_form(
             session,
-            existing=session.get(RecurrenceRule, event.recurrence_rule_id) if event.recurrence_rule_id else None,
+            existing=session.get(RecurrenceRule, event.recurrence_rule_id)
+            if event.recurrence_rule_id
+            else None,
             recurrence_mode=recurrence_mode,
             recurrence_interval=recurrence_interval,
             recurrence_by_weekday=recurrence_by_weekday,
@@ -1695,7 +1986,11 @@ async def update_event(
         event.end_at = end_at
         event.timezone = timezone_name
         event.is_all_day = is_all_day
-        event.visibility = EventVisibility.private if visibility == EventVisibility.private.value else EventVisibility.normal
+        event.visibility = (
+            EventVisibility.private
+            if visibility == EventVisibility.private.value
+            else EventVisibility.normal
+        )
         event.recurrence_rule_id = recurrence_rule.id if recurrence_rule else None
         event.updated_at = utc_now()
         session.add(event)
@@ -1715,7 +2010,9 @@ async def update_event(
         )
 
     if target_original_start is None:
-        raise HTTPException(status_code=400, detail="繰り返し予定の更新対象を指定してください。")
+        raise HTTPException(
+            status_code=400, detail="繰り返し予定の更新対象を指定してください。"
+        )
 
     if normalized_scope == "one":
         override = session.exec(
@@ -1737,7 +2034,11 @@ async def update_event(
         override.end_at = end_at
         override.timezone = timezone_name
         override.is_all_day = is_all_day
-        override.visibility = EventVisibility.private if visibility == EventVisibility.private.value else EventVisibility.normal
+        override.visibility = (
+            EventVisibility.private
+            if visibility == EventVisibility.private.value
+            else EventVisibility.normal
+        )
         override.is_cancelled = False
         override.updated_at = utc_now()
         session.add(override)
@@ -1747,7 +2048,11 @@ async def update_event(
             user,
             event=event,
             calendar=current_context.calendar,
-            reminder_values=[item.minutes_before for item in active_reminders_for_event(session, event.id) if item.user_id == user.id],
+            reminder_values=[
+                item.minutes_before
+                for item in active_reminders_for_event(session, event.id)
+                if item.user_id == user.id
+            ],
             mode=valid_mode,
             anchor=anchor,
             toast_message="この予定だけ更新しました。",
@@ -1760,9 +2065,15 @@ async def update_event(
     event_start_utc = normalize_utc(event.start_at)
 
     if normalized_scope == "following" and target_original_start_utc != event_start_utc:
-        recurrence_rule = session.get(RecurrenceRule, event.recurrence_rule_id) if event.recurrence_rule_id else None
+        recurrence_rule = (
+            session.get(RecurrenceRule, event.recurrence_rule_id)
+            if event.recurrence_rule_id
+            else None
+        )
         if recurrence_rule is None:
-            raise HTTPException(status_code=400, detail="繰り返し設定が見つかりません。")
+            raise HTTPException(
+                status_code=400, detail="繰り返し設定が見つかりません。"
+            )
         recurrence_rule.until_at = target_original_start - timedelta(seconds=1)
         recurrence_rule.updated_at = utc_now()
         session.add(recurrence_rule)
@@ -1772,9 +2083,13 @@ async def update_event(
             existing=None,
             recurrence_mode=recurrence_mode or recurrence_rule.freq.value,
             recurrence_interval=recurrence_interval or recurrence_rule.interval,
-            recurrence_by_weekday=recurrence_by_weekday or recurrence_rule.by_weekday or "",
+            recurrence_by_weekday=recurrence_by_weekday
+            or recurrence_rule.by_weekday
+            or "",
             recurrence_monthly_weekday=recurrence_monthly_weekday,
-            recurrence_by_month_day=recurrence_by_month_day or recurrence_rule.by_month_day or "",
+            recurrence_by_month_day=recurrence_by_month_day
+            or recurrence_rule.by_month_day
+            or "",
             recurrence_count=recurrence_count,
             recurrence_until=recurrence_until,
             timezone_name=timezone_name,
@@ -1790,7 +2105,9 @@ async def update_event(
             end_at=end_at,
             timezone=timezone_name,
             is_all_day=is_all_day,
-            visibility=EventVisibility.private if visibility == EventVisibility.private.value else EventVisibility.normal,
+            visibility=EventVisibility.private
+            if visibility == EventVisibility.private.value
+            else EventVisibility.normal,
             status=EventLifecycleStatus.confirmed,
             recurrence_rule_id=new_rule.id if new_rule else None,
             split_from_event_id=event.id,
@@ -1798,10 +2115,23 @@ async def update_event(
         )
         session.add(new_event)
         session.flush()
-        split_reminders = reminder_values or [item.minutes_before for item in active_reminders_for_event(session, event.id) if item.user_id == user.id]
-        sync_event_reminders(session, event=new_event, user_id=user.id, minutes_before_values=split_reminders)
-        rebuild_notification_jobs_for_event(session, new_event, calendar=target_context.calendar)
-        rebuild_notification_jobs_for_event(session, event, calendar=current_context.calendar)
+        split_reminders = reminder_values or [
+            item.minutes_before
+            for item in active_reminders_for_event(session, event.id)
+            if item.user_id == user.id
+        ]
+        sync_event_reminders(
+            session,
+            event=new_event,
+            user_id=user.id,
+            minutes_before_values=split_reminders,
+        )
+        rebuild_notification_jobs_for_event(
+            session, new_event, calendar=target_context.calendar
+        )
+        rebuild_notification_jobs_for_event(
+            session, event, calendar=current_context.calendar
+        )
         _record_shared_calendar_log(
             session,
             calendar=current_context.calendar,
@@ -1818,7 +2148,10 @@ async def update_event(
                 summary=f"{_loggable_event_label(new_event.title, new_event.visibility)}を分割して登録しました。",
             )
         commit_with_retry(session)
-        await socket_manager.broadcast({old_calendar_id, target_context.calendar.id}, _broadcast_payload(user, mode=valid_mode, anchor=anchor))
+        await socket_manager.broadcast(
+            {old_calendar_id, target_context.calendar.id},
+            _broadcast_payload(user, mode=valid_mode, anchor=anchor),
+        )
         return _redirect_or_bundle(
             request,
             session,
@@ -1830,7 +2163,9 @@ async def update_event(
 
     recurrence_rule = _recurrence_rule_from_form(
         session,
-        existing=session.get(RecurrenceRule, event.recurrence_rule_id) if event.recurrence_rule_id else None,
+        existing=session.get(RecurrenceRule, event.recurrence_rule_id)
+        if event.recurrence_rule_id
+        else None,
         recurrence_mode=recurrence_mode,
         recurrence_interval=recurrence_interval,
         recurrence_by_weekday=recurrence_by_weekday,
@@ -1849,7 +2184,11 @@ async def update_event(
     event.end_at = end_at
     event.timezone = timezone_name
     event.is_all_day = is_all_day
-    event.visibility = EventVisibility.private if visibility == EventVisibility.private.value else EventVisibility.normal
+    event.visibility = (
+        EventVisibility.private
+        if visibility == EventVisibility.private.value
+        else EventVisibility.normal
+    )
     event.recurrence_rule_id = recurrence_rule.id if recurrence_rule else None
     event.updated_at = utc_now()
     session.add(event)
@@ -1888,13 +2227,21 @@ async def delete_event(
     if event_uuid is None:
         raise HTTPException(status_code=404, detail="予定が見つかりません。")
     event = _load_event(session, event_uuid)
-    context = get_calendar_context(session, user.id, event.calendar_id, include_archived=True)
+    context = get_calendar_context(
+        session, user.id, event.calendar_id, include_archived=True
+    )
     if context is None:
         raise HTTPException(status_code=404, detail="予定が見つかりません。")
     target_original_start = parse_iso_datetime(original_start_at)
     normalized_scope = _scope_value(event, scope)
-    if event.kind == EventKind.series_master and normalized_scope in {"one", "following"} and target_original_start is None:
-        raise HTTPException(status_code=400, detail="繰り返し予定の削除対象を指定してください。")
+    if (
+        event.kind == EventKind.series_master
+        and normalized_scope in {"one", "following"}
+        and target_original_start is None
+    ):
+        raise HTTPException(
+            status_code=400, detail="繰り返し予定の削除対象を指定してください。"
+        )
     occurrence = find_occurrence(session, context, user, event, target_original_start)
     if occurrence is None or not occurrence.can_delete:
         raise HTTPException(status_code=403, detail="この予定は削除できません。")
@@ -1912,7 +2259,10 @@ async def delete_event(
             summary=f"{_loggable_event_label(event.title, event.visibility)}を削除しました。",
         )
         commit_with_retry(session)
-        await socket_manager.broadcast({context.calendar.id}, _broadcast_payload(user, mode=valid_mode, anchor=anchor))
+        await socket_manager.broadcast(
+            {context.calendar.id},
+            _broadcast_payload(user, mode=valid_mode, anchor=anchor),
+        )
         return _redirect_or_bundle(
             request,
             session,
@@ -1924,7 +2274,9 @@ async def delete_event(
         )
 
     if target_original_start is None:
-        raise HTTPException(status_code=400, detail="繰り返し予定の削除対象を指定してください。")
+        raise HTTPException(
+            status_code=400, detail="繰り返し予定の削除対象を指定してください。"
+        )
 
     if normalized_scope == "one":
         override = session.exec(
@@ -1951,7 +2303,10 @@ async def delete_event(
             summary=f"{_loggable_event_label(occurrence.title, occurrence.visibility)}を削除しました。",
         )
         commit_with_retry(session)
-        await socket_manager.broadcast({context.calendar.id}, _broadcast_payload(user, mode=valid_mode, anchor=anchor))
+        await socket_manager.broadcast(
+            {context.calendar.id},
+            _broadcast_payload(user, mode=valid_mode, anchor=anchor),
+        )
         return _redirect_or_bundle(
             request,
             session,
@@ -1962,7 +2317,11 @@ async def delete_event(
             triggers={"calendar-close-modal": True},
         )
 
-    recurrence_rule = session.get(RecurrenceRule, event.recurrence_rule_id) if event.recurrence_rule_id else None
+    recurrence_rule = (
+        session.get(RecurrenceRule, event.recurrence_rule_id)
+        if event.recurrence_rule_id
+        else None
+    )
     if recurrence_rule is None:
         raise HTTPException(status_code=400, detail="繰り返し設定が見つかりません。")
     target_original_start_utc = normalize_utc(target_original_start)
@@ -1986,7 +2345,9 @@ async def delete_event(
         summary=f"{_loggable_event_label(occurrence.title, occurrence.visibility)}をこの予定以降で削除しました。",
     )
     commit_with_retry(session)
-    await socket_manager.broadcast({context.calendar.id}, _broadcast_payload(user, mode=valid_mode, anchor=anchor))
+    await socket_manager.broadcast(
+        {context.calendar.id}, _broadcast_payload(user, mode=valid_mode, anchor=anchor)
+    )
     return _redirect_or_bundle(
         request,
         session,
@@ -2012,7 +2373,9 @@ async def move_event(
     if event_uuid is None:
         raise HTTPException(status_code=404, detail="予定が見つかりません。")
     event = _load_event(session, event_uuid)
-    context = get_calendar_context(session, user.id, event.calendar_id, include_archived=True)
+    context = get_calendar_context(
+        session, user.id, event.calendar_id, include_archived=True
+    )
     if context is None:
         raise HTTPException(status_code=404, detail="予定が見つかりません。")
     target_original_start = parse_iso_datetime(original_start_at)
@@ -2022,7 +2385,9 @@ async def move_event(
     new_start = parse_iso_datetime(start_at)
     new_end = parse_iso_datetime(end_at)
     if new_start is None or new_end is None or new_end <= new_start:
-        raise HTTPException(status_code=400, detail="開始日時または終了日時が不正です。")
+        raise HTTPException(
+            status_code=400, detail="開始日時または終了日時が不正です。"
+        )
     if event.kind == EventKind.series_master and target_original_start:
         override = session.exec(
             select(EventOverride).where(
@@ -2071,7 +2436,9 @@ async def resize_event(
     if event_uuid is None:
         raise HTTPException(status_code=404, detail="予定が見つかりません。")
     event = _load_event(session, event_uuid)
-    context = get_calendar_context(session, user.id, event.calendar_id, include_archived=True)
+    context = get_calendar_context(
+        session, user.id, event.calendar_id, include_archived=True
+    )
     if context is None:
         raise HTTPException(status_code=404, detail="予定が見つかりません。")
     target_original_start = parse_iso_datetime(original_start_at)
@@ -2128,8 +2495,12 @@ def search_events(
     if user is None:
         return _mock_login_redirect(request)
     contexts = list_calendar_contexts(session, user.id, include_archived=False)
-    from_date = parse_iso_date(date_from) or (local_today(user.timezone) - timedelta(days=30))
-    to_date = parse_iso_date(date_to) or (local_today(user.timezone) + timedelta(days=60))
+    from_date = parse_iso_date(date_from) or (
+        local_today(user.timezone) - timedelta(days=30)
+    )
+    to_date = parse_iso_date(date_to) or (
+        local_today(user.timezone) + timedelta(days=60)
+    )
     normalized_query = q.strip()
     results = []
     if normalized_query:
@@ -2160,7 +2531,9 @@ def search_events(
 
 
 @router.websocket("/ws/calendars/{calendar_id}")
-async def calendar_updates(websocket: WebSocket, calendar_id: str, session: Session = Depends(get_session)):
+async def calendar_updates(
+    websocket: WebSocket, calendar_id: str, session: Session = Depends(get_session)
+):
     calendar_uuid = _coerce_uuid(calendar_id)
     principal = resolve_staff_principal(websocket)
     if principal is None or principal.user_id is None or calendar_uuid is None:

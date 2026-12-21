@@ -5,8 +5,10 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import selectinload
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
+import routers.child_change_requests as child_change_requests_module
+import routers.parent_portal as parent_portal_module
 from models import (
     Child,
     ChildProfileChangeRequest,
@@ -19,9 +21,7 @@ from models import (
     ParentAccount,
     ParentAccountStatus,
 )
-import routers.child_change_requests as child_change_requests_module
 from testing_helpers import authenticate_mock_staff
-import routers.parent_portal as parent_portal_module
 
 
 class ChildChangeRequestTests(unittest.TestCase):
@@ -42,8 +42,12 @@ class ChildChangeRequestTests(unittest.TestCase):
             with Session(self.engine) as session:
                 yield session
 
-        self.app.dependency_overrides[parent_portal_module.get_session] = override_get_session
-        self.app.dependency_overrides[child_change_requests_module.get_session] = override_get_session
+        self.app.dependency_overrides[parent_portal_module.get_session] = (
+            override_get_session
+        )
+        self.app.dependency_overrides[child_change_requests_module.get_session] = (
+            override_get_session
+        )
 
         self.client = TestClient(self.app)
         authenticate_mock_staff(self.client)
@@ -159,10 +163,14 @@ class ChildChangeRequestTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 303)
 
-    def test_parent_request_is_applied_only_after_admin_approval_and_updates_family(self):
+    def test_parent_request_is_applied_only_after_admin_approval_and_updates_family(
+        self,
+    ):
         self._login_parent()
 
-        form_response = self.client.get(f"/parent-portal/children/{self.child_id}/profile")
+        form_response = self.client.get(
+            f"/parent-portal/children/{self.child_id}/profile"
+        )
         self.assertEqual(form_response.status_code, 200)
         self.assertIn("情報変更申請", form_response.text)
 
@@ -206,10 +214,14 @@ class ChildChangeRequestTests(unittest.TestCase):
 
         with Session(self.engine) as session:
             child = session.exec(
-                select(Child).options(selectinload(Child.guardians)).where(Child.id == self.child_id)
+                select(Child)
+                .options(selectinload(Child.guardians))
+                .where(Child.id == self.child_id)
             ).first()
             sibling = session.exec(
-                select(Child).options(selectinload(Child.guardians)).where(Child.id == self.sibling_id)
+                select(Child)
+                .options(selectinload(Child.guardians))
+                .where(Child.id == self.sibling_id)
             ).first()
             change_request = session.exec(select(ChildProfileChangeRequest)).first()
 
@@ -217,7 +229,9 @@ class ChildChangeRequestTests(unittest.TestCase):
         self.assertEqual(sibling.home_address, "Old Home")
         self.assertIsNotNone(change_request)
         self.assertEqual(change_request.status, ChildProfileChangeRequestStatus.pending)
-        self.assertEqual(change_request.change_details["home_address"]["new"], "New Home")
+        self.assertEqual(
+            change_request.change_details["home_address"]["new"], "New Home"
+        )
 
         approve_response = self.client.post(
             f"/child-change-requests/{change_request.id}/approve?as=admin",
@@ -238,7 +252,10 @@ class ChildChangeRequestTests(unittest.TestCase):
             profile_history = session.exec(
                 select(ChildProfileHistory)
                 .where(ChildProfileHistory.child_id == self.child_id)
-                .order_by(ChildProfileHistory.recorded_at.desc(), ChildProfileHistory.id.desc())
+                .order_by(
+                    ChildProfileHistory.recorded_at.desc(),
+                    ChildProfileHistory.id.desc(),
+                )
             ).first()
 
         self.assertEqual(children[0].home_address, "New Home")
@@ -247,7 +264,9 @@ class ChildChangeRequestTests(unittest.TestCase):
         self.assertEqual(children[1].guardians[0].workplace, "New Office")
         self.assertEqual(children[0].extra_data["allergy"], ["Egg", "Milk"])
         self.assertEqual(family.home_address, "New Home")
-        self.assertEqual(change_request.status, ChildProfileChangeRequestStatus.approved)
+        self.assertEqual(
+            change_request.status, ChildProfileChangeRequestStatus.approved
+        )
         self.assertEqual(change_request.review_note, "Looks good")
         self.assertEqual(profile_history.actor_name, "テスト職員")
         self.assertEqual(profile_history.snapshot["_history_source"], "parent_request")
@@ -268,7 +287,9 @@ class ChildChangeRequestTests(unittest.TestCase):
             session.refresh(change_request)
             request_id = change_request.id
 
-        detail_response = self.client.get(f"/child-change-requests/{request_id}?as=admin")
+        detail_response = self.client.get(
+            f"/child-change-requests/{request_id}?as=admin"
+        )
         self.assertEqual(detail_response.status_code, 200)
         self.assertIn("保護者1 電話番号", detail_response.text)
         self.assertIn("090-0099-0009", detail_response.text)
@@ -282,7 +303,9 @@ class ChildChangeRequestTests(unittest.TestCase):
 
         with Session(self.engine) as session:
             child = session.exec(
-                select(Child).options(selectinload(Child.guardians)).where(Child.id == self.child_id)
+                select(Child)
+                .options(selectinload(Child.guardians))
+                .where(Child.id == self.child_id)
             ).first()
             saved_request = session.get(ChildProfileChangeRequest, request_id)
 

@@ -6,7 +6,6 @@ from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
-
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DB_PATHS = (
     REPO_ROOT / "data" / "daily_plan_examples.sqlite",
@@ -162,7 +161,7 @@ def list_daily_plan_examples(
                 f"""
                 select example.*
                 from daily_plan_examples example
-                where {' and '.join(clauses)}
+                where {" and ".join(clauses)}
                 order by example.quality_score desc, example.month, example.age_class, example.id
                 limit ?
                 """,
@@ -263,7 +262,9 @@ def _allows_pending_review(metadata: dict[str, str]) -> bool:
 def _review_clause(allow_pending: bool) -> str:
     if allow_pending:
         return "example.review_status != 'rejected' and example.pii_review_status != 'rejected'"
-    return "example.review_status = 'approved' and example.pii_review_status = 'approved'"
+    return (
+        "example.review_status = 'approved' and example.pii_review_status = 'approved'"
+    )
 
 
 def _age_number(age_class: str | None) -> int | None:
@@ -343,8 +344,7 @@ def _example_from_row(
         source_ref=str(row["source_ref"]),
         quality_score=float(row["quality_score"] or 0),
         review_pending=(
-            row["review_status"] != "approved"
-            or row["pii_review_status"] != "approved"
+            row["review_status"] != "approved" or row["pii_review_status"] != "approved"
         ),
         activity_blocks=blocks,
     )

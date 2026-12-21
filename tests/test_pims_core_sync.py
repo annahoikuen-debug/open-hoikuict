@@ -2,19 +2,20 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
 import unittest
+from datetime import date, datetime
+
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
 import models  # noqa: F401
-from models.pims import PunchLog
-from models.core import Child, ChildStatus, AttendanceRecord
-from pims_service import (
-    sync_core_child_to_pims,
-    record_punch,
-)
 from guardian_qr_service import execute_sibling_qr_punch
+from models.core import AttendanceRecord, Child, ChildStatus
+from models.pims import PunchLog
+from pims_service import (
+    record_punch,
+    sync_core_child_to_pims,
+)
 
 
 def _build_test_engine():

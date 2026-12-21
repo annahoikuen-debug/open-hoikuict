@@ -3,17 +3,19 @@
 Detects staffing shortfalls and gaps between child requirements and
 scheduled staff when child arrival/pickup plans change.
 """
+
 from __future__ import annotations
 
-from datetime import date, time
 import json
 import re
 import uuid
+from datetime import date, time
 from typing import NamedTuple
 
+from shiftai.domain import ChildPlan
+from shiftai.local_rules import build_standard
+from shiftai.standards import build_requirements
 from sqlmodel import Session, col, select
-
-from rust_core_bridge import get_core as _get_rust_core
 
 from models import (
     AttendanceRecord,
@@ -21,9 +23,8 @@ from models import (
     ChildCareCertification,
     User,
 )
-from shiftai.domain import ChildPlan
-from shiftai.standards import build_requirements
-from shiftai.local_rules import build_standard
+from rust_core_bridge import get_core as _get_rust_core
+
 from ..bridge import (
     active_children,
     build_child_plan,
@@ -150,7 +151,8 @@ def detect_day_gap(
     # 休園日・祝日
     closed_rows = session.exec(
         select(ShiftFacilityClosedDays).where(
-            ShiftFacilityClosedDays.setting_id == ((facility_row.id if facility_row else None) or 1),
+            ShiftFacilityClosedDays.setting_id
+            == ((facility_row.id if facility_row else None) or 1),
             ShiftFacilityClosedDays.target_date == target_date,
         )
     ).all()
@@ -178,14 +180,24 @@ def detect_day_gap(
     ).all()
 
     active_cells = [
-        c for c in cells if c.slot_label not in ("OFF", "unspecified", "休み") and c.cell_state != "OFF"
+        c
+        for c in cells
+        if c.slot_label not in ("OFF", "unspecified", "休み") and c.cell_state != "OFF"
     ]
 
     pattern_map: dict[str, tuple[time, time]] = {}
     for pat in session.exec(select(ShiftDutyPatterns)).all():
         try:
-            s_t = time.fromisoformat(pat.start_time) if isinstance(pat.start_time, str) else pat.start_time
-            e_t = time.fromisoformat(pat.end_time) if isinstance(pat.end_time, str) else pat.end_time
+            s_t = (
+                time.fromisoformat(pat.start_time)
+                if isinstance(pat.start_time, str)
+                else pat.start_time
+            )
+            e_t = (
+                time.fromisoformat(pat.end_time)
+                if isinstance(pat.end_time, str)
+                else pat.end_time
+            )
             pat_code = getattr(pat, "code", None)
             if pat_code:
                 pattern_map[pat_code] = (s_t, e_t)
@@ -206,7 +218,11 @@ def detect_day_gap(
             target_uuid = cell.staff_user_id
         elif isinstance(cell.staff_user_id, str):
             try:
-                target_uuid = uuid.UUID(hex=cell.staff_user_id) if len(cell.staff_user_id) == 32 else uuid.UUID(cell.staff_user_id)
+                target_uuid = (
+                    uuid.UUID(hex=cell.staff_user_id)
+                    if len(cell.staff_user_id) == 32
+                    else uuid.UUID(cell.staff_user_id)
+                )
             except Exception:
                 target_uuid = None
         if target_uuid is not None:
@@ -246,7 +262,9 @@ def detect_day_gap(
                     for k, (s, e) in pattern_map.items()
                 ],
             }
-            raw = core.shift_ops_detect_day_gaps_json(json.dumps(payload, ensure_ascii=False))
+            raw = core.shift_ops_detect_day_gaps_json(
+                json.dumps(payload, ensure_ascii=False)
+            )
             rust_warnings = json.loads(raw).get("warnings", [])
             return [
                 GapWarning(

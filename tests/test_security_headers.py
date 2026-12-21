@@ -110,7 +110,10 @@ def test_security_headers_hsts_in_production_https(monkeypatch) -> None:
 
     with TestClient(app, base_url="https://testserver") as client:
         headers = client.get("/healthz").headers
-        assert headers.get("strict-transport-security") == "max-age=31536000; includeSubDomains"
+        assert (
+            headers.get("strict-transport-security")
+            == "max-age=31536000; includeSubDomains"
+        )
 
 
 def test_security_headers_websocket_bypasses_security_headers() -> None:

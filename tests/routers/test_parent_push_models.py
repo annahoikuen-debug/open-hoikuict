@@ -37,7 +37,9 @@ class ParentPushModelTests(unittest.TestCase):
         self.temp_directory.cleanup()
 
     def _create_graph(self, session: Session):
-        parent = ParentAccount(display_name="テスト保護者", email="push-parent@example.test")
+        parent = ParentAccount(
+            display_name="テスト保護者", email="push-parent@example.test"
+        )
         session.add(parent)
         session.flush()
         notification = ParentNotification(
@@ -87,7 +89,9 @@ class ParentPushModelTests(unittest.TestCase):
 
     def test_push_graph_defaults_and_foreign_keys_can_be_persisted(self):
         with Session(self.engine) as session:
-            _, delivery, subscription, preference, target, attempt = self._create_graph(session)
+            _, delivery, subscription, preference, target, attempt = self._create_graph(
+                session
+            )
             session.refresh(delivery)
             session.refresh(subscription)
             session.refresh(preference)

@@ -2,9 +2,10 @@ import csv
 import unittest
 
 from sqlalchemy import text
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
 from models import Classroom, Message, MessageAttachment
+from scripts.materialize_demo_identity_scenarios import FOREIGN_SCENARIO_FAMILY_IDS
 from scripts.seed_demo_100 import (
     BASE_DIR,
     build_family_guardian_profiles,
@@ -13,7 +14,6 @@ from scripts.seed_demo_100 import (
     validate_name_duplicates,
     wipe_all,
 )
-from scripts.materialize_demo_identity_scenarios import FOREIGN_SCENARIO_FAMILY_IDS
 
 
 class DemoSeedNameTests(unittest.TestCase):
@@ -58,9 +58,7 @@ class DemoSeedNameTests(unittest.TestCase):
             self.assertEqual(
                 session.exec(text("SELECT * FROM legacy_demo_rows")).all(), []
             )
-            self.assertEqual(
-                session.exec(text("PRAGMA foreign_key_check")).all(), []
-            )
+            self.assertEqual(session.exec(text("PRAGMA foreign_key_check")).all(), [])
         test_engine.dispose()
 
     def test_bundled_people_have_at_most_two_duplicate_name_groups(self):
@@ -100,9 +98,7 @@ class DemoSeedNameTests(unittest.TestCase):
                     if parent["registration_verification_name_type"] == "latin"
                     else f"{guardian['last_name']} {guardian['first_name']}"
                 )
-                self.assertEqual(
-                    expected_name, parent["display_name"]
-                )
+                self.assertEqual(expected_name, parent["display_name"])
 
     def test_foreign_household_identity_scenarios_are_fixed_at_about_ten_percent(self):
         summary = validate_demo_identity_scenarios()
@@ -141,7 +137,10 @@ class DemoSeedNameTests(unittest.TestCase):
 
         self.assertEqual(
             [
-                (row["registration_verification_name"], row["registration_verification_name_type"])
+                (
+                    row["registration_verification_name"],
+                    row["registration_verification_name_type"],
+                )
                 for row in load_rows("children")
             ],
             [(row["照合用氏名"], row["照合用氏名種別"]) for row in imported_children],

@@ -5,6 +5,7 @@
 DB読み取り負荷を軽減します。
 マスタ更新時は即時パージ（ライトスルー）を行います。
 """
+
 from __future__ import annotations
 
 import threading
@@ -20,7 +21,9 @@ _cache_lock = threading.Lock()
 
 # キャッシュコンテナ (TTL: 秒)
 _classrooms_cache: TTLCache[str, list[Classroom]] = TTLCache(maxsize=10, ttl=120)
-_settings_cache: TTLCache[str, Optional[FacilitySettings]] = TTLCache(maxsize=5, ttl=300)
+_settings_cache: TTLCache[str, Optional[FacilitySettings]] = TTLCache(
+    maxsize=5, ttl=300
+)
 _children_cache: TTLCache[str, list[Child]] = TTLCache(maxsize=50, ttl=60)
 
 

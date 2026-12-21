@@ -1,4 +1,5 @@
 """与薬記録・登園可能判定サービス（改善案8）のテスト。"""
+
 from __future__ import annotations
 
 import unittest
@@ -28,9 +29,13 @@ def _create_child(session: Session) -> Child:
     session.add(family)
     session.flush()
     child = Child(
-        family_id=family.id, last_name="てすと", first_name="ゆうと",
-        last_name_kana="テスト", first_name_kana="ユウト",
-        birth_date=date(2022, 4, 1), enrollment_date=date(2024, 4, 1),
+        family_id=family.id,
+        last_name="てすと",
+        first_name="ゆうと",
+        last_name_kana="テスト",
+        first_name_kana="ユウト",
+        birth_date=date(2022, 4, 1),
+        enrollment_date=date(2024, 4, 1),
     )
     session.add(child)
     session.flush()
@@ -49,7 +54,9 @@ class MedicationServiceTests(unittest.TestCase):
         from medication_service import request_medication
 
         return request_medication(
-            session, child_id=self.child_id, target_date=date(2026, 11, 5),
+            session,
+            child_id=self.child_id,
+            target_date=date(2026, 11, 5),
             medication_name=kwargs.pop("medication_name", "解熱剤"),
             administration_time=kwargs.pop("administration_time", "15:00"),
             **kwargs,
@@ -65,13 +72,21 @@ class MedicationServiceTests(unittest.TestCase):
             record_id = record.id
 
         with Session(self.engine) as session:
-            administer_medication(session, medication_id=record_id,
-                                  staff_name="田中", staff_user_id=staff_a)
+            administer_medication(
+                session,
+                medication_id=record_id,
+                staff_name="田中",
+                staff_user_id=staff_a,
+            )
             session.commit()
 
         with Session(self.engine) as session:
-            confirm_medication(session, medication_id=record_id,
-                               staff_name="佐藤", staff_user_id=staff_b)
+            confirm_medication(
+                session,
+                medication_id=record_id,
+                staff_name="佐藤",
+                staff_user_id=staff_b,
+            )
             session.commit()
 
         with Session(self.engine) as session:
@@ -87,15 +102,24 @@ class MedicationServiceTests(unittest.TestCase):
         with Session(self.engine) as session:
             record = self._request(session)
             record_id = record.id
-            administer_medication(session, medication_id=record_id,
-                                  staff_name="田中", staff_user_id=staff_a)
+            administer_medication(
+                session,
+                medication_id=record_id,
+                staff_name="田中",
+                staff_user_id=staff_a,
+            )
             session.commit()
             from fastapi import HTTPException
+
             from medication_service import confirm_medication as confirm
 
             with self.assertRaises(HTTPException):
-                confirm(session, medication_id=record_id,
-                        staff_name="田中", staff_user_id=staff_a)
+                confirm(
+                    session,
+                    medication_id=record_id,
+                    staff_name="田中",
+                    staff_user_id=staff_a,
+                )
 
     def test_duplicate_request_rejected(self):
         with Session(self.engine) as session:
@@ -124,8 +148,12 @@ class MedicationServiceTests(unittest.TestCase):
             record_id = record.id
 
         with Session(self.engine) as session:
-            void_medication(session, medication_id=record_id,
-                            staff_name="園長", reason="保護者が取り下げ")
+            void_medication(
+                session,
+                medication_id=record_id,
+                staff_name="園長",
+                reason="保護者が取り下げ",
+            )
             session.commit()
 
         with Session(self.engine) as session:
@@ -154,11 +182,13 @@ class EligibilityServiceTests(unittest.TestCase):
 
         # 解熱から1日: まだ登園目安に満たない
         result = judge_attendance(
-            target_date=date(2026, 11, 6), fever_free_since=date(2026, 11, 5))
+            target_date=date(2026, 11, 6), fever_free_since=date(2026, 11, 5)
+        )
         self.assertFalse(result.allowed)
         # 解熱から2日: 目安を満たす
         result = judge_attendance(
-            target_date=date(2026, 11, 7), fever_free_since=date(2026, 11, 5))
+            target_date=date(2026, 11, 7), fever_free_since=date(2026, 11, 5)
+        )
         self.assertTrue(result.allowed)
         self.assertEqual(result.level, "ok")
 
@@ -167,7 +197,8 @@ class EligibilityServiceTests(unittest.TestCase):
 
         # インフルエンザ: 解熱翌日は不許可
         result = judge_attendance(
-            target_date=date(2026, 11, 6), diagnosis="インフルエンザA型",
+            target_date=date(2026, 11, 6),
+            diagnosis="インフルエンザA型",
             fever_free_since=date(2026, 11, 5),
         )
         self.assertFalse(result.allowed)
@@ -199,7 +230,8 @@ class EligibilityFacilitySettingsTests(unittest.TestCase):
 
         # 園の基準が「解熱後1日」の場合、解熱翌日でも登園可
         result = judge_attendance(
-            target_date=date(2026, 11, 6), fever_free_since=date(2026, 11, 5),
+            target_date=date(2026, 11, 6),
+            fever_free_since=date(2026, 11, 5),
             return_days=1,
         )
         self.assertTrue(result.allowed)
@@ -209,8 +241,10 @@ class EligibilityFacilitySettingsTests(unittest.TestCase):
 
         # 園の要検討しきい値が39.0の場合、38.5°C は caution 止まり
         result = judge_attendance(
-            target_date=date(2026, 11, 5), temperature_c=38.5,
-            caution_c=37.5, review_c=39.0,
+            target_date=date(2026, 11, 5),
+            temperature_c=38.5,
+            caution_c=37.5,
+            review_c=39.0,
         )
         self.assertFalse(result.allowed)
         self.assertEqual(result.level, "caution")
@@ -228,27 +262,51 @@ class MedicationRouterTests(unittest.TestCase):
 
     def test_medication_flow_via_service_and_router_helpers(self):
         # サービス層の状態遷移がルーターの期待（requested→administered→confirmed）と整合すること
-        from medication_service import administer_medication, confirm_medication, request_medication
         from fastapi import HTTPException
+
+        from medication_service import (
+            administer_medication,
+            confirm_medication,
+            request_medication,
+        )
 
         staff_a, staff_b = uuid4(), uuid4()
         with Session(self.engine) as session:
             record = request_medication(
-                session, child_id=self.child_id, target_date=date(2026, 11, 5),
-                medication_name="抗菌薬", administration_time="12:00", dosage="5ml",
+                session,
+                child_id=self.child_id,
+                target_date=date(2026, 11, 5),
+                medication_name="抗菌薬",
+                administration_time="12:00",
+                dosage="5ml",
             )
             session.commit()
             record_id = record.id
 
-            administer_medication(session, medication_id=record_id, staff_name="田中", staff_user_id=staff_a)
+            administer_medication(
+                session,
+                medication_id=record_id,
+                staff_name="田中",
+                staff_user_id=staff_a,
+            )
             session.commit()
 
             # 実施者の自己確認は403
             with self.assertRaises(HTTPException) as ctx:
-                confirm_medication(session, medication_id=record_id, staff_name="田中", staff_user_id=staff_a)
+                confirm_medication(
+                    session,
+                    medication_id=record_id,
+                    staff_name="田中",
+                    staff_user_id=staff_a,
+                )
             self.assertEqual(ctx.exception.status_code, 403)
 
-            confirm_medication(session, medication_id=record_id, staff_name="佐藤", staff_user_id=staff_b)
+            confirm_medication(
+                session,
+                medication_id=record_id,
+                staff_name="佐藤",
+                staff_user_id=staff_b,
+            )
             session.commit()
 
         with Session(self.engine) as session:

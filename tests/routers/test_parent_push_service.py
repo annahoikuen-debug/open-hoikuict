@@ -44,7 +44,9 @@ class ParentPushServiceTests(unittest.TestCase):
         self.temp_directory.cleanup()
 
     def _create_delivery(self, session: Session):
-        parent = ParentAccount(display_name="テスト保護者", email="push-service@example.test")
+        parent = ParentAccount(
+            display_name="テスト保護者", email="push-service@example.test"
+        )
         session.add(parent)
         session.flush()
         notification = ParentNotification(

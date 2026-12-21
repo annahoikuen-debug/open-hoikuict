@@ -12,12 +12,13 @@ from __future__ import annotations
 
 import unittest
 from datetime import date, datetime, timedelta
-from sqlalchemy.pool import StaticPool
-from sqlmodel import Session, SQLModel, create_engine
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy.pool import StaticPool
+from sqlmodel import Session, SQLModel, create_engine
 
+import routers.parent_portal as parent_portal_module
 from models import (
     Child,
     ChildStatus,
@@ -34,7 +35,6 @@ from models import (
 )
 from notification_hub import notify_dinner_reminder
 from routers.parent_portal import mock_login_router
-import routers.parent_portal as parent_portal_module
 from testing_helpers import configure_test_environment
 from time_utils import ensure_utc_from_local
 

@@ -53,10 +53,9 @@ def _py_evaluate_billing_transfer_preview(payload: dict) -> dict:
 
         existing_line = child.get("existingLine")
         if existing_line is not None:
-            if (
-                existing_line.get("sourceType") != "extension_auto"
-                or not existing_line.get("isLocked", False)
-            ):
+            if existing_line.get(
+                "sourceType"
+            ) != "extension_auto" or not existing_line.get("isLocked", False):
                 row_errors.append("既存の転送明細の状態が不正です。")
 
         if child.get("manualLinesAmount", 0) > 0:
@@ -72,7 +71,9 @@ def _py_evaluate_billing_transfer_preview(payload: dict) -> dict:
                     break
 
         charge_count = len(child.get("charges", []))
-        extended_minutes = sum(c.get("extendedMinutes", 0) for c in child.get("charges", []))
+        extended_minutes = sum(
+            c.get("extendedMinutes", 0) for c in child.get("charges", [])
+        )
         target_amount_child = sum(
             c.get("finalAmount", 0)
             for c in child.get("charges", [])
@@ -332,9 +333,7 @@ CASES = [
     ),
     (
         "missing_family_info",
-        [
-            _child(1, family_id=None, charges=[BASE_CHARGE])
-        ],
+        [_child(1, family_id=None, charges=[BASE_CHARGE])],
         {
             "child_rows": [
                 {
@@ -500,9 +499,7 @@ CASES = [
     ),
     (
         "missing_child_name",
-        [
-            _child(1, child_name="", charges=[BASE_CHARGE])
-        ],
+        [_child(1, child_name="", charges=[BASE_CHARGE])],
         {
             "child_rows": [
                 {
@@ -530,7 +527,9 @@ CASES = [
 ]
 
 
-@pytest.mark.parametrize("case_name,children,expected", CASES, ids=[c[0] for c in CASES])
+@pytest.mark.parametrize(
+    "case_name,children,expected", CASES, ids=[c[0] for c in CASES]
+)
 def test_transfer_preview_matches_python(core, case_name, children, expected):
     """Rust evaluate_billing_transfer_preview_json と Python 実装が一致することを確認。"""
     payload = {"children": children}

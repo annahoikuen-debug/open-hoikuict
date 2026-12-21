@@ -22,7 +22,7 @@ os.chdir(os.path.join(os.path.dirname(__file__), "..", ".."))
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine
+from sqlmodel import Session, SQLModel, create_engine
 
 import routers.guardian as guardian_module
 import routers.parent_portal as parent_portal_module
@@ -84,7 +84,9 @@ class GuardianPwaTests(unittest.TestCase):
         manifest = response.json()
         for icon in manifest["icons"]:
             image = self.client.get(icon["src"])
-            self.assertEqual(image.status_code, 200, f"アイコン {icon['src']} が見つかりません")
+            self.assertEqual(
+                image.status_code, 200, f"アイコン {icon['src']} が見つかりません"
+            )
             self.assertEqual(
                 image.content[:8],
                 b"\x89PNG\r\n\x1a\n",
@@ -178,7 +180,9 @@ class NushiftPwaTests(unittest.TestCase):
 
     def test_nushift_manifest_exists_and_is_valid(self):
         """nushift/manifest.webmanifest が存在し、JSON としてパースできること。"""
-        self.assertTrue(os.path.exists(self.MANIFEST_PATH), "manifest.webmanifest が見つかりません")
+        self.assertTrue(
+            os.path.exists(self.MANIFEST_PATH), "manifest.webmanifest が見つかりません"
+        )
         with open(self.MANIFEST_PATH, encoding="utf-8-sig") as f:
             manifest = json.load(f)
         self.assertEqual(manifest["display"], "standalone")
@@ -261,7 +265,10 @@ class ParentPortalPushSwTests(unittest.TestCase):
 
     def test_parent_portal_template_has_sw_message_handler(self):
         """push_settings.html に SW からのメッセージ受信ハンドラが含まれること。"""
-        self.assertTrue(os.path.exists(self.PUSH_SETTINGS_PATH), "push_settings.html が見つかりません")
+        self.assertTrue(
+            os.path.exists(self.PUSH_SETTINGS_PATH),
+            "push_settings.html が見つかりません",
+        )
         with open(self.PUSH_SETTINGS_PATH, encoding="utf-8") as f:
             html = f.read()
         self.assertIn("navigator.serviceWorker.addEventListener('message'", html)
@@ -269,7 +276,10 @@ class ParentPortalPushSwTests(unittest.TestCase):
 
     def test_parent_portal_template_has_updatefound_handler(self):
         """push_settings.html に SW 更新検出 (updatefound) が含まれること。"""
-        self.assertTrue(os.path.exists(self.PUSH_SETTINGS_PATH), "push_settings.html が見つかりません")
+        self.assertTrue(
+            os.path.exists(self.PUSH_SETTINGS_PATH),
+            "push_settings.html が見つかりません",
+        )
         with open(self.PUSH_SETTINGS_PATH, encoding="utf-8") as f:
             html = f.read()
         self.assertIn("updatefound", html)

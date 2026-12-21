@@ -6,8 +6,9 @@ from unittest.mock import patch
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine
+from sqlmodel import Session, SQLModel, create_engine
 
+import routers.parent_push as parent_push_module
 from csrf import CsrfTokenMiddleware, verify_csrf
 from models import (
     NotificationDeliveryChannel,
@@ -22,7 +23,6 @@ from models import (
 )
 from parent_push_service import hash_receipt_token
 from parent_push_subscription_service import endpoint_hash
-import routers.parent_push as parent_push_module
 from testing_helpers import configure_test_environment
 from time_utils import utc_now
 

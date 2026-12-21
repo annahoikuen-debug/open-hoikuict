@@ -10,14 +10,17 @@ import datetime as dt
 from dataclasses import replace
 from typing import Any, cast
 
-from sqlmodel import Session
-
 from shiftai.domain import Contract, EmploymentType, SolveResult
 from shiftai.monthly import (
     MonthlySolveContext as ShiftaiMonthlySolveContext,
+)
+from shiftai.monthly import (
     _solve_stage1_daily_patterns as shiftai_solve_stage1,
+)
+from shiftai.monthly import (
     solve_monthly_hierarchical as shiftai_solve_monthly,
 )
+from sqlmodel import Session
 
 
 class MonthlySolveContext(ShiftaiMonthlySolveContext):

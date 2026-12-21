@@ -54,7 +54,9 @@ def test_shift_export_menu_and_xlsx_print_routes() -> None:
         plan_id = plan.id
 
     client = TestClient(app)
-    authenticate_mock_staff(client, role=Role.ADMIN, user_id=staff_user_id, name="管理者")
+    authenticate_mock_staff(
+        client, role=Role.ADMIN, user_id=staff_user_id, name="管理者"
+    )
     res_menu = client.get(f"/shifts/plans/{plan_id}/export")
     assert res_menu.status_code == 200
     assert "未実装" not in res_menu.text
@@ -74,7 +76,12 @@ def test_shift_export_menu_and_xlsx_print_routes() -> None:
 
 def test_plan_detail_has_no_internal_jargon() -> None:
     """#3: plan_detail.html に Timefold / MILP などの内部開発用語が残っていないこと。"""
-    template_path = Path(__file__).resolve().parent.parent / "templates" / "shift_schedule" / "plan_detail.html"
+    template_path = (
+        Path(__file__).resolve().parent.parent
+        / "templates"
+        / "shift_schedule"
+        / "plan_detail.html"
+    )
     content = template_path.read_text(encoding="utf-8")
     assert "Timefold" not in content
     assert "MILP" not in content
@@ -95,7 +102,9 @@ def test_role_based_navigation_hides_admin_links_for_teacher() -> None:
         session.refresh(staff_user)
 
     client = TestClient(app)
-    authenticate_mock_staff(client, role=Role.CAN_EDIT, user_id=staff_user.id, name="一般担任")
+    authenticate_mock_staff(
+        client, role=Role.CAN_EDIT, user_id=staff_user.id, name="一般担任"
+    )
     res = client.get("/health")
     assert res.status_code == 200
     assert 'href="/billing/"' not in res.text
@@ -121,7 +130,9 @@ def test_diagnostics_pack_excludes_pii_and_returns_zip() -> None:
         session.refresh(admin_user)
 
     client = TestClient(app)
-    authenticate_mock_staff(client, role=Role.ADMIN, user_id=admin_user.id, name="園長テスト")
+    authenticate_mock_staff(
+        client, role=Role.ADMIN, user_id=admin_user.id, name="園長テスト"
+    )
     res = client.get("/settings/diagnostics-pack")
     assert res.status_code == 200
     assert res.headers["content-type"] == "application/zip"

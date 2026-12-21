@@ -90,7 +90,11 @@ def test_get_and_update_facility_weights(clean_weights):
         # 更新
         updates = [
             {"constraint_id": "OVERSTAFF", "weight": 2.5, "is_enabled": True},
-            {"constraint_id": "FAIRNESS_SPREAD_EARLY", "weight": 50.0, "is_enabled": False},
+            {
+                "constraint_id": "FAIRNESS_SPREAD_EARLY",
+                "weight": 50.0,
+                "is_enabled": False,
+            },
         ]
         res = update_facility_constraint_weights(
             session=session,

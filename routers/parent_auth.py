@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from datetime import date
 import secrets
 import time
+from datetime import date
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
@@ -19,6 +19,7 @@ from auth import (
 )
 from auth_mail import send_auth_mail
 from database import get_session
+from family_support import validate_parent_contact_email
 from local_auth import (
     ACTION_CODE_ALPHABET,
     ACTION_CODE_LENGTH,
@@ -34,12 +35,19 @@ from models import (
     ParentAccount,
     ParentCredentialProvisioningAudit,
     ParentEnrollment,
-    ParentMfaPending,
     ParentMailDelivery,
+    ParentMfaPending,
     ParentPublicRegistration,
     ParentRegistrationRequest,
     PasswordCredential,
     User,
+)
+from parent_account_lifecycle import (
+    ACTIONS,
+    StaleParentLifecycle,
+    change_parent_lifecycle,
+    parent_lifecycle_state,
+    validate_parent_lifecycle,
 )
 from parent_auth import (
     MAX_VERIFICATION_ATTEMPTS,
@@ -58,31 +66,37 @@ from parent_auth import (
     issue_parent_invitation,
     issue_parent_password_code,
     parent_invitation_requirements,
-    review_parent_registration,
     registration_token_from_input,
+    review_parent_registration,
     submit_parent_identity,
-    token_hash as parent_auth_token_hash,
     verify_parent_mfa_code,
+)
+from parent_auth import (
+    token_hash as parent_auth_token_hash,
+)
+from parent_enrollment import (
+    CHILD_FIELDS,
+    FIELD_LABELS,
+    GUARDIAN_FIELDS,
+    enrollment_state,
+    enrollment_target,
+    latest_enrollment,
+    prepare_enrollment,
+    submit_enrollment,
+)
+from parent_public_registration import (
+    InvalidRegistrationEmail,
+    RegistrationLimited,
+    limit_public_network,
+    public_registration_enabled,
+    public_registration_targets,
+    request_public_registration,
 )
 from rate_limiter import RateLimiter
 from security_config import parent_login_mfa_enabled, secure_cookie_enabled
-from time_utils import utc_now
-from parent_account_lifecycle import (
-    ACTIONS, StaleParentLifecycle, change_parent_lifecycle, parent_lifecycle_state,
-    validate_parent_lifecycle,
-)
 from template_utils import create_templates
+from time_utils import utc_now
 from url_utils import safe_internal_redirect
-from parent_enrollment import (
-    CHILD_FIELDS, GUARDIAN_FIELDS, FIELD_LABELS, enrollment_state, enrollment_target,
-    latest_enrollment, prepare_enrollment, submit_enrollment,
-)
-from family_support import validate_parent_contact_email
-from parent_public_registration import (
-    InvalidRegistrationEmail, RegistrationLimited, limit_public_network, public_registration_enabled,
-    public_registration_targets, request_public_registration,
-)
-
 
 router = APIRouter(
     tags=["parent-auth-local"], dependencies=[Depends(require_local_parent_auth)]
@@ -139,7 +153,9 @@ def _render_staff(
     )
 
 
-def _set_registration_cookie(response, raw_state: str, *, max_age: int = 15 * 60) -> None:
+def _set_registration_cookie(
+    response, raw_state: str, *, max_age: int = 15 * 60
+) -> None:
     response.set_cookie(
         REGISTRATION_COOKIE,
         raw_state,
@@ -191,6 +207,7 @@ def parent_login(
 ):
     # IP単位のレート制限
     from rate_limiter import client_ip
+
     ip_key = f"parent_login_ip:{client_ip(request)}"
     allowed, retry_after = PARENT_LOGIN_RATE_LIMITER_IP.check(ip_key)
     if not allowed:
@@ -208,7 +225,9 @@ def parent_login(
 
     # アカウント単位のレート制限
     account_key = f"parent_login_account:{login_id.strip().lower()}"
-    account_allowed, account_retry_after = PARENT_LOGIN_RATE_LIMITER_ACCOUNT.check(account_key)
+    account_allowed, account_retry_after = PARENT_LOGIN_RATE_LIMITER_ACCOUNT.check(
+        account_key
+    )
     if not account_allowed:
         return _render(
             request,
@@ -409,24 +428,45 @@ def invitation_landing(request: Request):
 
 @router.get("/parent-portal/register/apply", response_class=HTMLResponse)
 def public_registration_page(request: Request, session: Session = Depends(get_session)):
-    return _render(request, "parent_auth/public_registration.html", {
-        "accepting": public_registration_enabled(session), "email": "", "form_error": "",
-    })
+    return _render(
+        request,
+        "parent_auth/public_registration.html",
+        {
+            "accepting": public_registration_enabled(session),
+            "email": "",
+            "form_error": "",
+        },
+    )
 
 
 @router.post("/parent-portal/register/apply")
-def public_registration_request(request: Request, email: str = Form(""),
-                                session: Session = Depends(get_session)):
+def public_registration_request(
+    request: Request, email: str = Form(""), session: Session = Depends(get_session)
+):
     if not public_registration_enabled(session):
-        return _render(request, "parent_auth/public_registration.html", {
-            "accepting": False, "email": "", "form_error": "",
-        }, 403)
+        return _render(
+            request,
+            "parent_auth/public_registration.html",
+            {
+                "accepting": False,
+                "email": "",
+                "form_error": "",
+            },
+            403,
+        )
     try:
         limit_public_network(session, request)
     except RegistrationLimited as exc:
-        response = _render(request, "parent_auth/public_registration.html", {
-            "accepting": True, "email": "", "form_error": "この接続からの申請が続いたため、一時的に受付を制限しています。15分ほどあけてお試しください。",
-        }, 429)
+        response = _render(
+            request,
+            "parent_auth/public_registration.html",
+            {
+                "accepting": True,
+                "email": "",
+                "form_error": "この接続からの申請が続いたため、一時的に受付を制限しています。15分ほどあけてお試しください。",
+            },
+            429,
+        )
         response.headers["Retry-After"] = str(exc.retry_after)
         return response
     started = time.monotonic()
@@ -434,9 +474,16 @@ def public_registration_request(request: Request, email: str = Form(""),
         request_public_registration(session, email)
     except InvalidRegistrationEmail:
         session.rollback()
-        return _render(request, "parent_auth/public_registration.html", {
-            "accepting": True, "email": email[:255], "form_error": "受信できるメールアドレスを入力してください",
-        }, 400)
+        return _render(
+            request,
+            "parent_auth/public_registration.html",
+            {
+                "accepting": True,
+                "email": email[:255],
+                "form_error": "受信できるメールアドレスを入力してください",
+            },
+            400,
+        )
     except (IntegrityError, ValueError):
         # A simultaneous request or an existing login ID gets the same response.
         session.rollback()
@@ -445,7 +492,9 @@ def public_registration_request(request: Request, email: str = Form(""),
     return _render(request, "parent_auth/public_registration_sent.html", {})
 
 
-def _registration_exchange_page(request: Request, purpose: str, *, error="", status_code=200):
+def _registration_exchange_page(
+    request: Request, purpose: str, *, error="", status_code=200
+):
     return _render(
         request,
         "parent_auth/token_exchange.html",
@@ -460,9 +509,11 @@ def _registration_exchange_page(request: Request, purpose: str, *, error="", sta
 
 def _registration_exchange_error(request: Request, purpose: str):
     return _registration_exchange_page(
-        request, purpose, status_code=400,
+        request,
+        purpose,
+        status_code=400,
         error="登録コードを確認できませんでした。最新のメールのコードまたはリンクを貼り付けてください。"
-              "24時間を過ぎた場合や、既に使用した場合は、施設へ再送をご依頼ください。",
+        "24時間を過ぎた場合や、既に使用した場合は、施設へ再送をご依頼ください。",
     )
 
 
@@ -473,15 +524,23 @@ def invitation_verify(
     session: Session = Depends(get_session),
 ):
     try:
-        state = exchange_invitation_token(session, registration_token_from_input(token, "invite"))
+        state = exchange_invitation_token(
+            session, registration_token_from_input(token, "invite")
+        )
     except AuthenticationFailed:
         return _registration_exchange_error(request, "invite")
     response = RedirectResponse("/parent-portal/register/identity", status_code=303)
-    from parent_auth import token_hash
     from models import ParentRegistrationSession
+    from parent_auth import token_hash
+
     registration_state = session.get(ParentRegistrationSession, token_hash(state))
-    is_enrollment = session.get(ParentEnrollment, registration_state.registration_request_id) is not None
-    _set_registration_cookie(response, state, max_age=2 * 60 * 60 if is_enrollment else 15 * 60)
+    is_enrollment = (
+        session.get(ParentEnrollment, registration_state.registration_request_id)
+        is not None
+    )
+    _set_registration_cookie(
+        response, state, max_age=2 * 60 * 60 if is_enrollment else 15 * 60
+    )
     return _no_store(response)
 
 
@@ -494,27 +553,55 @@ def identity_page(request: Request, session: Session = Depends(get_session)):
             )
         )
     from parent_auth import _get_registration_session
+
     try:
-        state = _get_registration_session(session, request.cookies[REGISTRATION_COOKIE], "identity")
+        state = _get_registration_session(
+            session, request.cookies[REGISTRATION_COOKIE], "identity"
+        )
         if session.get(ParentEnrollment, state.registration_request_id):
-            _, _, enrollment, _ = enrollment_state(session, request.cookies[REGISTRATION_COOKIE])
+            _, _, enrollment, _ = enrollment_state(
+                session, request.cookies[REGISTRATION_COOKIE]
+            )
             parts = enrollment.child_name.split(maxsplit=1)
-            values = {"last_name": parts[0], "first_name": parts[1]} if len(parts) == 2 else {}
-            is_public = session.get(ParentPublicRegistration, state.registration_request_id) is not None
+            values = (
+                {"last_name": parts[0], "first_name": parts[1]}
+                if len(parts) == 2
+                else {}
+            )
+            is_public = (
+                session.get(ParentPublicRegistration, state.registration_request_id)
+                is not None
+            )
             if is_public:
                 values = {}
-            return _enrollment_form(request, enrollment, values, public_application=is_public)
+            return _enrollment_form(
+                request, enrollment, values, public_application=is_public
+            )
     except AuthenticationFailed:
-        return _no_store(RedirectResponse("/parent-portal/register/status?state=invalid", status_code=303))
+        return _no_store(
+            RedirectResponse(
+                "/parent-portal/register/status?state=invalid", status_code=303
+            )
+        )
     return _render(request, "parent_auth/identity.html", {"form_error": ""})
 
 
-def _enrollment_form(request, enrollment, values, error="", status_code=200, *, public_application=False):
-    return _render(request, "parent_auth/enrollment.html", {
-        "enrollment": enrollment, "values": values, "form_error": error,
-        "child_fields": CHILD_FIELDS, "guardian_fields": GUARDIAN_FIELDS,
-        "public_application": public_application,
-    }, status_code)
+def _enrollment_form(
+    request, enrollment, values, error="", status_code=200, *, public_application=False
+):
+    return _render(
+        request,
+        "parent_auth/enrollment.html",
+        {
+            "enrollment": enrollment,
+            "values": values,
+            "form_error": error,
+            "child_fields": CHILD_FIELDS,
+            "guardian_fields": GUARDIAN_FIELDS,
+            "public_application": public_application,
+        },
+        status_code,
+    )
 
 
 @router.post("/parent-portal/register/enrollment")
@@ -526,10 +613,23 @@ async def enrollment_submit(request: Request, session: Session = Depends(get_ses
         values = {key: str(form.get(key, "")) for key in FIELD_LABELS}
         submit_enrollment(session, raw_state, values)
     except AuthenticationFailed:
-        return _no_store(RedirectResponse("/parent-portal/register/status?state=invalid", status_code=303))
+        return _no_store(
+            RedirectResponse(
+                "/parent-portal/register/status?state=invalid", status_code=303
+            )
+        )
     except ValueError as exc:
-        return _enrollment_form(request, enrollment, values, str(exc), 400, public_application=
-                                session.get(ParentPublicRegistration, enrollment.registration_request_id) is not None)
+        return _enrollment_form(
+            request,
+            enrollment,
+            values,
+            str(exc),
+            400,
+            public_application=session.get(
+                ParentPublicRegistration, enrollment.registration_request_id
+            )
+            is not None,
+        )
     response = _render(request, "parent_auth/enrollment_submitted.html", {})
     _clear_registration_cookie(response)
     return response
@@ -600,8 +700,12 @@ def completion_page(request: Request, session: Session = Depends(get_session)):
 
     has_state = False
     try:
-        state = _get_registration_session(session, request.cookies.get(REGISTRATION_COOKIE, ""), "complete")
-        registration = session.get(ParentRegistrationRequest, state.registration_request_id)
+        state = _get_registration_session(
+            session, request.cookies.get(REGISTRATION_COOKIE, ""), "complete"
+        )
+        registration = session.get(
+            ParentRegistrationRequest, state.registration_request_id
+        )
         has_state = registration is not None and registration.status == "approved"
     except AuthenticationFailed:
         pass
@@ -619,9 +723,13 @@ def completion_page(request: Request, session: Session = Depends(get_session)):
 
 
 @router.post("/parent-portal/register/complete/verify")
-def completion_verify(request: Request, token: str = Form(""), session: Session = Depends(get_session)):
+def completion_verify(
+    request: Request, token: str = Form(""), session: Session = Depends(get_session)
+):
     try:
-        state = exchange_completion_token(session, registration_token_from_input(token, "complete"))
+        state = exchange_completion_token(
+            session, registration_token_from_input(token, "complete")
+        )
     except AuthenticationFailed:
         return _registration_exchange_error(request, "complete")
     response = RedirectResponse("/parent-portal/register/complete", status_code=303)
@@ -669,7 +777,11 @@ def _action_page(
 
 
 def _action_path(purpose: str) -> str:
-    return {"parent_reset": "reset", "parent_resume": "resume", "parent_activate": "activate"}[purpose]
+    return {
+        "parent_reset": "reset",
+        "parent_resume": "resume",
+        "parent_activate": "activate",
+    }[purpose]
 
 
 def _verify_action_code(
@@ -742,15 +854,28 @@ def resume_page(request: Request):
 
 
 @router.post("/parent-portal/resume/verify")
-def resume_verify(request: Request, reset_code: str = Form(...), session: Session = Depends(get_session)):
+def resume_verify(
+    request: Request,
+    reset_code: str = Form(...),
+    session: Session = Depends(get_session),
+):
     return _verify_action_code(request, session, reset_code, "parent_resume")
 
 
 @router.post("/parent-portal/resume/complete")
-def resume_complete(request: Request, password: str = Form(...), password_confirmation: str = Form(...),
-                    session: Session = Depends(get_session)):
-    return _complete_action_password(request, session, purpose="parent_resume", password=password,
-                                     password_confirmation=password_confirmation)
+def resume_complete(
+    request: Request,
+    password: str = Form(...),
+    password_confirmation: str = Form(...),
+    session: Session = Depends(get_session),
+):
+    return _complete_action_password(
+        request,
+        session,
+        purpose="parent_resume",
+        password=password,
+        password_confirmation=password_confirmation,
+    )
 
 
 @router.post("/parent-portal/reset/verify")
@@ -867,43 +992,85 @@ def _load_admin_account(session: Session, account_id: int) -> ParentAccount:
 # 登録QRエンドポイントは認証モードに関わらず共通利用できるよう routers/parent_accounts.py に集約されました。
 
 
-
 @router.get("/parent-accounts/enrollment/new", response_class=HTMLResponse)
-def enrollment_invite_page(request: Request, child_id: int | None = None, guardian_order: int | None = None,
-                           mode: str = "existing", session: Session = Depends(get_session),
-                           current_user=Depends(get_current_staff_user)):
+def enrollment_invite_page(
+    request: Request,
+    child_id: int | None = None,
+    guardian_order: int | None = None,
+    mode: str = "existing",
+    session: Session = Depends(get_session),
+    current_user=Depends(get_current_staff_user),
+):
     _admin_actor(session, current_user)
     child = session.get(Child, child_id) if child_id is not None else None
     if child_id is not None and (child is None or child.status != ChildStatus.enrolled):
         raise HTTPException(400, "在園児を選択してください")
     if mode != "new" and (child is None or guardian_order is None):
         from family_support import guardian_profiles_from_child
-        profiles = child.family.guardian_profiles() if child and child.family else (guardian_profiles_from_child(child) if child else [])
-        children = session.exec(select(Child).where(Child.status == ChildStatus.enrolled)
-            .order_by(Child.classroom_id, Child.last_name_kana, Child.first_name_kana, Child.id)).all()
-        return _render_staff(request, "parent_auth/enrollment_select.html", {
-            "current_user": current_user, "children": children, "child": child, "profiles": profiles,
-        })
+
+        profiles = (
+            child.family.guardian_profiles()
+            if child and child.family
+            else (guardian_profiles_from_child(child) if child else [])
+        )
+        children = session.exec(
+            select(Child)
+            .where(Child.status == ChildStatus.enrolled)
+            .order_by(
+                Child.classroom_id,
+                Child.last_name_kana,
+                Child.first_name_kana,
+                Child.id,
+            )
+        ).all()
+        return _render_staff(
+            request,
+            "parent_auth/enrollment_select.html",
+            {
+                "current_user": current_user,
+                "children": children,
+                "child": child,
+                "profiles": profiles,
+            },
+        )
     try:
-        child, order = enrollment_target(session, child_id, guardian_order, allow_new_guardian=guardian_order == 0)
+        child, order = enrollment_target(
+            session, child_id, guardian_order, allow_new_guardian=guardian_order == 0
+        )
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
-    return _render_staff(request, "parent_auth/enrollment_invite.html", {
-        "current_user": current_user, "child_id": child_id,
-        "guardian_order": 0 if guardian_order == 0 else order, "mode": mode,
-        "child_name": child.full_name if child else "", "email": "", "form_error": "",
-    })
+    return _render_staff(
+        request,
+        "parent_auth/enrollment_invite.html",
+        {
+            "current_user": current_user,
+            "child_id": child_id,
+            "guardian_order": 0 if guardian_order == 0 else order,
+            "mode": mode,
+            "child_name": child.full_name if child else "",
+            "email": "",
+            "form_error": "",
+        },
+    )
 
 
 @router.post("/parent-accounts/enrollment/invite")
-def enrollment_invite(request: Request, child_name: str = Form(""), email: str = Form(...),
-                      mode: str = Form("existing"),
-                      child_id: int | None = Form(None), guardian_order: int | None = Form(None),
-                      session: Session = Depends(get_session), current_user=Depends(get_current_staff_user)):
+def enrollment_invite(
+    request: Request,
+    child_name: str = Form(""),
+    email: str = Form(...),
+    mode: str = Form("existing"),
+    child_id: int | None = Form(None),
+    guardian_order: int | None = Form(None),
+    session: Session = Depends(get_session),
+    current_user=Depends(get_current_staff_user),
+):
     actor = _admin_actor(session, current_user)
     try:
         if mode not in {"existing", "new"} or (mode == "existing" and child_id is None):
-            raise ValueError("在園児を選択してください。新規入園の場合は専用の入口を利用してください")
+            raise ValueError(
+                "在園児を選択してください。新規入園の場合は専用の入口を利用してください"
+            )
         if child_id is not None:
             child = session.get(Child, child_id)
             if child is None or child.status != ChildStatus.enrolled:
@@ -913,19 +1080,39 @@ def enrollment_invite(request: Request, child_name: str = Form(""), email: str =
         account = ParentAccount(display_name="初回入力待ちの保護者", email=email)
         session.add(account)
         session.flush()
-        enrollment = prepare_enrollment(session, account, child_name, child_id, guardian_order)
+        enrollment = prepare_enrollment(
+            session, account, child_name, child_id, guardian_order
+        )
         account.display_name = f"{enrollment.child_name}さんの保護者（初回入力待ち）"
         session.add(account)
-        issue_parent_invitation(session, account=account, actor_user=actor,
-                                reason="入園時の初回情報登録", enrollment=enrollment)
+        issue_parent_invitation(
+            session,
+            account=account,
+            actor_user=actor,
+            reason="入園時の初回情報登録",
+            enrollment=enrollment,
+        )
     except (ValueError, HTTPException) as exc:
         session.rollback()
-        return _render_staff(request, "parent_auth/enrollment_invite.html", {
-            "current_user": current_user, "child_id": child_id, "guardian_order": guardian_order,
-            "child_name": child_name, "email": email, "mode": mode,
-            "form_error": str(exc.detail) if isinstance(exc, HTTPException) else str(exc),
-        }, 400)
-    return RedirectResponse(f"/parent-accounts/{account.id}/authentication", status_code=303)
+        return _render_staff(
+            request,
+            "parent_auth/enrollment_invite.html",
+            {
+                "current_user": current_user,
+                "child_id": child_id,
+                "guardian_order": guardian_order,
+                "child_name": child_name,
+                "email": email,
+                "mode": mode,
+                "form_error": str(exc.detail)
+                if isinstance(exc, HTTPException)
+                else str(exc),
+            },
+            400,
+        )
+    return RedirectResponse(
+        f"/parent-accounts/{account.id}/authentication", status_code=303
+    )
 
 
 def _issue_admin_action_code(
@@ -955,7 +1142,9 @@ def _issue_admin_action_code(
         request,
         "parent_auth/action_code_display.html",
         {
-            "current_user": current_user, "account": account, "action_code": code,
+            "current_user": current_user,
+            "account": account,
+            "action_code": code,
         },
     )
 
@@ -970,8 +1159,17 @@ def admin_parent_auth_page(
     return _admin_auth_response(request, account_id, session, current_user)
 
 
-def _admin_auth_response(request, account_id, session, current_user, *, review_error="", review_values=None,
-                         lifecycle_values=None, status_code=200):
+def _admin_auth_response(
+    request,
+    account_id,
+    session,
+    current_user,
+    *,
+    review_error="",
+    review_values=None,
+    lifecycle_values=None,
+    status_code=200,
+):
     actor = _admin_actor(session, current_user)
     account = _load_admin_account(session, account_id)
     credential = session.exec(
@@ -985,23 +1183,34 @@ def _admin_auth_response(request, account_id, session, current_user, *, review_e
         .order_by(ParentRegistrationRequest.created_at.desc())
     ).all()
     lifecycle = parent_lifecycle_state(session, account)
-    active_session_count = len(
-        session.exec(
-            select(AuthSession).where(
-                AuthSession.parent_account_id == account_id,
-                AuthSession.revoked_at.is_(None),
-                AuthSession.credential_version == (credential.credential_version if credential else 0),
-                AuthSession.idle_expires_at > utc_now(),
-                AuthSession.absolute_expires_at > utc_now(),
-            )
-        ).all()
-    ) if lifecycle["code"] == "active" else 0
+    active_session_count = (
+        len(
+            session.exec(
+                select(AuthSession).where(
+                    AuthSession.parent_account_id == account_id,
+                    AuthSession.revoked_at.is_(None),
+                    AuthSession.credential_version
+                    == (credential.credential_version if credential else 0),
+                    AuthSession.idle_expires_at > utc_now(),
+                    AuthSession.absolute_expires_at > utc_now(),
+                )
+            ).all()
+        )
+        if lifecycle["code"] == "active"
+        else 0
+    )
     mail_deliveries = session.exec(
-        select(ParentMailDelivery.message_type, ParentMailDelivery.recipient,
-               ParentMailDelivery.status, ParentMailDelivery.created_at,
-               ParentMailDelivery.sent_at, ParentMailDelivery.next_retry_at)
+        select(
+            ParentMailDelivery.message_type,
+            ParentMailDelivery.recipient,
+            ParentMailDelivery.status,
+            ParentMailDelivery.created_at,
+            ParentMailDelivery.sent_at,
+            ParentMailDelivery.next_retry_at,
+        )
         .where(ParentMailDelivery.parent_account_id == account_id)
-        .order_by(ParentMailDelivery.created_at.desc()).limit(20)
+        .order_by(ParentMailDelivery.created_at.desc())
+        .limit(20)
     ).all()
     return _render_staff(
         request,
@@ -1014,25 +1223,55 @@ def _admin_auth_response(request, account_id, session, current_user, *, review_e
             "lifecycle": lifecycle,
             "lifecycle_values": lifecycle_values or {},
             "lifecycle_actions": ACTIONS,
-            "lifecycle_history": session.exec(select(ParentCredentialProvisioningAudit, User.display_name).join(
-                User, User.id == ParentCredentialProvisioningAudit.actor_user_id, isouter=True,
-            ).where(
-                ParentCredentialProvisioningAudit.parent_account_id == account_id,
-                ParentCredentialProvisioningAudit.operation.in_([*ACTIONS, "disable"]),
-            ).order_by(ParentCredentialProvisioningAudit.created_at.desc(), ParentCredentialProvisioningAudit.id.desc())).all(),
+            "lifecycle_history": session.exec(
+                select(ParentCredentialProvisioningAudit, User.display_name)
+                .join(
+                    User,
+                    User.id == ParentCredentialProvisioningAudit.actor_user_id,
+                    isouter=True,
+                )
+                .where(
+                    ParentCredentialProvisioningAudit.parent_account_id == account_id,
+                    ParentCredentialProvisioningAudit.operation.in_(
+                        [*ACTIONS, "disable"]
+                    ),
+                )
+                .order_by(
+                    ParentCredentialProvisioningAudit.created_at.desc(),
+                    ParentCredentialProvisioningAudit.id.desc(),
+                )
+            ).all(),
             "registrations": registrations,
-            "enrollments": {str(item.id): session.get(ParentEnrollment, item.id) for item in registrations},
-            "public_registrations": {str(item.id) for item in registrations if session.get(ParentPublicRegistration, item.id)},
-            "public_registration_targets": public_registration_targets(session) if any(
-                item.status == "pending_review" and session.get(ParentPublicRegistration, item.id) for item in registrations
-            ) else [],
-            "enrollment_pending": bool(latest_enrollment(session, account_id) and not latest_enrollment(session, account_id).applied_at),
+            "enrollments": {
+                str(item.id): session.get(ParentEnrollment, item.id)
+                for item in registrations
+            },
+            "public_registrations": {
+                str(item.id)
+                for item in registrations
+                if session.get(ParentPublicRegistration, item.id)
+            },
+            "public_registration_targets": public_registration_targets(session)
+            if any(
+                item.status == "pending_review"
+                and session.get(ParentPublicRegistration, item.id)
+                for item in registrations
+            )
+            else [],
+            "enrollment_pending": bool(
+                latest_enrollment(session, account_id)
+                and not latest_enrollment(session, account_id).applied_at
+            ),
             "latest_enrollment": latest_enrollment(session, account_id),
             "enrollment_field_labels": FIELD_LABELS,
             "active_session_count": active_session_count,
             "mail_deliveries": mail_deliveries,
-            "invitation_issues": parent_invitation_requirements(session, account, allow_initial_restart=True),
-            "invitation_children": [link.child for link in account.child_links if link.child],
+            "invitation_issues": parent_invitation_requirements(
+                session, account, allow_initial_restart=True
+            ),
+            "invitation_children": [
+                link.child for link in account.child_links if link.child
+            ],
             "registration_status_labels": REGISTRATION_STATUS_LABELS,
             "action_code": "",
             "form_error": review_error,
@@ -1087,12 +1326,25 @@ def admin_invite(
     try:
         enrollment = latest_enrollment(session, account_id)
         updated_enrollment = None
-        if enrollment_child_name is not None and enrollment and not enrollment.applied_at and enrollment.child_id is None:
-            updated_enrollment = prepare_enrollment(session, account, enrollment_child_name, allow_stopped=True)
-            account.display_name = f"{updated_enrollment.child_name}さんの保護者（初回入力待ち）"
+        if (
+            enrollment_child_name is not None
+            and enrollment
+            and not enrollment.applied_at
+            and enrollment.child_id is None
+        ):
+            updated_enrollment = prepare_enrollment(
+                session, account, enrollment_child_name, allow_stopped=True
+            )
+            account.display_name = (
+                f"{updated_enrollment.child_name}さんの保護者（初回入力待ち）"
+            )
             session.add(account)
         issue_parent_invitation(
-            session, account=account, actor_user=actor, reason=reason, enrollment=updated_enrollment
+            session,
+            account=account,
+            actor_user=actor,
+            reason=reason,
+            enrollment=updated_enrollment,
         )
     except ValueError as exc:
         session.rollback()
@@ -1133,11 +1385,20 @@ def admin_review(
     except ValueError as exc:
         session.rollback()
         if "text/html" in request.headers.get("accept", ""):
-            return _admin_auth_response(request, account_id, session, current_user,
-                review_error=str(exc), status_code=400, review_values={
-                    "registration_id": str(registration_id), "reason": reason,
-                    "public_child_target": public_child_target, "enrollment_confirmed": enrollment_confirmed,
-                })
+            return _admin_auth_response(
+                request,
+                account_id,
+                session,
+                current_user,
+                review_error=str(exc),
+                status_code=400,
+                review_values={
+                    "registration_id": str(registration_id),
+                    "reason": reason,
+                    "public_child_target": public_child_target,
+                    "enrollment_confirmed": enrollment_confirmed,
+                },
+            )
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return RedirectResponse(
         f"/parent-accounts/{account_id}/authentication", status_code=303
@@ -1191,35 +1452,75 @@ def admin_disable(
     current_user=Depends(get_current_staff_user),
 ):
     # Old forms must go through the same confirmation and revision checks.
-    return admin_parent_lifecycle(request, account_id, "stop", reason, revision, confirmed, session, current_user)
+    return admin_parent_lifecycle(
+        request, account_id, "stop", reason, revision, confirmed, session, current_user
+    )
 
 
-@router.post("/parent-accounts/{account_id}/authentication/lifecycle", response_class=HTMLResponse)
-def admin_parent_lifecycle(request: Request, account_id: int, action: str = Form(...),
-                           reason: str = Form(""), revision: str = Form(""), confirmed: str = Form(""),
-                           session: Session = Depends(get_session), current_user=Depends(get_current_staff_user)):
+@router.post(
+    "/parent-accounts/{account_id}/authentication/lifecycle",
+    response_class=HTMLResponse,
+)
+def admin_parent_lifecycle(
+    request: Request,
+    account_id: int,
+    action: str = Form(...),
+    reason: str = Form(""),
+    revision: str = Form(""),
+    confirmed: str = Form(""),
+    session: Session = Depends(get_session),
+    current_user=Depends(get_current_staff_user),
+):
     actor = _admin_actor(session, current_user)
     account = _load_admin_account(session, account_id)
     values = {"action": action, "reason": reason}
     if confirmed == "back":
-        return _admin_auth_response(request, account_id, session, current_user, lifecycle_values=values)
+        return _admin_auth_response(
+            request, account_id, session, current_user, lifecycle_values=values
+        )
     try:
-        lifecycle = validate_parent_lifecycle(session, account, action=action, reason=reason, revision=revision)
+        lifecycle = validate_parent_lifecycle(
+            session, account, action=action, reason=reason, revision=revision
+        )
         if confirmed != "yes":
-            return _render_staff(request, "parent_auth/lifecycle_confirm.html", {
-                "current_user": current_user, "account": account, "lifecycle": lifecycle,
-                "action": action, "action_label": ACTIONS[action], "reason": reason,
-            })
-        change_parent_lifecycle(session, account, actor, action=action, reason=reason, revision=revision)
+            return _render_staff(
+                request,
+                "parent_auth/lifecycle_confirm.html",
+                {
+                    "current_user": current_user,
+                    "account": account,
+                    "lifecycle": lifecycle,
+                    "action": action,
+                    "action_label": ACTIONS[action],
+                    "reason": reason,
+                },
+            )
+        change_parent_lifecycle(
+            session, account, actor, action=action, reason=reason, revision=revision
+        )
     except ValueError as exc:
         session.rollback()
-        return _admin_auth_response(request, account_id, session, current_user, review_error=str(exc),
-                                    lifecycle_values=values, status_code=409 if isinstance(exc, StaleParentLifecycle) else 400)
+        return _admin_auth_response(
+            request,
+            account_id,
+            session,
+            current_user,
+            review_error=str(exc),
+            lifecycle_values=values,
+            status_code=409 if isinstance(exc, StaleParentLifecycle) else 400,
+        )
     except SQLAlchemyError:
         session.rollback()
-        return _admin_auth_response(request, account_id, session, current_user,
-                                    review_error="保存できませんでした。状態は変更されていません。入力内容を確認して再試行してください。",
-                                    lifecycle_values=values, status_code=503)
+        return _admin_auth_response(
+            request,
+            account_id,
+            session,
+            current_user,
+            review_error="保存できませんでした。状態は変更されていません。入力内容を確認して再試行してください。",
+            lifecycle_values=values,
+            status_code=503,
+        )
     return RedirectResponse(
-        f"/parent-accounts/{account_id}/authentication?notice=lifecycle_changed", status_code=303
+        f"/parent-accounts/{account_id}/authentication?notice=lifecycle_changed",
+        status_code=303,
     )

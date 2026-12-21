@@ -13,6 +13,8 @@ exclude = [
 [tool.ruff.lint]
 select = [
     "E9",    # Syntax / runtime errors
+    "E",     # pycodestyle errors
+    "I",     # isort import sorting
     "F",     # Pyflakes (undefined vars, unused imports/variables)
     "B",     # Bugbear (likely bugs and design issues)
     "W6",    # Deprecated syntax warnings

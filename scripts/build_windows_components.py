@@ -4,26 +4,37 @@ Downloads always verify the committed lock. Caddy uses a fixed, digest-pinned
 release archive, never the mutable public build service.
 The resulting executables are covered by the application's release manifest.
 """
+
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
-from pathlib import Path
-import subprocess
 import shutil
+import subprocess
 import tempfile
 import zipfile
+from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 ROOT = Path(__file__).resolve().parents[1]
-HOSTS = {"github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"}
+HOSTS = {
+    "github.com",
+    "release-assets.githubusercontent.com",
+    "objects.githubusercontent.com",
+}
 
 
 def check(url):
     parsed = urlsplit(url)
-    if parsed.scheme != "https" or parsed.hostname not in HOSTS or parsed.username or parsed.password or parsed.port not in {None, 443}:
+    if (
+        parsed.scheme != "https"
+        or parsed.hostname not in HOSTS
+        or parsed.username
+        or parsed.password
+        or parsed.port not in {None, 443}
+    ):
         raise ValueError("untrusted component source")
 
 
@@ -46,7 +57,13 @@ def download(entry, path, opener):
     size = entry["bytes"]
     if type(size) is not int or not 0 < size <= 512 * 1024 * 1024:
         raise ValueError("invalid download size")
-    with opener.open(Request(entry["url"], headers={"User-Agent": "OpenHoikuICT-Build/3"}), timeout=120) as response, path.open("xb") as output:
+    with (
+        opener.open(
+            Request(entry["url"], headers={"User-Agent": "OpenHoikuICT-Build/3"}),
+            timeout=120,
+        ) as response,
+        path.open("xb") as output,
+    ):
         received = 0
         while block := response.read(1024 * 1024):
             received += len(block)
@@ -68,7 +85,11 @@ def acquire(name, entry, output, opener):
             archive = scratch / "release.zip"
             download(entry["archive"], archive, opener)
             with zipfile.ZipFile(archive) as package:
-                members = [item for item in package.infolist() if item.filename == entry["member"]]
+                members = [
+                    item
+                    for item in package.infolist()
+                    if item.filename == entry["member"]
+                ]
                 if len(members) != 1 or members[0].file_size != entry["bytes"]:
                     raise ValueError("unexpected component archive member")
                 # Copy only one exact member; never extract paths chosen by ZIP.
@@ -88,15 +109,24 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
-    lock = json.loads((ROOT / "windows_setup/components-lock.json").read_text(encoding="utf-8"))
+    lock = json.loads(
+        (ROOT / "windows_setup/components-lock.json").read_text(encoding="utf-8")
+    )
     args.output.mkdir(parents=True, exist_ok=True)
     opener = build_opener(Redirect())
     for name in ("caddy.exe", "winsw.exe", "cloudflared.exe"):
         acquire(name, lock[name], args.output, opener)
         print(f"Verified {name}", flush=True)
-    modules = subprocess.check_output([str(args.output / "caddy.exe"), "list-modules", "--versions"], text=True)
-    version = subprocess.check_output([str(args.output / "caddy.exe"), "version"], text=True).strip()
-    if modules.splitlines() != lock["caddy.exe"]["modules"] or version != lock["caddy.exe"]["version"]:
+    modules = subprocess.check_output(
+        [str(args.output / "caddy.exe"), "list-modules", "--versions"], text=True
+    )
+    version = subprocess.check_output(
+        [str(args.output / "caddy.exe"), "version"], text=True
+    ).strip()
+    if (
+        modules.splitlines() != lock["caddy.exe"]["modules"]
+        or version != lock["caddy.exe"]["version"]
+    ):
         raise ValueError("Caddy version/modules mismatch")
     print("All Windows components verified.", flush=True)
 

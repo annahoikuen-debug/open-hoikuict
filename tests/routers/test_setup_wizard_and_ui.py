@@ -43,7 +43,9 @@ def wizard_app(monkeypatch):
 
     with Session(engine) as session:
         admin = User(email="admin@example.com", display_name="園長", staff_role="admin")
-        staff = User(email="staff@example.com", display_name="保育士", staff_role="can_edit")
+        staff = User(
+            email="staff@example.com", display_name="保育士", staff_role="can_edit"
+        )
         session.add(admin)
         session.add(staff)
         session.commit()
@@ -51,7 +53,9 @@ def wizard_app(monkeypatch):
         session.refresh(staff)
 
         state = {
-            "principal": StaffUser(role=Role.ADMIN, name=admin.display_name, user_id=admin.id),
+            "principal": StaffUser(
+                role=Role.ADMIN, name=admin.display_name, user_id=admin.id
+            ),
         }
         app = FastAPI(dependencies=[Depends(verify_csrf)])
         app.add_middleware(CsrfTokenMiddleware)
@@ -83,7 +87,9 @@ def test_setup_wizard_renders_prebuilt_tailwind_and_slim_nav(wizard_app):
         assert "/settings/setup-wizard" in resp.text
 
     # 非管理者はアクセス不可、かつ管理者専用メニューも非表示
-    state["principal"] = StaffUser(role=Role.CAN_EDIT, name=staff.display_name, user_id=staff.id)
+    state["principal"] = StaffUser(
+        role=Role.CAN_EDIT, name=staff.display_name, user_id=staff.id
+    )
     forbidden = client.get("/settings/setup-wizard?step=1")
     assert forbidden.status_code == 403
 
@@ -108,7 +114,9 @@ def test_setup_wizard_end_to_end_steps(wizard_app):
     assert "step=2" in r1.headers["location"]
 
     fs = session.exec(select(FacilitySettings).where(FacilitySettings.id == 1)).first()
-    gs = session.exec(select(GuardianHoursSetting).where(GuardianHoursSetting.id == 1)).first()
+    gs = session.exec(
+        select(GuardianHoursSetting).where(GuardianHoursSetting.id == 1)
+    ).first()
     sf = session.exec(select(ShiftFacilitySettings)).first()
     assert fs is not None and fs.final_pickup_time == "18:30"
     assert gs is not None and str(gs.closing_time).startswith("20:00")
@@ -117,22 +125,36 @@ def test_setup_wizard_end_to_end_steps(wizard_app):
     assert sf.staffing_standard_key == "tokyo"
 
     # Step 2: 標準6クラス一括作成（べき等）
-    r2 = client.post("/settings/setup-wizard/classrooms", data={"action": "preset"}, follow_redirects=False)
+    r2 = client.post(
+        "/settings/setup-wizard/classrooms",
+        data={"action": "preset"},
+        follow_redirects=False,
+    )
     assert r2.status_code == 303
     assert len(session.exec(select(Classroom)).all()) == 6
 
-    r2_again = client.post("/settings/setup-wizard/classrooms", data={"action": "preset"}, follow_redirects=False)
+    r2_again = client.post(
+        "/settings/setup-wizard/classrooms",
+        data={"action": "preset"},
+        follow_redirects=False,
+    )
     assert r2_again.status_code == 303
     assert len(session.exec(select(Classroom)).all()) == 6
 
     # Step 3: 職員最小登録
     r3 = client.post(
         "/settings/setup-wizard/staff",
-        data={"display_name": "新規 保育士", "email": "new-hoikushi@example.com", "staff_role": "can_edit"},
+        data={
+            "display_name": "新規 保育士",
+            "email": "new-hoikushi@example.com",
+            "staff_role": "can_edit",
+        },
         follow_redirects=False,
     )
     assert r3.status_code == 303
-    created_user = session.exec(select(User).where(User.email == "new-hoikushi@example.com")).first()
+    created_user = session.exec(
+        select(User).where(User.email == "new-hoikushi@example.com")
+    ).first()
     assert created_user is not None
     assert created_user.display_name == "新規 保育士"
     assert created_user.staff_role == "can_edit"

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from rate_limiter import RateLimiter, check_rate_limit, DEFAULT_RATE_LIMITER
+from rate_limiter import DEFAULT_RATE_LIMITER, RateLimiter, check_rate_limit
 
 
 def _make_limiter(max_requests: int = 3, window_seconds: int = 1) -> RateLimiter:

@@ -38,7 +38,9 @@ class ChildObservationLog(SQLModel, table=True):
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
-    public_id: str = Field(default_factory=lambda: str(uuid4()), index=True, unique=True)
+    public_id: str = Field(
+        default_factory=lambda: str(uuid4()), index=True, unique=True
+    )
     child_id: int = Field(foreign_key="children.id", index=True)
     observed_on: date = Field(index=True)
     child_state: str
@@ -72,7 +74,9 @@ class ChildObservationLog(SQLModel, table=True):
 class ChildObservationLogRevision(SQLModel, table=True):
     __tablename__ = "child_observation_log_revisions"
     __table_args__ = (
-        UniqueConstraint("log_id", "revision_no", name="uq_child_observation_log_revision_no"),
+        UniqueConstraint(
+            "log_id", "revision_no", name="uq_child_observation_log_revision_no"
+        ),
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)

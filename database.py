@@ -1,22 +1,22 @@
 from __future__ import annotations
 
 import asyncio
-from contextlib import contextmanager
 import logging
 import os
 import random
 import threading
 import time
+from contextlib import contextmanager
 from datetime import date
 
 from sqlalchemy import event, inspect, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import OperationalError
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
+import family_archive_guard  # noqa: F401 -- requires audited archive-state transitions
 from family_support import bootstrap_family_data
 from time_utils import local_today, utc_now
-import family_archive_guard  # noqa: F401 -- requires audited archive-state transitions
 
 DATABASE_URL = os.getenv("HOIKUICT_DATABASE_URL", "sqlite:///./hoikuict.db")
 # Heroku / Supabase / Render 等の postgres:// を postgresql:// に正規化
@@ -54,6 +54,7 @@ logger = logging.getLogger(__name__)
 
 
 if _is_sqlite_url:
+
     @event.listens_for(engine, "connect")
     def _set_sqlite_connection_pragmas(dbapi_connection, connection_record) -> None:
         del connection_record
@@ -71,6 +72,7 @@ if _is_sqlite_url:
         finally:
             cursor.close()
 elif _is_postgres_url:
+
     @event.listens_for(engine, "connect")
     def _set_postgres_connection_settings(dbapi_connection, connection_record) -> None:
         del connection_record
@@ -83,11 +85,13 @@ elif _is_postgres_url:
         finally:
             cursor.close()
 
+
 DEFAULT_CLASSROOMS = [
     ("ひよこ組", 1),
     ("うさぎ組", 2),
     ("きりん組", 3),
 ]
+
 
 def get_session():
     """DBセッションプロバイダ。
@@ -159,7 +163,9 @@ def sqlite_wal_checkpoint(mode: str = "PASSIVE") -> None:
     database_name = engine.url.database
     if not database_name or database_name == ":memory:":
         return
-    safe_mode = mode if mode in {"PASSIVE", "FULL", "RESTART", "TRUNCATE"} else "PASSIVE"
+    safe_mode = (
+        mode if mode in {"PASSIVE", "FULL", "RESTART", "TRUNCATE"} else "PASSIVE"
+    )
     try:
         with engine.connect() as conn:
             conn.execute(text(f"PRAGMA wal_checkpoint({safe_mode})"))
@@ -172,55 +178,55 @@ def sqlite_wal_checkpoint(mode: str = "PASSIVE") -> None:
 # このリストの末尾に追記すること(既存エントリの順序は変更しない)。
 # 関数参照を含むため、モジュール読み込み後に create_db_and_tables() 内で構築する。
 from db_migrations.sqlite_legacy import (  # noqa: F401
-    _sqlite_migrations,
-    _migrate_facility_settings,
-    _migrate_paid_leave_tables,
-    _migrate_medication_administrations,
-    _migrate_observation_sharing_columns,
-    _migrate_spec_20260924_columns,
-    _migrate_family_archive,
+    _migrate_add_attendance_columns,
+    _migrate_add_calendar_columns,
     _migrate_add_child_columns,
     _migrate_add_child_health_profile_columns,
-    _migrate_add_attendance_columns,
-    _migrate_guardian_confirmation_columns,
-    _migrate_pickup_history_columns,
     _migrate_add_daily_contact_columns,
-    _migrate_add_parent_account_columns,
-    _migrate_add_guardian_columns,
-    _migrate_parent_mail_delivery_columns,
     _migrate_add_family_columns,
-    _migrate_data_transfer_audit,
-    _migrate_add_message_columns,
+    _migrate_add_guardian_columns,
     _migrate_add_meeting_note_columns,
-    _migrate_notice_columns,
-    _migrate_document_review_columns,
-    _migrate_add_calendar_columns,
-    _migrate_survey_tables,
-    _migrate_weekly_sheet_columns,
-    _migrate_monthly_sheet_columns,
+    _migrate_add_message_columns,
+    _migrate_add_parent_account_columns,
     _migrate_annual_sheet_columns,
-    _migrate_plan_document_child_record_columns,
-    _migrate_plan_document_action_columns,
-    _migrate_plan_review_notification_columns,
-    _migrate_parent_push_delivery_columns,
-    _migrate_parent_push_preference_extra_mute_columns,
     _migrate_attendance_idempotency_key,
     _migrate_attendance_lock_version,
-    _migrate_message_templates_table,
     _migrate_billing_fee_labels,
-    _migrate_zengin_workflow,
-    _migrate_family_bootstrap,
-    _migrate_sync_health_records_from_legacy,
-    _migrate_extended_care_billing_transfer,
     _migrate_care_certification_and_extended_care_columns,
+    _migrate_daily_contact_review_columns,
+    _migrate_data_transfer_audit,
+    _migrate_document_export_history,
+    _migrate_document_export_permissions,
+    _migrate_document_review_columns,
+    _migrate_extended_care_billing_transfer,
+    _migrate_facility_settings,
+    _migrate_family_archive,
+    _migrate_family_bootstrap,
+    _migrate_guardian_confirmation_columns,
+    _migrate_medication_administrations,
+    _migrate_message_templates_table,
+    _migrate_monthly_sheet_columns,
+    _migrate_notice_columns,
+    _migrate_observation_sharing_columns,
+    _migrate_paid_leave_tables,
+    _migrate_parent_mail_delivery_columns,
+    _migrate_parent_medical_table,
+    _migrate_parent_push_delivery_columns,
+    _migrate_parent_push_preference_extra_mute_columns,
+    _migrate_pickup_history_columns,
+    _migrate_pims_attendance_tables,
+    _migrate_plan_document_action_columns,
+    _migrate_plan_document_child_record_columns,
+    _migrate_plan_review_notification_columns,
     _migrate_shift_schedule_tables,
     _migrate_shift_timefold_enhancements,
-    _migrate_document_export_permissions,
-    _migrate_document_export_history,
-    _migrate_pims_attendance_tables,
-    _migrate_parent_medical_table,
-    _migrate_daily_contact_review_columns,
     _migrate_smart_hud_simple_mode_and_nap_checks,
+    _migrate_spec_20260924_columns,
+    _migrate_survey_tables,
+    _migrate_sync_health_records_from_legacy,
+    _migrate_weekly_sheet_columns,
+    _migrate_zengin_workflow,
+    _sqlite_migrations,
 )
 
 
@@ -248,12 +254,18 @@ def _record_migration(conn, migration_id: str) -> None:
 
 def run_alembic_migrations() -> None:
     """Alembic をプログラム経由で実行し、データベースを最新リビジョン (head) に更新する。"""
-    from alembic import command
     from alembic.config import Config
 
-    alembic_ini_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "alembic.ini")
+    from alembic import command
+
+    alembic_ini_path = os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "alembic.ini"
+    )
     if not os.path.exists(alembic_ini_path):
-        logger.warning("alembic.ini が見つからないため、Alembic マイグレーションをスキップします: %s", alembic_ini_path)
+        logger.warning(
+            "alembic.ini が見つからないため、Alembic マイグレーションをスキップします: %s",
+            alembic_ini_path,
+        )
         return
     alembic_cfg = Config(alembic_ini_path)
     logger.info("Alembic マイグレーション (upgrade head) を実行します...")
@@ -270,8 +282,8 @@ def create_db_and_tables() -> None:
 
 
 def _create_db_and_tables_unlocked() -> None:
-    import models  # noqa: F401
     import child_records.models  # noqa: F401
+    import models  # noqa: F401
     import plan_docs.db_models  # noqa: F401
     import shift_schedule.db_models  # noqa: F401
 
@@ -306,6 +318,7 @@ def _create_db_and_tables_unlocked() -> None:
 def _ensure_default_organization_and_facility() -> None:
     """デフォルト法人および施設レコードが存在しない場合、シームレスに初期投入する。"""
     from sqlmodel import Session
+
     from models.organization import (
         DEFAULT_FACILITY_ID,
         DEFAULT_ORGANIZATION_ID,
@@ -355,7 +368,9 @@ def _validate_unmanaged_schema() -> None:
     for table_name, table in SQLModel.metadata.tables.items():
         if table_name not in existing_tables:
             continue
-        existing_columns = {item["name"] for item in db_inspector.get_columns(table_name)}
+        existing_columns = {
+            item["name"] for item in db_inspector.get_columns(table_name)
+        }
         for column_name in table.columns.keys():
             if column_name not in existing_columns:
                 missing_columns.append(f"{table_name}.{column_name}")
@@ -380,7 +395,9 @@ def seed_classroom_data() -> None:
     from models import Classroom
 
     with Session(engine) as session:
-        classrooms = session.exec(select(Classroom).order_by(Classroom.display_order, Classroom.id)).all()
+        classrooms = session.exec(
+            select(Classroom).order_by(Classroom.display_order, Classroom.id)
+        ).all()
         if classrooms:
             return
 
@@ -444,20 +461,22 @@ def bootstrap_health_records() -> None:
         children = session.exec(select(Child)).all()
         changed = False
         for child in children:
-            changed = sync_health_records_from_legacy_extra_data(session, child) or changed
+            changed = (
+                sync_health_records_from_legacy_extra_data(session, child) or changed
+            )
         if changed:
             session.commit()
 
 
 def seed_calendar_data() -> None:
     from models import (
+        USER_SOURCE_LOCAL_SAMPLE,
+        USER_SOURCE_WEB_DEMO,
         Calendar,
         CalendarMember,
         CalendarMemberRole,
         CalendarType,
         CalendarUserPreference,
-        USER_SOURCE_LOCAL_SAMPLE,
-        USER_SOURCE_WEB_DEMO,
         User,
     )
 
@@ -470,8 +489,7 @@ def seed_calendar_data() -> None:
         ).all()
         if web_demo_users:
             web_demo_identities = {
-                (user.display_name.strip(), user.staff_role)
-                for user in web_demo_users
+                (user.display_name.strip(), user.staff_role) for user in web_demo_users
             }
             local_duplicates = session.exec(
                 select(User).where(
@@ -481,7 +499,10 @@ def seed_calendar_data() -> None:
             ).all()
             changed = False
             for user in local_duplicates:
-                if (user.display_name.strip(), user.staff_role) not in web_demo_identities:
+                if (
+                    user.display_name.strip(),
+                    user.staff_role,
+                ) not in web_demo_identities:
                     continue
                 user.is_active = False
                 user.updated_at = utc_now()
@@ -492,25 +513,177 @@ def seed_calendar_data() -> None:
             return
 
         staff_specs = [
-            {"email": "principal@example.com", "display_name": "園長", "staff_role": "admin", "staff_sort_order": 10, "color": "#2563EB", "can_manage_child_records": True, "can_manage_billing_accounts": False},
-            {"email": "chief@example.com", "display_name": "主任", "staff_role": "admin", "staff_sort_order": 20, "color": "#7C3AED", "can_manage_child_records": True, "can_manage_billing_accounts": False},
-            {"email": "nurse@example.com", "display_name": "看護師", "staff_role": "can_edit", "staff_sort_order": 30, "color": "#0891B2", "can_manage_child_records": False, "can_manage_billing_accounts": False},
-            {"email": "nutritionist@example.com", "display_name": "栄養士", "staff_role": "can_edit", "staff_sort_order": 35, "color": "#65A30D", "can_manage_child_records": False, "can_manage_billing_accounts": False},
-            {"email": "office@example.com", "display_name": "事務", "staff_role": "can_edit", "staff_sort_order": 40, "color": "#9333EA", "can_manage_child_records": True, "can_manage_billing_accounts": True},
-            {"email": "hiyoko@example.com", "display_name": "ひよこ組担任A", "staff_role": "can_edit", "staff_sort_order": 60, "color": "#F59E0B", "can_manage_child_records": False, "can_manage_billing_accounts": False},
-            {"email": "hiyoko-b@example.com", "display_name": "ひよこ組担任B", "staff_role": "can_edit", "staff_sort_order": 61, "color": "#F97316", "can_manage_child_records": False, "can_manage_billing_accounts": False},
-            {"email": "takenoko@example.com", "display_name": "りす組担任A", "staff_role": "can_edit", "staff_sort_order": 70, "color": "#10B981", "can_manage_child_records": False, "can_manage_billing_accounts": False},
-            {"email": "risu-b@example.com", "display_name": "りす組担任B", "staff_role": "can_edit", "staff_sort_order": 71, "color": "#14B8A6", "can_manage_child_records": False, "can_manage_billing_accounts": False},
-            {"email": "kinoko@example.com", "display_name": "うさぎ組担任A", "staff_role": "can_edit", "staff_sort_order": 80, "color": "#EC4899", "can_manage_child_records": False, "can_manage_billing_accounts": False},
-            {"email": "usagi-b@example.com", "display_name": "うさぎ組担任B", "staff_role": "can_edit", "staff_sort_order": 81, "color": "#F43F5E", "can_manage_child_records": False, "can_manage_billing_accounts": False},
-            {"email": "panda-a@example.com", "display_name": "ぱんだ組担任A", "staff_role": "can_edit", "staff_sort_order": 90, "color": "#8B5CF6", "can_manage_child_records": False, "can_manage_billing_accounts": False},
-            {"email": "panda-b@example.com", "display_name": "ぱんだ組担任B", "staff_role": "can_edit", "staff_sort_order": 91, "color": "#A855F7", "can_manage_child_records": False, "can_manage_billing_accounts": False},
-            {"email": "kirin-a@example.com", "display_name": "きりん組担任A", "staff_role": "can_edit", "staff_sort_order": 100, "color": "#0EA5E9", "can_manage_child_records": False, "can_manage_billing_accounts": False},
-            {"email": "kirin-b@example.com", "display_name": "きりん組担任B", "staff_role": "can_edit", "staff_sort_order": 101, "color": "#38BDF8", "can_manage_child_records": False, "can_manage_billing_accounts": False},
-            {"email": "zou-a@example.com", "display_name": "ぞう組担任A", "staff_role": "can_edit", "staff_sort_order": 110, "color": "#2563EB", "can_manage_child_records": False, "can_manage_billing_accounts": False},
-            {"email": "zou-b@example.com", "display_name": "ぞう組担任B", "staff_role": "can_edit", "staff_sort_order": 111, "color": "#1D4ED8", "can_manage_child_records": False, "can_manage_billing_accounts": False},
-            {"email": "part@example.com", "display_name": "早番パート", "staff_role": "view_only", "staff_sort_order": 150, "color": "#64748B", "can_manage_child_records": False, "can_manage_billing_accounts": False},
-            {"email": "arbeit@example.com", "display_name": "遅番パート", "staff_role": "view_only", "staff_sort_order": 151, "color": "#475569", "can_manage_child_records": False, "can_manage_billing_accounts": False},
+            {
+                "email": "principal@example.com",
+                "display_name": "園長",
+                "staff_role": "admin",
+                "staff_sort_order": 10,
+                "color": "#2563EB",
+                "can_manage_child_records": True,
+                "can_manage_billing_accounts": False,
+            },
+            {
+                "email": "chief@example.com",
+                "display_name": "主任",
+                "staff_role": "admin",
+                "staff_sort_order": 20,
+                "color": "#7C3AED",
+                "can_manage_child_records": True,
+                "can_manage_billing_accounts": False,
+            },
+            {
+                "email": "nurse@example.com",
+                "display_name": "看護師",
+                "staff_role": "can_edit",
+                "staff_sort_order": 30,
+                "color": "#0891B2",
+                "can_manage_child_records": False,
+                "can_manage_billing_accounts": False,
+            },
+            {
+                "email": "nutritionist@example.com",
+                "display_name": "栄養士",
+                "staff_role": "can_edit",
+                "staff_sort_order": 35,
+                "color": "#65A30D",
+                "can_manage_child_records": False,
+                "can_manage_billing_accounts": False,
+            },
+            {
+                "email": "office@example.com",
+                "display_name": "事務",
+                "staff_role": "can_edit",
+                "staff_sort_order": 40,
+                "color": "#9333EA",
+                "can_manage_child_records": True,
+                "can_manage_billing_accounts": True,
+            },
+            {
+                "email": "hiyoko@example.com",
+                "display_name": "ひよこ組担任A",
+                "staff_role": "can_edit",
+                "staff_sort_order": 60,
+                "color": "#F59E0B",
+                "can_manage_child_records": False,
+                "can_manage_billing_accounts": False,
+            },
+            {
+                "email": "hiyoko-b@example.com",
+                "display_name": "ひよこ組担任B",
+                "staff_role": "can_edit",
+                "staff_sort_order": 61,
+                "color": "#F97316",
+                "can_manage_child_records": False,
+                "can_manage_billing_accounts": False,
+            },
+            {
+                "email": "takenoko@example.com",
+                "display_name": "りす組担任A",
+                "staff_role": "can_edit",
+                "staff_sort_order": 70,
+                "color": "#10B981",
+                "can_manage_child_records": False,
+                "can_manage_billing_accounts": False,
+            },
+            {
+                "email": "risu-b@example.com",
+                "display_name": "りす組担任B",
+                "staff_role": "can_edit",
+                "staff_sort_order": 71,
+                "color": "#14B8A6",
+                "can_manage_child_records": False,
+                "can_manage_billing_accounts": False,
+            },
+            {
+                "email": "kinoko@example.com",
+                "display_name": "うさぎ組担任A",
+                "staff_role": "can_edit",
+                "staff_sort_order": 80,
+                "color": "#EC4899",
+                "can_manage_child_records": False,
+                "can_manage_billing_accounts": False,
+            },
+            {
+                "email": "usagi-b@example.com",
+                "display_name": "うさぎ組担任B",
+                "staff_role": "can_edit",
+                "staff_sort_order": 81,
+                "color": "#F43F5E",
+                "can_manage_child_records": False,
+                "can_manage_billing_accounts": False,
+            },
+            {
+                "email": "panda-a@example.com",
+                "display_name": "ぱんだ組担任A",
+                "staff_role": "can_edit",
+                "staff_sort_order": 90,
+                "color": "#8B5CF6",
+                "can_manage_child_records": False,
+                "can_manage_billing_accounts": False,
+            },
+            {
+                "email": "panda-b@example.com",
+                "display_name": "ぱんだ組担任B",
+                "staff_role": "can_edit",
+                "staff_sort_order": 91,
+                "color": "#A855F7",
+                "can_manage_child_records": False,
+                "can_manage_billing_accounts": False,
+            },
+            {
+                "email": "kirin-a@example.com",
+                "display_name": "きりん組担任A",
+                "staff_role": "can_edit",
+                "staff_sort_order": 100,
+                "color": "#0EA5E9",
+                "can_manage_child_records": False,
+                "can_manage_billing_accounts": False,
+            },
+            {
+                "email": "kirin-b@example.com",
+                "display_name": "きりん組担任B",
+                "staff_role": "can_edit",
+                "staff_sort_order": 101,
+                "color": "#38BDF8",
+                "can_manage_child_records": False,
+                "can_manage_billing_accounts": False,
+            },
+            {
+                "email": "zou-a@example.com",
+                "display_name": "ぞう組担任A",
+                "staff_role": "can_edit",
+                "staff_sort_order": 110,
+                "color": "#2563EB",
+                "can_manage_child_records": False,
+                "can_manage_billing_accounts": False,
+            },
+            {
+                "email": "zou-b@example.com",
+                "display_name": "ぞう組担任B",
+                "staff_role": "can_edit",
+                "staff_sort_order": 111,
+                "color": "#1D4ED8",
+                "can_manage_child_records": False,
+                "can_manage_billing_accounts": False,
+            },
+            {
+                "email": "part@example.com",
+                "display_name": "早番パート",
+                "staff_role": "view_only",
+                "staff_sort_order": 150,
+                "color": "#64748B",
+                "can_manage_child_records": False,
+                "can_manage_billing_accounts": False,
+            },
+            {
+                "email": "arbeit@example.com",
+                "display_name": "遅番パート",
+                "staff_role": "view_only",
+                "staff_sort_order": 151,
+                "color": "#475569",
+                "can_manage_child_records": False,
+                "can_manage_billing_accounts": False,
+            },
         ]
 
         def ensure_user(
@@ -553,7 +726,9 @@ def seed_calendar_data() -> None:
             session.flush()
             return user
 
-        def ensure_member(calendar: Calendar, user: User, role: CalendarMemberRole) -> None:
+        def ensure_member(
+            calendar: Calendar, user: User, role: CalendarMemberRole
+        ) -> None:
             member = session.exec(
                 select(CalendarMember).where(
                     CalendarMember.calendar_id == calendar.id,
@@ -561,14 +736,18 @@ def seed_calendar_data() -> None:
                 )
             ).first()
             if member is None:
-                member = CalendarMember(calendar_id=calendar.id, user_id=user.id, role=role)
+                member = CalendarMember(
+                    calendar_id=calendar.id, user_id=user.id, role=role
+                )
             else:
                 member.role = role
                 member.updated_at = utc_now()
             session.add(member)
             session.flush()
 
-        def ensure_preference(calendar: Calendar, user: User, *, display_order: int) -> None:
+        def ensure_preference(
+            calendar: Calendar, user: User, *, display_order: int
+        ) -> None:
             preference = session.exec(
                 select(CalendarUserPreference).where(
                     CalendarUserPreference.calendar_id == calendar.id,
@@ -591,13 +770,21 @@ def seed_calendar_data() -> None:
 
         def membership_count(calendar_id) -> int:
             return len(
-                session.exec(select(CalendarMember).where(CalendarMember.calendar_id == calendar_id)).all()
+                session.exec(
+                    select(CalendarMember).where(
+                        CalendarMember.calendar_id == calendar_id
+                    )
+                ).all()
             )
 
         def shared_role_for_user(calendar: Calendar, user: User) -> CalendarMemberRole:
             if user.id == calendar.owner_user_id:
                 return CalendarMemberRole.owner
-            return CalendarMemberRole.editor if user.can_edit_calendar else CalendarMemberRole.viewer
+            return (
+                CalendarMemberRole.editor
+                if user.can_edit_calendar
+                else CalendarMemberRole.viewer
+            )
 
         active_users = [
             ensure_user(
@@ -657,7 +844,10 @@ def seed_calendar_data() -> None:
                 calendar.calendar_type = CalendarType.staff_personal
             elif membership_count(calendar.id) > 1:
                 calendar.calendar_type = CalendarType.facility_shared
-            if calendar.calendar_type == CalendarType.facility_shared and not calendar.is_archived:
+            if (
+                calendar.calendar_type == CalendarType.facility_shared
+                and not calendar.is_archived
+            ):
                 facility_calendars.append(calendar)
             session.add(calendar)
 
@@ -682,7 +872,10 @@ def seed_calendar_data() -> None:
                 calendar.description = "施設全体で共有するカレンダー"
             calendar.updated_at = utc_now()
             session.add(calendar)
-            owner_user = next((item for item in active_users if item.id == calendar.owner_user_id), lead_user)
+            owner_user = next(
+                (item for item in active_users if item.id == calendar.owner_user_id),
+                lead_user,
+            )
             if calendar.owner_user_id != owner_user.id:
                 calendar.owner_user_id = owner_user.id
             ensure_member(calendar, owner_user, CalendarMemberRole.owner)
@@ -696,11 +889,11 @@ def seed_calendar_data() -> None:
 def seed_staff_classroom_assignments() -> None:
     """Give bundled demo homeroom users an explicit current classroom assignment."""
     from models import (
+        USER_SOURCE_LOCAL_SAMPLE,
+        USER_SOURCE_WEB_DEMO,
         Classroom,
         StaffClassroomAssignment,
         StaffClassroomAssignmentRole,
-        USER_SOURCE_LOCAL_SAMPLE,
-        USER_SOURCE_WEB_DEMO,
         User,
     )
 
@@ -759,5 +952,3 @@ def seed_staff_classroom_assignments() -> None:
             changed = True
         if changed:
             session.commit()
-
-

@@ -3,12 +3,14 @@
 nusoft からエクスポートされた ZIP 内の CSV 群（園児・職員・希望休）が
 NuShift のデータローダー仕様に完全準拠し、エラーなく読み込めることを検証する。
 """
+
 from __future__ import annotations
 
 import io
 import sys
 import zipfile
 from uuid import uuid4
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session
@@ -73,13 +75,22 @@ def test_nushift_export_zip_structure_and_headers(admin_client):
         # preferences ヘッダー検証
         pref_csv = zf.read("preferences_2026-12.csv").decode("utf-8-sig")
         p_first_line = pref_csv.splitlines()[0]
-        assert "職員ID" in p_first_line and "種別" in p_first_line and "日付" in p_first_line
+        assert (
+            "職員ID" in p_first_line
+            and "種別" in p_first_line
+            and "日付" in p_first_line
+        )
 
 
 def test_nushift_data_loader_compatibility(admin_client):
     """NuShift (shiftai.data_loader) でパースした際にエラー issue が 0件であること。"""
     try:
-        from shiftai.data_loader import load_children, load_staff, load_preferences, read_table
+        from shiftai.data_loader import (
+            load_children,
+            load_preferences,
+            load_staff,
+            read_table,
+        )
     except ImportError:
         pytest.skip("NuShift (shiftai) が環境に存在しないためスキップ")
 

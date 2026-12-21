@@ -1,4 +1,5 @@
 """登降園QRコード生成・検証および兄弟一括打刻サービス。"""
+
 from __future__ import annotations
 
 import base64
@@ -47,7 +48,9 @@ def _sign_payload(payload: dict[str, Any]) -> str:
     """ペイロードをJSON化し、HMAC-SHA256署名付きトークンを返す。"""
     payload_bytes = json.dumps(payload, separators=(",", ":")).encode("utf-8")
     payload_b64 = _b64url_encode(payload_bytes)
-    sig = hmac.new(_qr_secret_key(), payload_b64.encode("ascii"), hashlib.sha256).digest()
+    sig = hmac.new(
+        _qr_secret_key(), payload_b64.encode("ascii"), hashlib.sha256
+    ).digest()
     sig_b64 = _b64url_encode(sig)
     return f"{payload_b64}.{sig_b64}"
 
@@ -63,7 +66,9 @@ def _verify_signed_token(token: str) -> dict[str, Any]:
 
     payload_b64, sig_b64 = parts[0], parts[1]
 
-    expected_sig = hmac.new(_qr_secret_key(), payload_b64.encode("ascii"), hashlib.sha256).digest()
+    expected_sig = hmac.new(
+        _qr_secret_key(), payload_b64.encode("ascii"), hashlib.sha256
+    ).digest()
     expected_sig_b64 = _b64url_encode(expected_sig)
 
     if not hmac.compare_digest(sig_b64, expected_sig_b64):
@@ -134,7 +139,9 @@ def verify_board_qr_token(
         raise ValueError("掲示板用の登降園QRコードではありません。")
 
     if payload.get("ver") != int(expected_version):
-        raise ValueError("このQRコードは再発行により無効になっています。掲示板の新しいQRコードを読み取ってください。")
+        raise ValueError(
+            "このQRコードは再発行により無効になっています。掲示板の新しいQRコードを読み取ってください。"
+        )
 
     return payload
 
@@ -145,7 +152,11 @@ def generate_qr_svg(content: str, *, border: int = 2) -> str:
     from qrcode.image.svg import SvgPathFillImage
 
     qr = qrcode.make(content, image_factory=SvgPathFillImage, border=border)
-    return qr.to_string().decode("utf-8") if isinstance(qr.to_string(), bytes) else qr.to_string()
+    return (
+        qr.to_string().decode("utf-8")
+        if isinstance(qr.to_string(), bytes)
+        else qr.to_string()
+    )
 
 
 def generate_parent_qr_svg(token: str) -> str:
@@ -163,14 +174,22 @@ def get_sibling_qr_punch_info(
     day = target_date or local_today()
     parent = session.get(ParentAccount, parent_account_id)
     if not parent:
-        raise HTTPException(status_code=404, detail="保護者アカウントが見つかりません。")
+        raise HTTPException(
+            status_code=404, detail="保護者アカウントが見つかりません。"
+        )
 
     # 園児取得
     children = []
     if parent.child_links:
-        children = [link.child for link in parent.child_links if link.child and link.child.status == ChildStatus.enrolled]
+        children = [
+            link.child
+            for link in parent.child_links
+            if link.child and link.child.status == ChildStatus.enrolled
+        ]
     elif parent.family and parent.family.children:
-        children = [c for c in parent.family.children if c.status == ChildStatus.enrolled]
+        children = [
+            c for c in parent.family.children if c.status == ChildStatus.enrolled
+        ]
 
     children_info = []
     has_unpunched_in = False
@@ -178,8 +197,12 @@ def get_sibling_qr_punch_info(
 
     for child in children:
         rec = load_pickup_record(session, child.id, day)
-        check_in_time = rec.check_in_at.strftime("%H:%M") if rec and rec.check_in_at else None
-        check_out_time = rec.check_out_at.strftime("%H:%M") if rec and rec.check_out_at else None
+        check_in_time = (
+            rec.check_in_at.strftime("%H:%M") if rec and rec.check_in_at else None
+        )
+        check_out_time = (
+            rec.check_out_at.strftime("%H:%M") if rec and rec.check_out_at else None
+        )
 
         if not check_in_time and not check_out_time:
             status = "not_arrived"
@@ -190,16 +213,18 @@ def get_sibling_qr_punch_info(
         else:
             status = "left"
 
-        children_info.append({
-            "child_id": child.id,
-            "full_name": child.full_name,
-            "classroom_name": child.classroom.name if child.classroom else "",
-            "status": status,
-            "check_in_time": check_in_time,
-            "check_out_time": check_out_time,
-            "planned_pickup_time": rec.planned_pickup_time if rec else "",
-            "pickup_person": rec.pickup_person if rec else "",
-        })
+        children_info.append(
+            {
+                "child_id": child.id,
+                "full_name": child.full_name,
+                "classroom_name": child.classroom.name if child.classroom else "",
+                "status": status,
+                "check_in_time": check_in_time,
+                "check_out_time": check_out_time,
+                "planned_pickup_time": rec.planned_pickup_time if rec else "",
+                "pickup_person": rec.pickup_person if rec else "",
+            }
+        )
 
     # 推奨アクションの自動判定（朝は登園、夕方は降園を優先）
     now_hour = local_naive_now().hour
@@ -256,6 +281,7 @@ def execute_sibling_qr_punch(
             record.check_in_at = punch_time
             record.updated_at = audit_now
             from pims_service import record_punch_log_for_core_child
+
             record_punch_log_for_core_child(session, cid, "登園", punch_time)
         elif action == "check_out":
             if record.check_out_at:
@@ -266,9 +292,12 @@ def execute_sibling_qr_punch(
             record.updated_at = audit_now
             recalculate_attendance_charge(session, record)
             from pims_service import record_punch_log_for_core_child
+
             record_punch_log_for_core_child(session, cid, "降園", punch_time)
 
-        sync_attendance_alarm(session, child_id=cid, target_date=day, record=record, now=audit_now)
+        sync_attendance_alarm(
+            session, child_id=cid, target_date=day, record=record, now=audit_now
+        )
         updated_records.append(record)
 
     session.flush()

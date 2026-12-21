@@ -58,7 +58,9 @@ def _cookie_kwargs() -> dict[str, object]:
 
 
 class CsrfTokenMiddleware(BaseHTTPMiddleware):
-    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+    async def dispatch(
+        self, request: Request, call_next: RequestResponseEndpoint
+    ) -> Response:
         existing = request.cookies.get(CSRF_COOKIE_NAME)
         token = existing if csrf_token_is_valid(existing) else generate_csrf_token()
         request.state.csrf_token = token
@@ -68,9 +70,13 @@ class CsrfTokenMiddleware(BaseHTTPMiddleware):
             # after eight hours while the staff session is still valid.
             from auth import LOCAL_STAFF_SESSION_COOKIE, PRODUCTION_STAFF_SESSION_COOKIE
 
-            staff_cookie = any(request.cookies.get(name) for name in (
-                LOCAL_STAFF_SESSION_COOKIE, PRODUCTION_STAFF_SESSION_COOKIE,
-            ))
+            staff_cookie = any(
+                request.cookies.get(name)
+                for name in (
+                    LOCAL_STAFF_SESSION_COOKIE,
+                    PRODUCTION_STAFF_SESSION_COOKIE,
+                )
+            )
             response.set_cookie(
                 CSRF_COOKIE_NAME,
                 token,

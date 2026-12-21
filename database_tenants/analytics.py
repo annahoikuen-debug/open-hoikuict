@@ -10,10 +10,10 @@ from __future__ import annotations
 
 import logging
 import os
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, List, Optional, Sequence
-import sqlite3
 
 logger = logging.getLogger("database_tenants.analytics")
 
@@ -31,10 +31,13 @@ class CrossTenantAnalytics:
         """対象となる全テナントDBファイル一覧を返す。"""
         if not self.tenants_dir.exists():
             return []
-        return sorted([
-            p for p in self.tenants_dir.glob("*.db")
-            if not p.name.endswith("-wal") and not p.name.endswith("-shm")
-        ])
+        return sorted(
+            [
+                p
+                for p in self.tenants_dir.glob("*.db")
+                if not p.name.endswith("-wal") and not p.name.endswith("-shm")
+            ]
+        )
 
     def query_scalar_sum(
         self,

@@ -42,8 +42,14 @@ _PII_FIELD_NAMES = frozenset(
 
 # 社会保障番号・マイナンバー・電話番号などの数値パターンを部分マスク
 _MASK_PATTERNS = [
-    (re.compile(r"\b\d{4}[- ]?\d{4}[- ]?\d{4}[- ]?\d{4}\b"), "****-****-****-****"),  # クレジットカード形式
-    (re.compile(r"\b\d{4}[- ]?\d{2}[- ]?\d{4}[- ]?\d{2}\b"), "****-**-****-**"),  # マイナンバー形式
+    (
+        re.compile(r"\b\d{4}[- ]?\d{4}[- ]?\d{4}[- ]?\d{4}\b"),
+        "****-****-****-****",
+    ),  # クレジットカード形式
+    (
+        re.compile(r"\b\d{4}[- ]?\d{2}[- ]?\d{4}[- ]?\d{2}\b"),
+        "****-**-****-**",
+    ),  # マイナンバー形式
     (re.compile(r"\b\d{3}[- ]?\d{4}[- ]?\d{4}\b"), "***-****-****"),  # 電話番号形式
 ]
 
@@ -215,7 +221,9 @@ class AuditLogger:
             timestamp=timestamp or _now_iso(),
             detail=_mask_detail(detail or {}),
         )
-        self._logger.info(json.dumps(event.to_dict(), ensure_ascii=False, separators=(",", ":")))
+        self._logger.info(
+            json.dumps(event.to_dict(), ensure_ascii=False, separators=(",", ":"))
+        )
         return event
 
 

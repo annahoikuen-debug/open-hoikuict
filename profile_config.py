@@ -88,9 +88,13 @@ def get_profile_summary() -> Dict[str, Any]:
 
     return {
         "profile": profile.value,
-        "database_mode": "multi_tenant (database-per-tenant)" if multi_tenant else "single (global database)",
+        "database_mode": "multi_tenant (database-per-tenant)"
+        if multi_tenant
+        else "single (global database)",
         "task_queue": "redis (distributed)" if use_redis else "in_memory (thread pool)",
-        "shift_solver": "serverless (remote container)" if use_serverless else "in_process (local HiGHS/CBC)",
+        "shift_solver": "serverless (remote container)"
+        if use_serverless
+        else "in_process (local HiGHS/CBC)",
     }
 
 
@@ -104,7 +108,9 @@ def format_profile_banner() -> str:
         note = "Optimized for single facility, on-premise, and local development."
     else:
         mode_desc = "CLOUD (Distributed Multi-Tenant SaaS Mode)"
-        note = "Optimized for 50+ facilities with KEDA autoscaling and tenant isolation."
+        note = (
+            "Optimized for 50+ facilities with KEDA autoscaling and tenant isolation."
+        )
 
     lines = [
         "==================================================================",

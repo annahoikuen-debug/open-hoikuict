@@ -1,25 +1,27 @@
 """兄弟姉妹の一括連絡 ＆ 前回入力コピー機能のテスト。"""
+
 from __future__ import annotations
 
 import unittest
 from datetime import date
+
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
 
+from daily_contact_service import (
+    extract_copyable_fields,
+    load_latest_previous_contact,
+)
 from models import (
+    AttendanceRecord,
     Child,
     ChildStatus,
     DailyContactEntry,
     Family,
     ParentAccount,
     ParentChildLink,
-    AttendanceRecord,
 )
 from time_utils import local_today
-from daily_contact_service import (
-    extract_copyable_fields,
-    load_latest_previous_contact,
-)
 
 
 def _build_engine():
@@ -73,10 +75,16 @@ class TestDailyContactPreviousCopy(unittest.TestCase):
             session.add_all([self.child1, self.child2])
             session.flush()
 
-            session.add_all([
-                ParentChildLink(parent_account_id=self.parent.id, child_id=self.child1.id),
-                ParentChildLink(parent_account_id=self.parent.id, child_id=self.child2.id),
-            ])
+            session.add_all(
+                [
+                    ParentChildLink(
+                        parent_account_id=self.parent.id, child_id=self.child1.id
+                    ),
+                    ParentChildLink(
+                        parent_account_id=self.parent.id, child_id=self.child2.id
+                    ),
+                ]
+            )
             session.commit()
 
             self.child1_id = self.child1.id
@@ -114,14 +122,18 @@ class TestDailyContactPreviousCopy(unittest.TestCase):
             session.commit()
 
             # 2026-11-10 の時点で検索すると 2026-11-09 のレコードが返る
-            prev = load_latest_previous_contact(session, child_id=self.child1_id, before_date=date(2026, 11, 10))
+            prev = load_latest_previous_contact(
+                session, child_id=self.child1_id, before_date=date(2026, 11, 10)
+            )
             self.assertIsNotNone(prev)
             self.assertEqual(prev.target_date, date(2026, 11, 9))
             self.assertEqual(prev.mood, "良好")
 
     def test_load_latest_previous_contact_not_found(self):
         with Session(self.engine) as session:
-            prev = load_latest_previous_contact(session, child_id=self.child1_id, before_date=date(2026, 11, 10))
+            prev = load_latest_previous_contact(
+                session, child_id=self.child1_id, before_date=date(2026, 11, 10)
+            )
             self.assertIsNone(prev)
 
     def test_extract_copyable_fields_safety(self):
@@ -177,10 +189,12 @@ class TestDailyContactPreviousCopy(unittest.TestCase):
 
     def test_contact_form_copy_previous_integration(self):
         import os
+
         from fastapi.testclient import TestClient
-        from main import app
-        from database import get_session
+
         from auth import MOCK_PARENT_ACCOUNT_COOKIE
+        from database import get_session
+        from main import app
 
         old_mock_env = os.environ.get("HOIKUICT_ENABLE_MOCK_AUTH")
         os.environ["HOIKUICT_ENABLE_MOCK_AUTH"] = "1"
@@ -221,16 +235,22 @@ class TestDailyContactPreviousCopy(unittest.TestCase):
 
         app.dependency_overrides[get_session] = _override_get_session
         try:
-            client = TestClient(app, cookies={MOCK_PARENT_ACCOUNT_COOKIE: str(self.parent_id)})
+            client = TestClient(
+                app, cookies={MOCK_PARENT_ACCOUNT_COOKIE: str(self.parent_id)}
+            )
 
             # 1. 通常アクセス（copy_previous なし）
-            res = client.get(f"/parent-portal/children/{self.child1_id}/contact?date=2026-11-10")
+            res = client.get(
+                f"/parent-portal/children/{self.child1_id}/contact?date=2026-11-10"
+            )
             self.assertEqual(res.status_code, 200)
             self.assertIn("前回の入力を反映", res.text)
             self.assertIn("11/08", res.text)
 
             # 2. copy_previous=1 でアクセス（自動反映）
-            res_copied = client.get(f"/parent-portal/children/{self.child1_id}/contact?date=2026-11-10&copy_previous=1")
+            res_copied = client.get(
+                f"/parent-portal/children/{self.child1_id}/contact?date=2026-11-10&copy_previous=1"
+            )
             self.assertEqual(res_copied.status_code, 200)
             self.assertIn("納豆ごはん、みそ汁", res_copied.text)
             self.assertIn("17:30", res_copied.text)
@@ -244,11 +264,13 @@ class TestDailyContactPreviousCopy(unittest.TestCase):
 
     def test_bulk_contact_endpoints_integration(self):
         import os
+
         from fastapi.testclient import TestClient
-        from main import app
-        from database import get_session
+
         from auth import MOCK_PARENT_ACCOUNT_COOKIE
-        from csrf import generate_csrf_token, CSRF_COOKIE_NAME
+        from csrf import CSRF_COOKIE_NAME, generate_csrf_token
+        from database import get_session
+        from main import app
 
         old_mock_env = os.environ.get("HOIKUICT_ENABLE_MOCK_AUTH")
         os.environ["HOIKUICT_ENABLE_MOCK_AUTH"] = "1"
@@ -297,7 +319,12 @@ class TestDailyContactPreviousCopy(unittest.TestCase):
                 f"temperature_{self.child2_id}": "36.7",
                 f"mood_{self.child2_id}": "ふつう",
             }
-            res_post = client.post("/parent-portal/bulk-contact", data=post_data, headers={"X-CSRF-Token": csrf_token}, follow_redirects=False)
+            res_post = client.post(
+                "/parent-portal/bulk-contact",
+                data=post_data,
+                headers={"X-CSRF-Token": csrf_token},
+                follow_redirects=False,
+            )
             self.assertEqual(res_post.status_code, 303)
             self.assertIn("notice=bulk_saved", res_post.headers["location"])
 
@@ -309,7 +336,12 @@ class TestDailyContactPreviousCopy(unittest.TestCase):
             # 4. バリデーションエラー時 (体温が37.5℃以上)
             post_err_data = dict(post_data)
             post_err_data[f"temperature_{self.child2_id}"] = "38.2"
-            res_post_err = client.post("/parent-portal/bulk-contact", data=post_err_data, headers={"X-CSRF-Token": csrf_token}, follow_redirects=False)
+            res_post_err = client.post(
+                "/parent-portal/bulk-contact",
+                data=post_err_data,
+                headers={"X-CSRF-Token": csrf_token},
+                follow_redirects=False,
+            )
             self.assertEqual(res_post_err.status_code, 400)
             self.assertIn("37.5", res_post_err.text)
         finally:
@@ -371,34 +403,48 @@ class TestDailyContactPreviousCopy(unittest.TestCase):
 
         # 保存後のレコードを検証
         with Session(self.engine) as session:
-            e1 = session.exec(select(DailyContactEntry).where(
-                DailyContactEntry.child_id == self.child1_id,
-                DailyContactEntry.target_date == target_date,
-            )).first()
-            e2 = session.exec(select(DailyContactEntry).where(
-                DailyContactEntry.child_id == self.child2_id,
-                DailyContactEntry.target_date == target_date,
-            )).first()
+            e1 = session.exec(
+                select(DailyContactEntry).where(
+                    DailyContactEntry.child_id == self.child1_id,
+                    DailyContactEntry.target_date == target_date,
+                )
+            ).first()
+            e2 = session.exec(
+                select(DailyContactEntry).where(
+                    DailyContactEntry.child_id == self.child2_id,
+                    DailyContactEntry.target_date == target_date,
+                )
+            ).first()
 
             self.assertIsNotNone(e1)
             self.assertIsNotNone(e2)
             self.assertEqual(e1.temperature, "36.5")
             self.assertEqual(e2.temperature, "36.8")
-            self.assertEqual(e1.extra_data["breakfast_contents"], "ロールパン、コーンスープ、りんご")
-            self.assertEqual(e2.extra_data["breakfast_contents"], "ロールパン、コーンスープ、りんご")
+            self.assertEqual(
+                e1.extra_data["breakfast_contents"], "ロールパン、コーンスープ、りんご"
+            )
+            self.assertEqual(
+                e2.extra_data["breakfast_contents"], "ロールパン、コーンスープ、りんご"
+            )
             self.assertEqual(e1.contact_note, "本日は17:15にお迎えに行きます。")
             self.assertTrue(e1.extra_data["bulk_submission"])
-            self.assertEqual(e1.extra_data["bulk_with_children"], [self.child1_id, self.child2_id])
+            self.assertEqual(
+                e1.extra_data["bulk_with_children"], [self.child1_id, self.child2_id]
+            )
 
             # お迎え記録の検証
-            r1 = session.exec(select(AttendanceRecord).where(
-                AttendanceRecord.child_id == self.child1_id,
-                AttendanceRecord.attendance_date == target_date,
-            )).first()
-            r2 = session.exec(select(AttendanceRecord).where(
-                AttendanceRecord.child_id == self.child2_id,
-                AttendanceRecord.attendance_date == target_date,
-            )).first()
+            r1 = session.exec(
+                select(AttendanceRecord).where(
+                    AttendanceRecord.child_id == self.child1_id,
+                    AttendanceRecord.attendance_date == target_date,
+                )
+            ).first()
+            r2 = session.exec(
+                select(AttendanceRecord).where(
+                    AttendanceRecord.child_id == self.child2_id,
+                    AttendanceRecord.attendance_date == target_date,
+                )
+            ).first()
             self.assertIsNotNone(r1)
             self.assertIsNotNone(r2)
             self.assertEqual(r1.planned_pickup_time, "17:15")
@@ -442,10 +488,10 @@ class TestDailyContactPreviousCopy(unittest.TestCase):
             self.assertIn("37.5", str(ctx.exception))
 
             # ロールバックされているため child1 も保存されていないことを確認
-            e1 = session.exec(select(DailyContactEntry).where(
-                DailyContactEntry.child_id == self.child1_id,
-                DailyContactEntry.target_date == target_date,
-            )).first()
+            e1 = session.exec(
+                select(DailyContactEntry).where(
+                    DailyContactEntry.child_id == self.child1_id,
+                    DailyContactEntry.target_date == target_date,
+                )
+            ).first()
             self.assertIsNone(e1)
-
-

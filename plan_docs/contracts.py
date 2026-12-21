@@ -129,51 +129,93 @@ MONTHLY_SECTIONS: tuple[SectionDefinition, ...] = (
     SectionDefinition("children_snapshot", "子どもの姿の捉え", "現在の姿の整理"),
     SectionDefinition("monthly_environment", "環境構成", "月の環境構成"),
     SectionDefinition("monthly_support", "援助", "月の援助方針"),
-    SectionDefinition("monthly_health_safety", "健康・安全への配慮", "保健・安全面の配慮"),
+    SectionDefinition(
+        "monthly_health_safety", "健康・安全への配慮", "保健・安全面の配慮"
+    ),
     SectionDefinition("monthly_food_education", "食育", "食育の視点"),
     SectionDefinition("monthly_events", "行事", "月の行事"),
-    SectionDefinition("monthly_10_perspectives", "10の姿", "幼児期の終わりまでに育ってほしい姿"),
+    SectionDefinition(
+        "monthly_10_perspectives", "10の姿", "幼児期の終わりまでに育ってほしい姿"
+    ),
     SectionDefinition("monthly_family_collaboration", "家庭連携", "保護者との連携方針"),
-    SectionDefinition("monthly_reflection_viewpoint", "月末の振り返り観点", "次月につなぐ確認観点"),
+    SectionDefinition(
+        "monthly_reflection_viewpoint", "月末の振り返り観点", "次月につなぐ確認観点"
+    ),
 )
 
 WEEKLY_SECTIONS: tuple[SectionDefinition, ...] = (
     SectionDefinition("weekly_goal", "今週のねらい", "月案を受けた1週間の中心目標"),
-    SectionDefinition("weekly_children_snapshot", "前週の子どもの姿", "直近の姿の捉えと連続性"),
-    SectionDefinition("weekly_activities", "主な活動・経験", "週内に予想または用意する活動"),
+    SectionDefinition(
+        "weekly_children_snapshot", "前週の子どもの姿", "直近の姿の捉えと連続性"
+    ),
+    SectionDefinition(
+        "weekly_activities", "主な活動・経験", "週内に予想または用意する活動"
+    ),
     SectionDefinition("weekly_environment", "環境構成", "週の環境構成"),
     SectionDefinition("weekly_support", "保育者の援助・配慮", "週の援助方針"),
-    SectionDefinition("weekly_health_safety", "健康・安全への配慮", "保健・安全面の配慮"),
+    SectionDefinition(
+        "weekly_health_safety", "健康・安全への配慮", "保健・安全面の配慮"
+    ),
     SectionDefinition("weekly_family_collaboration", "家庭連携", "保護者との連携方針"),
-    SectionDefinition("weekly_reflection_viewpoint", "週の評価・反省", "次週へつなぐ振り返り観点"),
+    SectionDefinition(
+        "weekly_reflection_viewpoint", "週の評価・反省", "次週へつなぐ振り返り観点"
+    ),
 )
 
 DAILY_SECTIONS: tuple[SectionDefinition, ...] = (
     SectionDefinition("daily_goal", "本日のねらい", "その日の中心目標"),
-    SectionDefinition("daily_children_snapshot", "前日までの子どもの姿", "直近の姿と連続性"),
+    SectionDefinition(
+        "daily_children_snapshot", "前日までの子どもの姿", "直近の姿と連続性"
+    ),
     SectionDefinition("daily_main_activity", "主な活動", "中心活動とねらいとの関係"),
     SectionDefinition("daily_health_safety", "健康・安全への配慮", "当日の保健・安全"),
     SectionDefinition("daily_food_education", "食育", "給食・おやつの配慮"),
     SectionDefinition("daily_family_collaboration", "家庭連携", "送迎時の伝達など"),
-    SectionDefinition("daily_reflection_viewpoint", "本日の評価・反省", "翌日・翌週へつなぐ振り返り観点"),
+    SectionDefinition(
+        "daily_reflection_viewpoint",
+        "本日の評価・反省",
+        "翌日・翌週へつなぐ振り返り観点",
+    ),
 )
 
 INDIVIDUAL_SECTIONS: tuple[SectionDefinition, ...] = (
-    SectionDefinition("individual_children_snapshot", "前月までの子どもの姿", "前月までの姿の整理"),
+    SectionDefinition(
+        "individual_children_snapshot", "前月までの子どもの姿", "前月までの姿の整理"
+    ),
     SectionDefinition("individual_goal_care", "養護のねらい", "生命の保持と情緒の安定"),
     SectionDefinition("individual_goal_education", "教育のねらい", "発達に応じた経験"),
-    SectionDefinition("individual_life_rhythm", "生活リズム（食事・睡眠・排泄・遊び）", "生活リズムの把握"),
-    SectionDefinition("individual_environment_support", "環境構成・援助", "個別の環境と援助"),
-    SectionDefinition("individual_family_collaboration", "家庭との連携", "家庭との共有"),
-    SectionDefinition("individual_reflection_viewpoint", "評価・反省", "次月へつなぐ観点"),
+    SectionDefinition(
+        "individual_life_rhythm",
+        "生活リズム（食事・睡眠・排泄・遊び）",
+        "生活リズムの把握",
+    ),
+    SectionDefinition(
+        "individual_environment_support", "環境構成・援助", "個別の環境と援助"
+    ),
+    SectionDefinition(
+        "individual_family_collaboration", "家庭との連携", "家庭との共有"
+    ),
+    SectionDefinition(
+        "individual_reflection_viewpoint", "評価・反省", "次月へつなぐ観点"
+    ),
 )
 
 CHILD_PROGRESS_SECTIONS: tuple[SectionDefinition, ...] = (
-    SectionDefinition("progress_children_overview", "対象期間の子どもの姿", "具体的な姿の要約"),
+    SectionDefinition(
+        "progress_children_overview", "対象期間の子どもの姿", "具体的な姿の要約"
+    ),
     SectionDefinition("progress_growth_changes", "育ちと変化", "前回からの育ちや変化"),
-    SectionDefinition("progress_support_reflection", "保育者の援助と振り返り", "有効だった援助と振り返り"),
-    SectionDefinition("progress_family_collaboration", "家庭との連携", "家庭との共有や連携"),
-    SectionDefinition("progress_next_focus", "次の期間に大切にしたいこと", "次の計画につなぐ視点"),
+    SectionDefinition(
+        "progress_support_reflection",
+        "保育者の援助と振り返り",
+        "有効だった援助と振り返り",
+    ),
+    SectionDefinition(
+        "progress_family_collaboration", "家庭との連携", "家庭との共有や連携"
+    ),
+    SectionDefinition(
+        "progress_next_focus", "次の期間に大切にしたいこと", "次の計画につなぐ視点"
+    ),
 )
 
 

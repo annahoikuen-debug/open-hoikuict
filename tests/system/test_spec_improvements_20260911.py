@@ -1,53 +1,53 @@
-from datetime import date, datetime, timedelta, timezone
 import re
+from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-import pytest
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
+import routers.attendance as attendance
+import routers.document_reviews as reviews
+import routers.staff_rooms as rooms
+from attendance_correction_service import cancel_punch, correction_revision
 from auth import Role, StaffUser, get_current_staff_user
 from database import get_session
 from models import (
-    AttendanceRecord,
     AttendanceCorrection,
-    Child,
-    Classroom,
-    DocumentReviewRequest,
-    ExtendedCareCharge,
-    ExtendedCareChargeStatus,
-    ExtendedCareFeeRule,
-    GuardianTerminalStatus,
-    ParentAccount,
-    ParentChildLink,
-    ParentEmailPreference,
-    ParentMailDelivery,
-    ParentNotificationEmail,
-    ParentNotificationDelivery,
+    AttendanceRecord,
     Calendar,
     CalendarMember,
     CalendarMemberRole,
     CalendarUserPreference,
+    Child,
+    Classroom,
+    DocumentReviewRequest,
     Event,
+    ExtendedCareCharge,
+    ExtendedCareChargeStatus,
+    ExtendedCareFeeRule,
+    GuardianTerminalStatus,
+    Message,
+    ParentAccount,
+    ParentChildLink,
+    ParentEmailPreference,
+    ParentMailDelivery,
+    ParentNotificationDelivery,
+    ParentNotificationEmail,
     StaffClassroomAssignment,
     User,
 )
-from attendance_correction_service import cancel_punch, correction_revision
-from parent_notification_service import notify_attendance_confirmation_needed
 from parent_auth import dispatch_pending_parent_mail
+from parent_notification_service import notify_attendance_confirmation_needed
 from staff_portal_service import (
     build_schedule_items,
-    next_schedule_item,
     classroom_scope,
+    next_schedule_item,
 )
 from terminal_monitor_service import terminal_statuses
-from time_utils import utc_now, local_today
-import routers.document_reviews as reviews
-import routers.attendance as attendance
-import routers.staff_rooms as rooms
-from models import Message
+from time_utils import local_today, utc_now
 
 
 @pytest.fixture

@@ -81,10 +81,14 @@ def test_shift_anchor_date_week_matches_python(core):
 def test_shift_anchor_date_month_matches_python(core):
     anchor = date(2026, 12, 31)
     # 1ヶ月後は 2027-01-31
-    got = json.loads(core.calendar_shift_anchor_date_json("month", anchor.isoformat(), 1))
+    got = json.loads(
+        core.calendar_shift_anchor_date_json("month", anchor.isoformat(), 1)
+    )
     assert (got["year"], got["month"], got["day"]) == (2027, 1, 31)
     # 1ヶ月前は 2026-11-30（11月は30日なのでクランプ）
-    got = json.loads(core.calendar_shift_anchor_date_json("month", anchor.isoformat(), -1))
+    got = json.loads(
+        core.calendar_shift_anchor_date_json("month", anchor.isoformat(), -1)
+    )
     assert (got["year"], got["month"], got["day"]) == (2026, 11, 30)
 
 
@@ -215,7 +219,9 @@ def test_generate_series_instances_daily_weekly_monthly_yearly(core):
         "range_end_utc": "2026-12-25T00:00:00+00:00",
         "tz_offset_seconds": 9 * 3600,
     }
-    got = json.loads(core.calendar_generate_series_instances_json(json.dumps(spec_daily)))
+    got = json.loads(
+        core.calendar_generate_series_instances_json(json.dumps(spec_daily))
+    )
     assert len(got) == 3
     assert [s["generated_start_iso"] for s in got] == [
         "2026-12-19T01:00:00+00:00",
@@ -238,7 +244,9 @@ def test_generate_series_instances_daily_weekly_monthly_yearly(core):
         "tz_offset_seconds": 9 * 3600,
     }
     # 2. monthly 5TH (2026-12-31 と 2027-04-29 の 2 件)
-    got_m = json.loads(core.calendar_generate_series_instances_json(json.dumps(spec_monthly)))
+    got_m = json.loads(
+        core.calendar_generate_series_instances_json(json.dumps(spec_monthly))
+    )
     assert len(got_m) == 2
     assert [s["generated_start_iso"] for s in got_m] == [
         "2026-12-31T00:00:00+00:00",
@@ -259,7 +267,9 @@ def test_generate_series_instances_daily_weekly_monthly_yearly(core):
         "range_end_utc": "2030-01-01T00:00:00+00:00",
         "tz_offset_seconds": 9 * 3600,
     }
-    got_l = json.loads(core.calendar_generate_series_instances_json(json.dumps(spec_leap)))
+    got_l = json.loads(
+        core.calendar_generate_series_instances_json(json.dumps(spec_leap))
+    )
     assert [s["generated_start_iso"] for s in got_l] == [
         "2024-02-29T00:00:00+00:00",
         "2028-02-29T00:00:00+00:00",

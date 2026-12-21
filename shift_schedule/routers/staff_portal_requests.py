@@ -31,14 +31,21 @@ def staff_shift_requests_list(
 ) -> HTMLResponse:
     require_can_edit(current_user)
 
-    uid_hex = current_user.user_id.hex if current_user.user_id is not None and hasattr(current_user.user_id, "hex") else str(current_user.user_id)
+    uid_hex = (
+        current_user.user_id.hex
+        if current_user.user_id is not None and hasattr(current_user.user_id, "hex")
+        else str(current_user.user_id)
+    )
     uid_str = str(current_user.user_id)
     uids = list({uid_hex, uid_str})
 
     requests = session.exec(
         select(StaffShiftUnavailability)
         .where(col(StaffShiftUnavailability.staff_user_id).in_(uids))
-        .order_by(col(StaffShiftUnavailability.target_date).desc(), col(StaffShiftUnavailability.id).desc())
+        .order_by(
+            col(StaffShiftUnavailability.target_date).desc(),
+            col(StaffShiftUnavailability.id).desc(),
+        )
     ).all()
 
     return templates.TemplateResponse(
@@ -66,12 +73,18 @@ def staff_submit_shift_request(
     require_can_edit(current_user)
 
     parsed_date = date.fromisoformat(target_date)
-    uid_hex = current_user.user_id.hex if current_user.user_id is not None and hasattr(current_user.user_id, "hex") else str(current_user.user_id)
+    uid_hex = (
+        current_user.user_id.hex
+        if current_user.user_id is not None and hasattr(current_user.user_id, "hex")
+        else str(current_user.user_id)
+    )
 
     # 重複チェック（同日に既に pending または approved の希望休があるか）
     existing = session.exec(
         select(StaffShiftUnavailability).where(
-            col(StaffShiftUnavailability.staff_user_id).in_([uid_hex, str(current_user.user_id)]),
+            col(StaffShiftUnavailability.staff_user_id).in_(
+                [uid_hex, str(current_user.user_id)]
+            ),
             StaffShiftUnavailability.target_date == parsed_date,
             col(StaffShiftUnavailability.status).in_(["pending", "approved"]),
         )
@@ -96,7 +109,9 @@ def staff_submit_shift_request(
 
     record_audit_event(
         actor_user_id=str(current_user.user_id),
-        actor_role=current_user.role.value if hasattr(current_user.role, "value") else str(current_user.role),
+        actor_role=current_user.role.value
+        if hasattr(current_user.role, "value")
+        else str(current_user.role),
         target_resource="staff_shift_unavailability",
         resource_id=unavail.id,
         action="shift_request_submitted",
@@ -104,5 +119,6 @@ def staff_submit_shift_request(
         detail={"target_date": target_date, "status": "pending"},
     )
 
-    return RedirectResponse(url="/staff/shift-requests?msg=申請を受け付けました。", status_code=303)
-
+    return RedirectResponse(
+        url="/staff/shift-requests?msg=申請を受け付けました。", status_code=303
+    )

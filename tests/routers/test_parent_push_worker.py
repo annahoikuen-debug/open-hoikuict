@@ -54,7 +54,9 @@ class ParentPushWorkerTests(unittest.TestCase):
     def setUp(self):
         self.temp_directory = tempfile.TemporaryDirectory()
         database_path = Path(self.temp_directory.name) / "push-worker.db"
-        self.engine = create_engine(f"sqlite:///{database_path}", connect_args={"timeout": 15})
+        self.engine = create_engine(
+            f"sqlite:///{database_path}", connect_args={"timeout": 15}
+        )
         with patch.object(database, "engine", self.engine):
             database.create_db_and_tables()
         self.now = datetime(2026, 8, 12, 1, 0, tzinfo=timezone.utc)
@@ -64,7 +66,9 @@ class ParentPushWorkerTests(unittest.TestCase):
         self.temp_directory.cleanup()
 
     def _create_delivery(self, session: Session, *, subscription_count: int = 1):
-        parent = ParentAccount(display_name="テスト保護者", email="push-worker@example.test")
+        parent = ParentAccount(
+            display_name="テスト保護者", email="push-worker@example.test"
+        )
         session.add(parent)
         session.flush()
         notification = ParentNotification(
@@ -115,7 +119,10 @@ class ParentPushWorkerTests(unittest.TestCase):
             self.assertEqual(processed, 2)
             self.assertEqual(len(targets), 2)
             self.assertTrue(
-                all(target.status == ParentPushDeliveryTargetStatus.accepted for target in targets)
+                all(
+                    target.status == ParentPushDeliveryTargetStatus.accepted
+                    for target in targets
+                )
             )
             self.assertEqual(len(attempts), 2)
             self.assertEqual(delivery.status, NotificationDeliveryStatus.accepted)
@@ -189,7 +196,10 @@ class ParentPushWorkerTests(unittest.TestCase):
                 now=self.now,
             )
 
-        with Session(self.engine) as first_session, Session(self.engine) as second_session:
+        with (
+            Session(self.engine) as first_session,
+            Session(self.engine) as second_session,
+        ):
             claimed = claim_next_delivery_target(
                 first_session,
                 now=self.now,
@@ -247,7 +257,9 @@ class ParentPushWorkerTests(unittest.TestCase):
 
             delivery = session.get(ParentNotificationDelivery, delivery_id)
             attempts = session.exec(
-                select(ParentPushDeliveryAttempt).order_by(ParentPushDeliveryAttempt.attempt_no)
+                select(ParentPushDeliveryAttempt).order_by(
+                    ParentPushDeliveryAttempt.attempt_no
+                )
             ).all()
             self.assertEqual(target.status, ParentPushDeliveryTargetStatus.failed)
             self.assertEqual(target.attempt_count, 2)

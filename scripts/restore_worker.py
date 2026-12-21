@@ -1,4 +1,5 @@
 """Unprivileged restore executor. No Docker socket, shell, network or host commands."""
+
 from __future__ import annotations
 
 import logging
@@ -8,13 +9,34 @@ import time
 from uuid import uuid4
 
 from restore_control import (
-    RestoreError, active_job, atomic_json, clear_maintenance, control_dir, ensure_root,
-    exclusive_lock, heartbeat, identifier, maintenance, read_job, read_json,
-    service_state, set_maintenance, update_job, verified,
+    RestoreError,
+    active_job,
+    atomic_json,
+    clear_maintenance,
+    control_dir,
+    ensure_root,
+    exclusive_lock,
+    heartbeat,
+    identifier,
+    maintenance,
+    read_job,
+    read_json,
+    service_state,
+    set_maintenance,
+    update_job,
+    verified,
 )
 from restore_data import (
-    RestorePaths, admin_credential, apply_copy, backup_path, ensure_space, file_hash,
-    fresh_backup, inspect_backup, prepare_copy, verify_payload,
+    RestorePaths,
+    admin_credential,
+    apply_copy,
+    backup_path,
+    ensure_space,
+    file_hash,
+    fresh_backup,
+    inspect_backup,
+    prepare_copy,
+    verify_payload,
 )
 
 logger = logging.getLogger("open_hoikuict.restore")
@@ -34,30 +56,58 @@ class RestoreExecutor:
 
     def pause(self, job_id: str) -> None:
         set_maintenance(job_id, "stop")
+
         def paused():
             gateway, backup = service_state("gateway"), service_state("backup")
-            return (gateway["online"] and gateway.get("stopped") and gateway.get("job_id") == job_id
-                    and backup["online"] and backup.get("paused") and backup.get("job_id") == job_id)
+            return (
+                gateway["online"]
+                and gateway.get("stopped")
+                and gateway.get("job_id") == job_id
+                and backup["online"]
+                and backup.get("paused")
+                and backup.get("job_id") == job_id
+            )
+
         self.wait(paused, "業務とバックアップの停止を確認できませんでした。")
 
     def probe(self, job_id: str) -> None:
         set_maintenance(job_id, "probe")
+
         def healthy():
             gateway = service_state("gateway")
-            return (gateway["online"] and gateway.get("mode") == "probe"
-                    and gateway.get("job_id") == job_id and gateway.get("healthy"))
+            return (
+                gateway["online"]
+                and gateway.get("mode") == "probe"
+                and gateway.get("job_id") == job_id
+                and gateway.get("healthy")
+            )
+
         self.wait(healthy, "復元後の起動確認に失敗しました。")
 
     def resume(self, job_id: str) -> None:
         set_maintenance(job_id, "resume")
-        self.wait(lambda: (lambda state: state["online"] and state.get("mode") == "normal" and state.get("healthy")
-                          and state.get("job_id") == job_id)(service_state("gateway")),
-                  "業務アプリの再開を確認できませんでした。")
+        self.wait(
+            lambda: (
+                lambda state: (
+                    state["online"]
+                    and state.get("mode") == "normal"
+                    and state.get("healthy")
+                    and state.get("job_id") == job_id
+                )
+            )(service_state("gateway")),
+            "業務アプリの再開を確認できませんでした。",
+        )
 
     def finish(self, job_id: str, state: str, message: str) -> None:
         # Persist the point of no return BEFORE permitting new business writes.
-        update_job(job_id, state="committed", phase="releasing", completion_state=state,
-                   completion_message=message, message="起動確認が完了しました。利用を再開しています。")
+        update_job(
+            job_id,
+            state="committed",
+            phase="releasing",
+            completion_state=state,
+            completion_message=message,
+            message="起動確認が完了しました。利用を再開しています。",
+        )
         clear_maintenance(job_id)
         update_job(job_id, state=state, phase="complete", step=6, message=message)
 
@@ -65,7 +115,9 @@ class RestoreExecutor:
         verified(request)
         identifier(request["job_id"])
         if not allow_expired and request.get("expires", 0) < time.time():
-            raise RestoreError("復元依頼の有効期限が切れました。最初から確認してください。")
+            raise RestoreError(
+                "復元依頼の有効期限が切れました。最初から確認してください。"
+            )
         return request
 
     def execute(self, request: dict) -> None:
@@ -75,36 +127,101 @@ class RestoreExecutor:
         if job["state"] != "queued":
             return
         try:
-            result = inspect_backup(self.paths, request["backup_id"], request["actor_id"])
-            for key in ("manifest_hash", "credential_fingerprint", "target_credential_fingerprint"):
+            result = inspect_backup(
+                self.paths, request["backup_id"], request["actor_id"]
+            )
+            for key in (
+                "manifest_hash",
+                "credential_fingerprint",
+                "target_credential_fingerprint",
+            ):
                 if result[key] != request[key]:
-                    raise RestoreError("確認後に対象データまたは管理者情報が変わりました。確認をやり直してください。")
+                    raise RestoreError(
+                        "確認後に対象データまたは管理者情報が変わりました。確認をやり直してください。"
+                    )
             ensure_space(self.paths, request["backup_id"])
-            update_job(job_id, state="running", phase="quiescing", step=0, message="業務の終了を待ち、利用を一時停止しています。")
+            update_job(
+                job_id,
+                state="running",
+                phase="quiescing",
+                step=0,
+                message="業務の終了を待ち、利用を一時停止しています。",
+            )
             self.pause(job_id)
             # Authentication may have changed while a previous request was draining.
-            if admin_credential(self.paths.data / "hoikuict.db", request["actor_id"])["fingerprint"] != request["credential_fingerprint"]:
+            if (
+                admin_credential(self.paths.data / "hoikuict.db", request["actor_id"])[
+                    "fingerprint"
+                ]
+                != request["credential_fingerprint"]
+            ):
                 raise RestoreError("管理者情報が変わったため復元を中止しました。")
-            update_job(job_id, phase="saving", step=1, message="復元直前のデータを退避しています。")
+            update_job(
+                job_id,
+                phase="saving",
+                step=1,
+                message="復元直前のデータを退避しています。",
+            )
             rollback_id = fresh_backup(self.paths, actor_ref=job_id)
-            update_job(job_id, rollback_backup=rollback_id, phase="preparing", step=2, message="別の領域に復元データを準備しています。")
+            update_job(
+                job_id,
+                rollback_backup=rollback_id,
+                phase="preparing",
+                step=2,
+                message="別の領域に復元データを準備しています。",
+            )
             prepared = prepare_copy(self.paths, request["backup_id"], job_id)
-            update_job(job_id, phase="verifying", step=3, message="写真・添付・データを検査しています。")
-            verify_payload(prepared / "data/hoikuict.db", prepared / "data/facility.sqlite", prepared / "storage")
-            if file_hash(backup_path(self.paths, request["backup_id"]) / "manifest.json") != request["manifest_hash"]:
+            update_job(
+                job_id,
+                phase="verifying",
+                step=3,
+                message="写真・添付・データを検査しています。",
+            )
+            verify_payload(
+                prepared / "data/hoikuict.db",
+                prepared / "data/facility.sqlite",
+                prepared / "storage",
+            )
+            if (
+                file_hash(
+                    backup_path(self.paths, request["backup_id"]) / "manifest.json"
+                )
+                != request["manifest_hash"]
+            ):
                 raise RestoreError("処理中に復元元が変わったため中止しました。")
             # Persist BEFORE the first replacement. Restart recovery uses rollback_backup.
-            update_job(job_id, phase="applying", step=4, message="復元データへ切り替えています。")
+            update_job(
+                job_id,
+                phase="applying",
+                step=4,
+                message="復元データへ切り替えています。",
+            )
             apply_copy(self.paths, prepared)
             self.probe(job_id)
-            update_job(job_id, phase="resuming", step=5, message="起動確認が完了しました。利用を再開しています。")
+            update_job(
+                job_id,
+                phase="resuming",
+                step=5,
+                message="起動確認が完了しました。利用を再開しています。",
+            )
             self.resume(job_id)
-            self.finish(job_id, "succeeded", "復元が完了しました。職員・保護者は再ログインしてください。")
+            self.finish(
+                job_id,
+                "succeeded",
+                "復元が完了しました。職員・保護者は再ログインしてください。",
+            )
         except Exception as exc:
             logger.error("restore job failed: %s (%s)", job_id, type(exc).__name__)
-            self.recover(job_id, message=str(exc) if isinstance(exc, RestoreError) else "復元処理でエラーが発生しました。")
+            self.recover(
+                job_id,
+                message=str(exc)
+                if isinstance(exc, RestoreError)
+                else "復元処理でエラーが発生しました。",
+            )
 
-    def recover(self, job_id: str, *, message: str = "処理の中断を検出しました。") -> None:
+    def recover(
+        self, job_id: str, *, message: str = "処理の中断を検出しました。"
+    ) -> None:
         """Safe on service/container restart; a partial replacement never becomes public."""
         job = read_job(job_id)
         if job["state"] in {"succeeded", "failed", "rolled_back", "blocked"}:
@@ -115,33 +232,72 @@ class RestoreExecutor:
                 self.finish(job_id, job["completion_state"], job["completion_message"])
             except Exception:
                 set_maintenance(job_id, "stop")
-                update_job(job_id, state="blocked", phase="blocked", message="データ切替後の利用再開を確認できません。利用停止を継続しています。作業番号を運用担当者に伝えてください。")
+                update_job(
+                    job_id,
+                    state="blocked",
+                    phase="blocked",
+                    message="データ切替後の利用再開を確認できません。利用停止を継続しています。作業番号を運用担当者に伝えてください。",
+                )
             return
-        changed = job.get("phase") in {"applying", "resuming", "rolling_back", "rollback_probe", "rollback_resuming"}
+        changed = job.get("phase") in {
+            "applying",
+            "resuming",
+            "rolling_back",
+            "rollback_probe",
+            "rollback_resuming",
+        }
         try:
             if not changed:
                 if maintenance():
                     self.pause(job_id)
                     self.probe(job_id)
                     self.resume(job_id)
-                self.finish(job_id, "failed", message + " 現在のデータは変更していません。")
+                self.finish(
+                    job_id, "failed", message + " 現在のデータは変更していません。"
+                )
                 return
-            update_job(job_id, state="running", phase="rolling_back", message="直前の状態へ戻しています。利用停止を継続しています。")
+            update_job(
+                job_id,
+                state="running",
+                phase="rolling_back",
+                message="直前の状態へ戻しています。利用停止を継続しています。",
+            )
             self.pause(job_id)
             rollback_id = job.get("rollback_backup")
             if not rollback_id:
                 raise RestoreError("直前の退避記録を確認できません。")
-            prepared = prepare_copy(self.paths, rollback_id, job_id, suffix="rollback-" + uuid4().hex)
+            prepared = prepare_copy(
+                self.paths, rollback_id, job_id, suffix="rollback-" + uuid4().hex
+            )
             apply_copy(self.paths, prepared)
-            update_job(job_id, phase="rollback_probe", message="直前の状態で起動確認をしています。")
+            update_job(
+                job_id,
+                phase="rollback_probe",
+                message="直前の状態で起動確認をしています。",
+            )
             self.probe(job_id)
-            update_job(job_id, phase="rollback_resuming", message="直前の状態で利用を再開しています。")
+            update_job(
+                job_id,
+                phase="rollback_resuming",
+                message="直前の状態で利用を再開しています。",
+            )
             self.resume(job_id)
-            self.finish(job_id, "rolled_back", "復元に失敗したため直前の状態へ戻しました。利用を再開しました。")
+            self.finish(
+                job_id,
+                "rolled_back",
+                "復元に失敗したため直前の状態へ戻しました。利用を再開しました。",
+            )
         except Exception as exc:
-            logger.error("restore recovery blocked: %s (%s)", job_id, type(exc).__name__)
+            logger.error(
+                "restore recovery blocked: %s (%s)", job_id, type(exc).__name__
+            )
             set_maintenance(job_id, "stop")
-            update_job(job_id, state="blocked", phase="blocked", message="自動復旧を完了できませんでした。利用停止を継続しています。作業番号を運用担当者に伝えてください。")
+            update_job(
+                job_id,
+                state="blocked",
+                phase="blocked",
+                message="自動復旧を完了できませんでした。利用停止を継続しています。作業番号を運用担当者に伝えてください。",
+            )
 
 
 def _heartbeat(stop: threading.Event) -> None:
@@ -181,7 +337,9 @@ def run() -> None:
                                 requests[0].unlink()
                                 request = None
                             else:
-                                atomic_json(control_dir() / "active.json", {"job_id": job_id})
+                                atomic_json(
+                                    control_dir() / "active.json", {"job_id": job_id}
+                                )
                 except RestoreError:
                     time.sleep(1)
                     continue
@@ -189,8 +347,12 @@ def run() -> None:
                     try:
                         executor.execute(request)
                     except RestoreError as exc:
-                        update_job(job_id, state="failed", phase="complete", message=str(exc))
-                    (control_dir() / "requests" / (job_id + ".json")).unlink(missing_ok=True)
+                        update_job(
+                            job_id, state="failed", phase="complete", message=str(exc)
+                        )
+                    (control_dir() / "requests" / (job_id + ".json")).unlink(
+                        missing_ok=True
+                    )
                 time.sleep(1)
         finally:
             stop.set()

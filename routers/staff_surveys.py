@@ -9,7 +9,13 @@ from sqlmodel import Session, select
 
 from auth import get_current_staff_user, get_current_staff_user_record
 from database import get_session
-from models import Survey, SurveyAnswer, SurveyAudienceType, SurveyQuestion, SurveyStatus
+from models import (
+    Survey,
+    SurveyAnswer,
+    SurveyAudienceType,
+    SurveyQuestion,
+    SurveyStatus,
+)
 from staff_user_service import equivalent_staff_user_ids
 from survey_service import (
     answer_value_for_display,
@@ -23,7 +29,6 @@ from survey_service import (
 )
 from template_utils import create_templates
 from time_utils import utc_now
-
 
 router = APIRouter(prefix="/staff-surveys", tags=["staff_surveys"])
 templates = create_templates()
@@ -56,7 +61,9 @@ def _load_staff_survey(session: Session, survey_id: int) -> Survey | None:
 
 
 def _equivalent_staff_user_id_strings(session: Session, staff_user) -> set[str]:
-    return {str(user_id) for user_id in equivalent_staff_user_ids(session, staff_user.id)}
+    return {
+        str(user_id) for user_id in equivalent_staff_user_ids(session, staff_user.id)
+    }
 
 
 def _staff_can_access_survey(session: Session, survey: Survey, staff_user) -> bool:
@@ -138,8 +145,18 @@ def staff_survey_form(
         return _login_redirect(request)
 
     survey = _load_staff_survey(session, survey_id)
-    if survey and survey_matches_staff_targets(survey, staff_user, _equivalent_staff_user_id_strings(session, staff_user)) and not survey_is_open(survey, utc_now()) and "text/html" in request.headers.get("accept", ""):
-        raise HTTPException(status_code=410, detail="このアンケートは受付期間外です。締切後は回答を変更できません。アンケート一覧へ戻ってください。")
+    if (
+        survey
+        and survey_matches_staff_targets(
+            survey, staff_user, _equivalent_staff_user_id_strings(session, staff_user)
+        )
+        and not survey_is_open(survey, utc_now())
+        and "text/html" in request.headers.get("accept", "")
+    ):
+        raise HTTPException(
+            status_code=410,
+            detail="このアンケートは受付期間外です。締切後は回答を変更できません。アンケート一覧へ戻ってください。",
+        )
     if not survey or not _staff_can_access_survey(session, survey, staff_user):
         raise HTTPException(status_code=404, detail="アンケートが見つかりません")
     scope = resolve_staff_answer_scope(survey, staff_user)
@@ -153,7 +170,9 @@ def staff_survey_form(
             "current_user": current_user,
             "staff_user": staff_user,
             "survey": survey,
-            "questions": sorted(survey.questions, key=lambda item: (item.order, item.id or 0)),
+            "questions": sorted(
+                survey.questions, key=lambda item: (item.order, item.id or 0)
+            ),
             "answer": answer,
             "responses": response_by_question(answer),
             "errors": [],
@@ -174,8 +193,18 @@ async def save_staff_survey_answer(
         return _login_redirect(request)
 
     survey = _load_staff_survey(session, survey_id)
-    if survey and survey_matches_staff_targets(survey, staff_user, _equivalent_staff_user_id_strings(session, staff_user)) and not survey_is_open(survey, utc_now()) and "text/html" in request.headers.get("accept", ""):
-        raise HTTPException(status_code=410, detail="このアンケートは受付期間外です。締切後は回答を変更できません。アンケート一覧へ戻ってください。")
+    if (
+        survey
+        and survey_matches_staff_targets(
+            survey, staff_user, _equivalent_staff_user_id_strings(session, staff_user)
+        )
+        and not survey_is_open(survey, utc_now())
+        and "text/html" in request.headers.get("accept", "")
+    ):
+        raise HTTPException(
+            status_code=410,
+            detail="このアンケートは受付期間外です。締切後は回答を変更できません。アンケート一覧へ戻ってください。",
+        )
     if not survey or not _staff_can_access_survey(session, survey, staff_user):
         raise HTTPException(status_code=404, detail="アンケートが見つかりません")
     scope = resolve_staff_answer_scope(survey, staff_user)
@@ -200,7 +229,9 @@ async def save_staff_survey_answer(
                 "current_user": current_user,
                 "staff_user": staff_user,
                 "survey": survey,
-                "questions": sorted(survey.questions, key=lambda item: (item.order, item.id or 0)),
+                "questions": sorted(
+                    survey.questions, key=lambda item: (item.order, item.id or 0)
+                ),
                 "answer": answer,
                 "responses": response_by_question(answer),
                 "errors": result.errors,

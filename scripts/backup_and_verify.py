@@ -4,25 +4,29 @@
 SQLite の整合性チェック（PRAGMA integrity_check）、主要テーブル件数の完全一致検証、
 および暗号化データの復号可否を自動検証します。
 """
+
 from __future__ import annotations
 
 import argparse
-from contextlib import closing
 import logging
 import os
 import sqlite3
 import sys
 import tempfile
 import time
+from contextlib import closing
 from pathlib import Path
 from typing import Any, Dict, Optional
 
 logger = logging.getLogger("backup_and_verify")
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 
 
 class DRVerificationError(RuntimeError):
     """DR 復元検証で不整合または破損が検出された場合の例外。"""
+
     pass
 
 
@@ -30,9 +34,11 @@ def get_source_sqlite_path(db_url: Optional[str] = None) -> Path:
     """現在接続されている SQLite データベースのファイルパスを解決する。"""
     url = db_url or os.getenv("HOIKUICT_DATABASE_URL", "sqlite:///data/app.db")
     if url.startswith("sqlite:///"):
-        path_str = url[len("sqlite:///"):]
+        path_str = url[len("sqlite:///") :]
         return Path(path_str).resolve()
-    raise ValueError(f"SQLite 以外の URL ({url}) は現在自動ファイル検証に対応していません")
+    raise ValueError(
+        f"SQLite 以外の URL ({url}) は現在自動ファイル検証に対応していません"
+    )
 
 
 def create_backup(source_db_path: Path, output_dir: Path) -> Path:
@@ -49,7 +55,9 @@ def create_backup(source_db_path: Path, output_dir: Path) -> Path:
         with closing(sqlite3.connect(str(backup_path))) as dst_conn:
             src_conn.backup(dst_conn)
 
-    logger.info("バックアップ生成完了: %s (%d bytes)", backup_path, backup_path.stat().st_size)
+    logger.info(
+        "バックアップ生成完了: %s (%d bytes)", backup_path, backup_path.stat().st_size
+    )
     return backup_path
 
 
@@ -69,7 +77,9 @@ def verify_backup_restore(
         "encryption_check": "skipped",
     }
 
-    with tempfile.TemporaryDirectory(dir=str(verify_tmp_dir) if verify_tmp_dir else None) as tmp_dir:
+    with tempfile.TemporaryDirectory(
+        dir=str(verify_tmp_dir) if verify_tmp_dir else None
+    ) as tmp_dir:
         restore_test_path = Path(tmp_dir) / "restore_test.db"
 
         # 1. バックアップファイルを復元テスト用 DB にリストア
@@ -83,20 +93,24 @@ def verify_backup_restore(
             cur.execute("PRAGMA integrity_check;")
             integrity_rows = cur.fetchall()
             if not integrity_rows or integrity_rows[0][0] != "ok":
-                raise DRVerificationError(f"PRAGMA integrity_check 失敗: {integrity_rows}")
+                raise DRVerificationError(
+                    f"PRAGMA integrity_check 失敗: {integrity_rows}"
+                )
             report["integrity_check"] = "ok"
 
             # 3. テーブル一覧と件数の比較検証
-            cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';")
+            cur.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';"
+            )
             tables = [r[0] for r in cur.fetchall()]
 
             with closing(sqlite3.connect(str(source_db_path))) as src_conn:
                 src_cur = src_conn.cursor()
                 for table in tables:
-                    src_cur.execute(f"SELECT COUNT(*) FROM \"{table}\";")
+                    src_cur.execute(f'SELECT COUNT(*) FROM "{table}";')
                     src_count = src_cur.fetchone()[0]
 
-                    cur.execute(f"SELECT COUNT(*) FROM \"{table}\";")
+                    cur.execute(f'SELECT COUNT(*) FROM "{table}";')
                     dst_count = cur.fetchone()[0]
 
                     if src_count != dst_count:
@@ -108,7 +122,11 @@ def verify_backup_restore(
     elapsed = round(time.perf_counter() - t_start, 3)
     report["status"] = "PASSED"
     report["elapsed_sec"] = elapsed
-    logger.info("DR 復元自動検証に合格しました: %d テーブル確認 (%s 秒)", len(report["tables_verified"]), elapsed)
+    logger.info(
+        "DR 復元自動検証に合格しました: %d テーブル確認 (%s 秒)",
+        len(report["tables_verified"]),
+        elapsed,
+    )
     return report
 
 
@@ -132,10 +150,20 @@ def run_backup_and_verify(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="自動 DR バックアップ＆リストア検証スクリプト")
-    parser.add_argument("--source-db", type=str, help="元 SQLite DB パス（省略時は環境変数から自動検出）")
+    parser = argparse.ArgumentParser(
+        description="自動 DR バックアップ＆リストア検証スクリプト"
+    )
+    parser.add_argument(
+        "--source-db",
+        type=str,
+        help="元 SQLite DB パス（省略時は環境変数から自動検出）",
+    )
     parser.add_argument("--output-dir", type=str, help="バックアップ出力先ディレクトリ")
-    parser.add_argument("--verify-only", type=str, help="バックアップの作成をスキップし、指定バックアップファイルの復元検証のみ実行")
+    parser.add_argument(
+        "--verify-only",
+        type=str,
+        help="バックアップの作成をスキップし、指定バックアップファイルの復元検証のみ実行",
+    )
     args = parser.parse_args()
 
     try:

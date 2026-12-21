@@ -1,9 +1,11 @@
 """Global test configuration and fixtures."""
+
 from __future__ import annotations
 
 import os
 import tempfile
 from pathlib import Path
+
 import pytest
 
 # pytest-xdist のワーカーごとに独立した SQLite DB ファイルを割り当て
@@ -29,7 +31,9 @@ if "HOIKUICT_DATABASE_URL" not in os.environ or (
 from cache_service import invalidate_all_caches
 
 # ワーカー開始時の HOIKUICT_* 環境変数スナップショット（テスト間の環境変数汚染を防止）
-_INITIAL_HOIKUICT_ENV = {k: v for k, v in os.environ.items() if k.startswith("HOIKUICT_")}
+_INITIAL_HOIKUICT_ENV = {
+    k: v for k, v in os.environ.items() if k.startswith("HOIKUICT_")
+}
 
 
 def _restore_test_environment() -> None:
@@ -54,6 +58,7 @@ def pytest_sessionstart(session):
     """各テストワーカーの起動時に DB スキーマを自動初期化"""
     del session
     from database import create_db_and_tables
+
     create_db_and_tables()
 
 
@@ -71,6 +76,7 @@ def pytest_sessionfinish(session, exitstatus):
     del session, exitstatus
     try:
         from database import engine
+
         engine.dispose()
     except Exception:
         pass

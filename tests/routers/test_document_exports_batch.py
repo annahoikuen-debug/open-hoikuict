@@ -45,7 +45,9 @@ class DocumentExportsBatchTests(unittest.TestCase):
                 self.classroom_ids.append(c.id)
                 self.classroom_names.append(c.name)
 
-        authenticate_mock_staff(self.client, role=Role.ADMIN, user_id=self.admin_user_id)
+        authenticate_mock_staff(
+            self.client, role=Role.ADMIN, user_id=self.admin_user_id
+        )
 
     def test_batch_export_requires_permission(self):
         """帳票出力権限のない一般スタッフはアクセス拒否（403）されること。"""
@@ -72,9 +74,13 @@ class DocumentExportsBatchTests(unittest.TestCase):
 
     def test_batch_export_success_zip(self):
         """複数クラスを選択して月案一括ZIPが正しくダウンロードでき、ログに記録されること。"""
-        params = [("month", "2026-11")] + [("classroom_ids", cid) for cid in self.classroom_ids]
+        params = [("month", "2026-11")] + [
+            ("classroom_ids", cid) for cid in self.classroom_ids
+        ]
 
-        resp = self.client.get("/document-exports/download/monthly-class-batch", params=params)
+        resp = self.client.get(
+            "/document-exports/download/monthly-class-batch", params=params
+        )
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.headers.get("content-type"), "application/zip")
         self.assertIn("attachment;", resp.headers.get("content-disposition", ""))

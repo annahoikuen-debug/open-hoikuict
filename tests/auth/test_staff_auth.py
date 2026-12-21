@@ -3,15 +3,16 @@ import unittest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
+import database
+import routers.staff_auth as staff_auth_module
 from auth import (
     MOCK_CALENDAR_USER_COOKIE,
     MOCK_CHILD_RECORDS_PERMISSION_COOKIE,
     MOCK_ROLE_COOKIE,
     MOCK_STAFF_NAME_COOKIE,
 )
-import database
 from models import (
     USER_SOURCE_LOCAL_SAMPLE,
     USER_SOURCE_MANUAL,
@@ -22,7 +23,6 @@ from models import (
     StaffPermissionChangeLog,
     User,
 )
-import routers.staff_auth as staff_auth_module
 from testing_helpers import configure_test_environment
 
 
@@ -44,7 +44,9 @@ class StaffAuthRouterTests(unittest.TestCase):
             with Session(self.engine) as session:
                 yield session
 
-        self.app.dependency_overrides[staff_auth_module.get_session] = override_get_session
+        self.app.dependency_overrides[staff_auth_module.get_session] = (
+            override_get_session
+        )
         self.client = TestClient(self.app)
 
         with Session(self.engine) as session:
@@ -98,7 +100,9 @@ class StaffAuthRouterTests(unittest.TestCase):
         self.assertIn("職員ログイン", response.text)
         self.assertIn("未ログイン", response.text)
         self.assertIn("職員を選択する", response.text)
-        self.assertLess(response.text.index("職員を選択する"), response.text.index("基本業務"))
+        self.assertLess(
+            response.text.index("職員を選択する"), response.text.index("基本業務")
+        )
         self.assertIn("園長", response.text)
         self.assertIn("早番パート", response.text)
         self.assertIn("外部確認用", response.text)
@@ -179,7 +183,10 @@ class StaffAuthRouterTests(unittest.TestCase):
         login_page = self.client.get("/staff/login")
         self.assertEqual(login_page.status_code, 200)
         self.assertIn("未ログイン", login_page.text)
-        self.assertNotIn("ログイン中</p>\n          <p class=\"mt-2 text-base font-semibold\">園長", login_page.text)
+        self.assertNotIn(
+            'ログイン中</p>\n          <p class="mt-2 text-base font-semibold">園長',
+            login_page.text,
+        )
 
     def test_default_login_and_logout_return_to_portal_home(self):
         login_response = self.client.post(
@@ -221,7 +228,12 @@ class StaffAuthRouterTests(unittest.TestCase):
         self.assertIn("遅番パート", names)
         office = next(user for user in staff_users if user.display_name == "事務")
         self.assertTrue(office.can_manage_child_records)
-        self.assertTrue(all(user.provisioning_source == USER_SOURCE_LOCAL_SAMPLE for user in staff_users))
+        self.assertTrue(
+            all(
+                user.provisioning_source == USER_SOURCE_LOCAL_SAMPLE
+                for user in staff_users
+            )
+        )
 
     def test_seed_calendar_data_skips_local_staff_when_web_demo_users_exist(self):
         with Session(self.engine) as session:
@@ -297,7 +309,9 @@ class StaffAuthRouterTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 303)
         with Session(self.engine) as session:
-            user = session.exec(select(User).where(User.email == "records@example.com")).first()
+            user = session.exec(
+                select(User).where(User.email == "records@example.com")
+            ).first()
         self.assertIsNotNone(user)
         self.assertEqual(
             response.headers["location"],
@@ -385,7 +399,9 @@ class StaffAuthRouterTests(unittest.TestCase):
             {log.permission_key for log in logs},
             {"can_manage_child_records", "can_manage_billing_accounts"},
         )
-        self.assertTrue(all(log.changed_by_user_id == self.principal_id for log in logs))
+        self.assertTrue(
+            all(log.changed_by_user_id == self.principal_id for log in logs)
+        )
 
     def test_view_only_role_clears_business_permissions(self):
         with Session(self.engine) as session:
@@ -443,9 +459,7 @@ class StaffAuthRouterTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 303)
 
-        page = self.client.get(
-            f"/staff/users/{self.principal_id}/authentication"
-        )
+        page = self.client.get(f"/staff/users/{self.principal_id}/authentication")
         reset = self.client.post(
             f"/staff/users/{self.principal_id}/authentication/reset",
             data={"reason": "不正な操作"},
@@ -486,7 +500,9 @@ class StaffAuthRouterTests(unittest.TestCase):
                 )
             ).one()
         self.assertEqual(assignment.classroom_id, classroom_id)
-        self.assertEqual(assignment.assignment_role, StaffClassroomAssignmentRole.primary)
+        self.assertEqual(
+            assignment.assignment_role, StaffClassroomAssignmentRole.primary
+        )
         self.assertTrue(assignment.is_primary)
 
         page = self.client.get(f"/staff/users/{self.principal_id}/classrooms")

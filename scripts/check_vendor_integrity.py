@@ -51,7 +51,10 @@ def main() -> None:
     ]
 
     if missing_in_vendor or extra_in_vendor or mismatched:
-        print(f"[INTEGRITY FAILED] Discrepancies detected against manifest (commit: {source_commit}):", file=sys.stderr)
+        print(
+            f"[INTEGRITY FAILED] Discrepancies detected against manifest (commit: {source_commit}):",
+            file=sys.stderr,
+        )
         if missing_in_vendor:
             print(f"  Missing: {sorted(missing_in_vendor)}", file=sys.stderr)
         if extra_in_vendor:
@@ -60,10 +63,11 @@ def main() -> None:
             print(f"  Hash mismatch: {sorted(mismatched)}", file=sys.stderr)
         sys.exit(1)
 
-    print(f"[INTEGRITY SUCCESS] All {len(actual_files)} files match manifest (commit: {source_commit}).")
+    print(
+        f"[INTEGRITY SUCCESS] All {len(actual_files)} files match manifest (commit: {source_commit})."
+    )
     sys.exit(0)
 
 
 if __name__ == "__main__":
     main()
-

@@ -14,8 +14,8 @@ from uuid import UUID
 
 from models.organization import DEFAULT_FACILITY_ID, DEFAULT_ORGANIZATION_ID
 
-_current_organization_id: contextvars.ContextVar[Optional[UUID]] = contextvars.ContextVar(
-    "current_organization_id", default=None
+_current_organization_id: contextvars.ContextVar[Optional[UUID]] = (
+    contextvars.ContextVar("current_organization_id", default=None)
 )
 _current_facility_id: contextvars.ContextVar[Optional[UUID]] = contextvars.ContextVar(
     "current_facility_id", default=None
@@ -45,7 +45,7 @@ def set_tenant_context(
 
 
 def reset_tenant_context(
-    tokens: tuple[contextvars.Token[Optional[UUID]], contextvars.Token[Optional[UUID]]]
+    tokens: tuple[contextvars.Token[Optional[UUID]], contextvars.Token[Optional[UUID]]],
 ) -> None:
     """コンテキスト変数をトークンに基づき元に戻す。"""
     t_org, t_fac = tokens

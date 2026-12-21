@@ -37,7 +37,6 @@ from zengin_service import (
     validate_zengin_c_chars,
 )
 
-
 # ---------------------------------------------------------------------------
 # 延長保育料計算
 # ---------------------------------------------------------------------------
@@ -117,7 +116,7 @@ def test_calculate_charge_daily_cap():
 def test_validate_fee_rule_valid():
     """正しい料金ルールはバリデーションエラーを返さないこと。"""
     from sqlalchemy.pool import StaticPool
-    from sqlmodel import SQLModel, Session, create_engine
+    from sqlmodel import Session, SQLModel, create_engine
 
     engine = create_engine(
         "sqlite://",
@@ -144,7 +143,7 @@ def test_validate_fee_rule_valid():
 def test_validate_fee_rule_invalid_grace():
     """猶予時間が 0-120 範囲外の場合はエラーとなること。"""
     from sqlalchemy.pool import StaticPool
-    from sqlmodel import SQLModel, Session, create_engine
+    from sqlmodel import Session, SQLModel, create_engine
 
     engine = create_engine(
         "sqlite://",

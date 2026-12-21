@@ -3,8 +3,10 @@
 職員が有給申請 → 園長承認 → 対象週のシフト自動計算実行 →
 該当職員の対象日が「公休（OFF）」として割り当てられる一連の流れを検証する。
 """
+
 from datetime import date
 from uuid import uuid4
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
@@ -31,6 +33,7 @@ def client():
 
 def test_paid_leave_results_in_off_slot_in_generated_shift(client):
     from database import create_db_and_tables
+
     create_db_and_tables()
 
     # 1. ユーザー作成
@@ -95,7 +98,9 @@ def test_paid_leave_results_in_off_slot_in_generated_shift(client):
 
     # 2. 有給申請（2026-11-04）: 一般職員として申請
     target_leave_date = date(2026, 11, 4)
-    staff_principal = StaffUser(role=Role.CAN_EDIT, name="有給テスト職員", user_id=user_id)
+    staff_principal = StaffUser(
+        role=Role.CAN_EDIT, name="有給テスト職員", user_id=user_id
+    )
     app.dependency_overrides[get_current_staff_user] = lambda: staff_principal
 
     try:
@@ -142,6 +147,7 @@ def test_paid_leave_results_in_off_slot_in_generated_shift(client):
 
     # 4. 対象月（2026-11）のシフトプランを作成
     from shift_schedule.db_models import ShiftSolveJobs
+
     with Session(engine) as session:
         repo = SqlModelShiftRepository(session)
         plan = ShiftPlans(
@@ -170,15 +176,22 @@ def test_paid_leave_results_in_off_slot_in_generated_shift(client):
     with Session(engine) as session:
         repo = SqlModelShiftRepository(session)
         job = repo.get_job(job_id)
-        assert job is not None and job.status != "failed", f"求解ジョブが失敗しました: {job.error_message if job else 'none'}"
+        assert job is not None and job.status != "failed", (
+            f"求解ジョブが失敗しました: {job.error_message if job else 'none'}"
+        )
         cells = repo.list_plan_cells(plan_id)
         target_uids = {user_id.hex, str(user_id)}
         staff_cells_on_leave_day = [
-            c for c in cells
+            c
+            for c in cells
             if c.staff_user_id in target_uids and c.target_date == target_leave_date
         ]
 
-        assert len(staff_cells_on_leave_day) > 0, "求解結果に該当日のセルが生成されていること"
+        assert len(staff_cells_on_leave_day) > 0, (
+            "求解結果に該当日のセルが生成されていること"
+        )
         for c in staff_cells_on_leave_day:
             # shiftai の CellState.OFF は 'OFF'
-            assert c.cell_state == "OFF", f"有給申請日 {c.target_date} {c.slot_label} は OFF でなければならないが {c.cell_state}"
+            assert c.cell_state == "OFF", (
+                f"有給申請日 {c.target_date} {c.slot_label} は OFF でなければならないが {c.cell_state}"
+            )

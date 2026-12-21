@@ -40,12 +40,15 @@ def core(rust_core):
 
 
 def _boom(*_args, **_kwargs):
-    raise AssertionError("Python フォールバックが呼ばれました（Rust を経由していません）")
+    raise AssertionError(
+        "Python フォールバックが呼ばれました（Rust を経由していません）"
+    )
 
 
 # ---------------------------------------------------------------------------
 # 全銀レコード
 # ---------------------------------------------------------------------------
+
 
 def test_call_str_fn_returns_raw_120_char_records(core):
     end = rust_core_bridge.call_str_fn("zengin_build_end_json", {})
@@ -53,8 +56,12 @@ def test_call_str_fn_returns_raw_120_char_records(core):
     trailer = rust_core_bridge.call_str_fn(
         "zengin_build_trailer_json",
         {
-            "total_count": 2, "total_amount": 3000, "paid_count": 1,
-            "paid_amount": 1000, "failed_count": 1, "failed_amount": 2000,
+            "total_count": 2,
+            "total_amount": 3000,
+            "paid_count": 1,
+            "paid_amount": 1000,
+            "failed_count": 1,
+            "failed_amount": 2000,
         },
     )
     assert isinstance(trailer, str) and len(trailer) == 120 and trailer.startswith("8")
@@ -86,19 +93,30 @@ def test_zengin_trailer_and_end_use_rust_and_match_python(core, monkeypatch):
 
 def test_zengin_header_and_data_use_rust_and_match_python(core, monkeypatch):
     settings = {
-        "file_encoding": "cp932", "code_type": "0", "collector_code": "1234567890",
-        "collector_name_kana": "ﾎｲｸｴﾝ", "withdrawal_bank_code": "0001",
-        "withdrawal_bank_name_kana": "ﾃｽﾄｷﾞﾝｺｳ", "withdrawal_branch_code": "001",
-        "withdrawal_branch_name_kana": "ﾎﾝﾃﾝ", "collector_account_type": "1",
+        "file_encoding": "cp932",
+        "code_type": "0",
+        "collector_code": "1234567890",
+        "collector_name_kana": "ﾎｲｸｴﾝ",
+        "withdrawal_bank_code": "0001",
+        "withdrawal_bank_name_kana": "ﾃｽﾄｷﾞﾝｺｳ",
+        "withdrawal_branch_code": "001",
+        "withdrawal_branch_name_kana": "ﾎﾝﾃﾝ",
+        "collector_account_type": "1",
         "collector_account_number": "1234567",
     }
 
     class _Line:
         amount = 1500
         bank_snapshot = {
-            "bank_code": "0005", "bank_name_kana": "ﾃｽﾄ", "branch_code": "123",
-            "branch_name_kana": "ｼﾃﾝ", "account_type": "1", "account_number": "7654321",
-            "account_holder_kana": "ﾔﾏﾀﾞ ﾀﾛｳ", "new_code": "0", "customer_number": "42",
+            "bank_code": "0005",
+            "bank_name_kana": "ﾃｽﾄ",
+            "branch_code": "123",
+            "branch_name_kana": "ｼﾃﾝ",
+            "account_type": "1",
+            "account_number": "7654321",
+            "account_holder_kana": "ﾔﾏﾀﾞ ﾀﾛｳ",
+            "new_code": "0",
+            "customer_number": "42",
         }
 
     with monkeypatch.context() as m:
@@ -116,8 +134,9 @@ def test_zengin_header_and_data_use_rust_and_match_python(core, monkeypatch):
 # 文例取り込み（bunrei.py）
 # ---------------------------------------------------------------------------
 
+
 def test_bunrei_csv_rows_use_rust_and_match_python(core, monkeypatch):
-    content = "項目,文例\r\n月案,\"カンマ,入り\"\r\n\r\n年案,通常\r\n".encode("utf-8-sig")
+    content = '項目,文例\r\n月案,"カンマ,入り"\r\n\r\n年案,通常\r\n'.encode("utf-8-sig")
     with monkeypatch.context() as m:
         m.setattr(bunrei, "_get_rust_core", lambda: None)
         expected = bunrei._read_csv_rows(content)
@@ -130,7 +149,7 @@ def test_bunrei_csv_rows_use_rust_and_match_python(core, monkeypatch):
 
 
 def test_bunrei_build_and_read_xlsx_use_rust(core, monkeypatch):
-    rows = [["項目", "文例"], ["月案", "<特殊> & \"引用\""], ["年案", ""]]
+    rows = [["項目", "文例"], ["月案", '<特殊> & "引用"'], ["年案", ""]]
     with monkeypatch.context() as m:
         m.setattr(bunrei, "_get_rust_core", lambda: None)
         py_bytes = bunrei._build_xlsx(rows)

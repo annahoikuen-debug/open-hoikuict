@@ -6,13 +6,12 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
+import routers.staff_rooms as staff_rooms_module
 from auth import Role, StaffUser
 from models import Classroom, Message, MessageAttachment
 from time_utils import utc_now
-import routers.staff_rooms as staff_rooms_module
-
 
 PNG_BYTES = (
     b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
@@ -42,8 +41,12 @@ class StaffRoomRouterTests(unittest.TestCase):
         def override_get_current_staff_user():
             return self.current_user
 
-        self.app.dependency_overrides[staff_rooms_module.get_session] = override_get_session
-        self.app.dependency_overrides[staff_rooms_module.get_current_staff_user] = override_get_current_staff_user
+        self.app.dependency_overrides[staff_rooms_module.get_session] = (
+            override_get_session
+        )
+        self.app.dependency_overrides[staff_rooms_module.get_current_staff_user] = (
+            override_get_current_staff_user
+        )
 
         self.original_upload_root = staff_rooms_module.MESSAGE_UPLOAD_ROOT
         self.upload_root = Path("test_uploads") / self._testMethodName
@@ -97,8 +100,14 @@ class StaffRoomRouterTests(unittest.TestCase):
             return message.id
 
     def test_timeline_shows_parent_messages_from_multiple_rooms_on_one_screen(self):
-        parent_message_id = self._create_message(room_id=self.room_a_id, body="親メッセージ")
-        self._create_message(room_id=self.room_a_id, body="返信は一覧に出さない", parent_message_id=parent_message_id)
+        parent_message_id = self._create_message(
+            room_id=self.room_a_id, body="親メッセージ"
+        )
+        self._create_message(
+            room_id=self.room_a_id,
+            body="返信は一覧に出さない",
+            parent_message_id=parent_message_id,
+        )
         self._create_message(room_id=self.room_b_id, body="別ルームの親メッセージ")
 
         response = self.client.get("/staff-rooms/")
@@ -117,11 +126,11 @@ class StaffRoomRouterTests(unittest.TestCase):
         self.assertNotIn("りす組", response.text)
         self.assertIn("新規メッセージを書く", response.text)
         self.assertIn('id="staff-sidebar"', response.text)
-        self.assertIn('data-sidebar-open', response.text)
-        self.assertIn('/children', response.text)
-        self.assertIn('/staff-rooms/', response.text)
+        self.assertIn("data-sidebar-open", response.text)
+        self.assertIn("/children", response.text)
+        self.assertIn("/staff-rooms/", response.text)
         self.assertIn("未ログイン", response.text)
-        self.assertNotIn('/staff/logout', response.text)
+        self.assertNotIn("/staff/logout", response.text)
         self.assertIn('hx-get="/staff-rooms/partials/timeline"', response.text)
         self.assertIn('hx-trigger="every 5s"', response.text)
 
@@ -130,14 +139,18 @@ class StaffRoomRouterTests(unittest.TestCase):
         self.assertEqual(first_response.status_code, 200)
         self.assertIn("まだ親メッセージはありません。", first_response.text)
 
-        self._create_message(room_id=self.room_a_id, body="あとから追加された親メッセージ")
+        self._create_message(
+            room_id=self.room_a_id, body="あとから追加された親メッセージ"
+        )
 
         second_response = self.client.get("/staff-rooms/partials/timeline")
         self.assertEqual(second_response.status_code, 200)
         self.assertIn("あとから追加された親メッセージ", second_response.text)
 
     def test_thread_reply_post_binds_to_parent_and_saves_attachments(self):
-        parent_message_id = self._create_message(room_id=self.room_a_id, body="親メッセージ")
+        parent_message_id = self._create_message(
+            room_id=self.room_a_id, body="親メッセージ"
+        )
         existing_reply_id = self._create_message(
             room_id=self.room_a_id,
             body="既存返信",
@@ -161,7 +174,10 @@ class StaffRoomRouterTests(unittest.TestCase):
         self.assertIn('data-reply-level="medium"', response.text)
         self.assertIn("from-indigo-100", response.text)
         self.assertIn('hx-swap-oob="outerHTML"', response.text)
-        self.assertIn('hx-trigger="every 5s[!(document.activeElement && document.activeElement.closest(\'#thread-panel form\'))]"', response.text)
+        self.assertIn(
+            "hx-trigger=\"every 5s[!(document.activeElement && document.activeElement.closest('#thread-panel form'))]\"",
+            response.text,
+        )
         self.assertIn("object-contain", response.text)
         self.assertIn("max-h-full max-w-full", response.text)
 
@@ -173,7 +189,9 @@ class StaffRoomRouterTests(unittest.TestCase):
             ).all()
             latest_reply = replies[-1]
             attachments = session.exec(
-                select(MessageAttachment).where(MessageAttachment.message_id == latest_reply.id)
+                select(MessageAttachment).where(
+                    MessageAttachment.message_id == latest_reply.id
+                )
             ).all()
 
         self.assertEqual(latest_reply.parent_message_id, parent_message_id)
@@ -182,7 +200,9 @@ class StaffRoomRouterTests(unittest.TestCase):
         self.assertEqual(sum(1 for attachment in attachments if attachment.is_image), 1)
 
         first_attachment = attachments[0]
-        download_response = self.client.get(f"/staff-rooms/attachments/{first_attachment.id}")
+        download_response = self.client.get(
+            f"/staff-rooms/attachments/{first_attachment.id}"
+        )
         self.assertEqual(download_response.status_code, 200)
         self.assertEqual(download_response.content, b"thread note")
 
@@ -211,10 +231,16 @@ class StaffRoomRouterTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertIn("このメッセージは削除されました。", response.text)
-        self.assertLess(response.text.index("最初の返信"), response.text.index("次の返信"))
+        self.assertLess(
+            response.text.index("最初の返信"), response.text.index("次の返信")
+        )
 
-    def test_legacy_room_url_redirects_to_single_timeline_and_missing_parent_is_404(self):
-        legacy_response = self.client.get(f"/staff-rooms/{self.room_a_id}", follow_redirects=False)
+    def test_legacy_room_url_redirects_to_single_timeline_and_missing_parent_is_404(
+        self,
+    ):
+        legacy_response = self.client.get(
+            f"/staff-rooms/{self.room_a_id}", follow_redirects=False
+        )
         missing_response = self.client.get("/staff-rooms/threads/9999")
 
         self.assertEqual(legacy_response.status_code, 303)
@@ -222,7 +248,9 @@ class StaffRoomRouterTests(unittest.TestCase):
         self.assertEqual(missing_response.status_code, 404)
 
     def test_view_only_staff_can_view_but_cannot_post(self):
-        parent_message_id = self._create_message(room_id=self.room_a_id, body="親メッセージ")
+        parent_message_id = self._create_message(
+            room_id=self.room_a_id, body="親メッセージ"
+        )
         self.current_user = StaffUser(role=Role.VIEW_ONLY, name="閲覧スタッフ")
 
         room_response = self.client.get("/staff-rooms/")

@@ -7,6 +7,7 @@ Webサーバー本体（FastAPI）とサーバーレスコンテナ間の型安�
 from __future__ import annotations
 
 from typing import Optional
+
 from pydantic import BaseModel, Field
 
 
@@ -16,10 +17,18 @@ class FacilityConfigSchema(BaseModel):
     opening_time: str = Field(default="07:00", description="開所時刻 (HH:MM)")
     closing_time: str = Field(default="19:00", description="閉所時刻 (HH:MM)")
     granularity_min: int = Field(default=30, description="スロット刻み（分）")
-    eleven_hour_rule: bool = Field(default=True, description="開所11時間超の常時2名以上配置ルール適用")
-    min_staff_present: int = Field(default=2, description="保育時間帯の常時最低配置人数")
-    closed_days: list[str] = Field(default_factory=list, description="休園日 (YYYY-MM-DD)")
-    holiday_dates: list[str] = Field(default_factory=list, description="祝日 (YYYY-MM-DD)")
+    eleven_hour_rule: bool = Field(
+        default=True, description="開所11時間超の常時2名以上配置ルール適用"
+    )
+    min_staff_present: int = Field(
+        default=2, description="保育時間帯の常時最低配置人数"
+    )
+    closed_days: list[str] = Field(
+        default_factory=list, description="休園日 (YYYY-MM-DD)"
+    )
+    holiday_dates: list[str] = Field(
+        default_factory=list, description="祝日 (YYYY-MM-DD)"
+    )
 
 
 class ChildPlanSchema(BaseModel):
@@ -42,13 +51,17 @@ class StaffItemSchema(BaseModel):
 
     staff_id: str = Field(description="職員ID（文字列）")
     name: str = Field(description="職員氏名")
-    employment_type: str = Field(default="FULL_TIME", description="FULL_TIME / PART_TIME")
+    employment_type: str = Field(
+        default="FULL_TIME", description="FULL_TIME / PART_TIME"
+    )
     is_qualified: bool = Field(default=True, description="保育士資格の有無")
     weekly_contract_hours: float = Field(default=40.0, description="週契約労働時間")
     max_consecutive_days: int = Field(default=5, description="連続勤務日数上限")
     can_work_early: bool = Field(default=True, description="早番可能か")
     can_work_late: bool = Field(default=True, description="遅番可能か")
-    unavailable_dates: list[str] = Field(default_factory=list, description="希望休・有給・不可日 (YYYY-MM-DD)")
+    unavailable_dates: list[str] = Field(
+        default_factory=list, description="希望休・有給・不可日 (YYYY-MM-DD)"
+    )
 
 
 class ShiftSlotSchema(BaseModel):
@@ -70,7 +83,9 @@ class SolverOptionsSchema(BaseModel):
 
     time_limit_sec: int = Field(default=30, description="最大計算時間上限（秒）")
     solver_name: Optional[str] = Field(default="highs", description="highs または cbc")
-    allow_shortfall: bool = Field(default=True, description="過剰制約計画（不足許容・ペナルティ最小化）の有効化")
+    allow_shortfall: bool = Field(
+        default=True, description="過剰制約計画（不足許容・ペナルティ最小化）の有効化"
+    )
     parallel_workers: int = Field(default=1, description="並行ソルバープロセス数")
 
 
@@ -79,7 +94,9 @@ class ShiftSolveRequest(BaseModel):
 
     facility_id: str | int = Field(default=1, description="施設ID")
     target_month: str = Field(description="対象年月 (YYYY-MM)")
-    staffing_standard_key: str = Field(default="全国基準（厚労省）", description="配置基準プリセットキー")
+    staffing_standard_key: str = Field(
+        default="全国基準（厚労省）", description="配置基準プリセットキー"
+    )
     facility_config: FacilityConfigSchema = Field(default_factory=FacilityConfigSchema)
     children: list[ChildPlanSchema] = Field(
         default_factory=list,
@@ -105,7 +122,9 @@ class ScoreReportSchema(BaseModel):
     """Hard/Medium/Soft 3階層スコア"""
 
     hard: int = Field(default=0, description="法定・就業規則違反ペナルティ（0が必須）")
-    medium: int = Field(default=0, description="配置不足コマ数ペナルティ（0が理想、不足時は最小化）")
+    medium: int = Field(
+        default=0, description="配置不足コマ数ペナルティ（0が理想、不足時は最小化）"
+    )
     soft: int = Field(default=0, description="希望休・公平性スコア")
 
 
@@ -114,22 +133,30 @@ class ComplianceReportSchema(BaseModel):
 
     coverage_ratio: float = Field(default=1.0, description="配置充足率 (0.0〜1.0)")
     shortfall_hours: float = Field(default=0.0, description="不足延べ時間（時間）")
-    labor_standards_violations: list[str] = Field(default_factory=list, description="労基法違反メッセージ一覧")
+    labor_standards_violations: list[str] = Field(
+        default_factory=list, description="労基法違反メッセージ一覧"
+    )
 
 
 class ShiftSolveResponse(BaseModel):
     """サーバーレス求解レスポンス"""
 
-    status: str = Field(description="SUCCESS / FEASIBLE / INFEASIBLE / TIMEOUT / FAILED")
+    status: str = Field(
+        description="SUCCESS / FEASIBLE / INFEASIBLE / TIMEOUT / FAILED"
+    )
     elapsed_sec: float = Field(description="求解所要時間（秒）")
     score: ScoreReportSchema = Field(default_factory=ScoreReportSchema)
     schedule_matrix: dict[str, dict[str, ShiftSlotSchema]] = Field(
         default_factory=dict,
         description="確定シフトマトリクス (staff_id -> date -> ShiftSlotSchema)",
     )
-    compliance_report: ComplianceReportSchema = Field(default_factory=ComplianceReportSchema)
+    compliance_report: ComplianceReportSchema = Field(
+        default_factory=ComplianceReportSchema
+    )
     actionable_suggestions: list[str] = Field(
         default_factory=list,
         description="過剰制約時の自然言語処方箋（パート延長、出勤打診等）",
     )
-    error_message: Optional[str] = Field(default=None, description="エラー時の詳細メッセージ")
+    error_message: Optional[str] = Field(
+        default=None, description="エラー時の詳細メッセージ"
+    )

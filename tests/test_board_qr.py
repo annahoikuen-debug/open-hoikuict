@@ -1,4 +1,5 @@
 """掲示板QRコード（施設掲示・年度内固定・併用型）のテスト。"""
+
 from __future__ import annotations
 
 import os
@@ -107,10 +108,16 @@ class TestBoardQR(unittest.TestCase):
             session.add_all([self.child1, self.child2, self.other_child])
             session.flush()
 
-            session.add_all([
-                ParentChildLink(parent_account_id=self.parent.id, child_id=self.child1.id),
-                ParentChildLink(parent_account_id=self.parent.id, child_id=self.child2.id),
-            ])
+            session.add_all(
+                [
+                    ParentChildLink(
+                        parent_account_id=self.parent.id, child_id=self.child1.id
+                    ),
+                    ParentChildLink(
+                        parent_account_id=self.parent.id, child_id=self.child2.id
+                    ),
+                ]
+            )
             session.commit()
 
             self.admin_id = self.admin.id
@@ -141,10 +148,11 @@ class TestBoardQR(unittest.TestCase):
 
     def test_admin_board_qr_management_and_parent_checkin_flow(self):
         from fastapi.testclient import TestClient
-        from main import app
-        from database import get_session
+
         from auth import MOCK_PARENT_ACCOUNT_COOKIE, get_current_staff_user
         from csrf import CSRF_COOKIE_NAME, generate_csrf_token
+        from database import get_session
+        from main import app
 
         old_mock_env = os.environ.get("HOIKUICT_ENABLE_MOCK_AUTH")
         os.environ["HOIKUICT_ENABLE_MOCK_AUTH"] = "1"
@@ -155,6 +163,7 @@ class TestBoardQR(unittest.TestCase):
 
         def _override_staff():
             from types import SimpleNamespace
+
             return SimpleNamespace(
                 user_id=self.admin_id,
                 email="admin@example.com",
@@ -185,9 +194,13 @@ class TestBoardQR(unittest.TestCase):
 
             # 2. 未ログイン保護者はログイン画面へリダイレクト（元のURLを保持）
             anon_client = TestClient(app)
-            anon_res = anon_client.get(f"/parent-portal/board-check-in?t={token_v1}", follow_redirects=False)
+            anon_res = anon_client.get(
+                f"/parent-portal/board-check-in?t={token_v1}", follow_redirects=False
+            )
             self.assertEqual(anon_res.status_code, 303)
-            self.assertIn("/parent-portal/login?redirect=", anon_res.headers["location"])
+            self.assertIn(
+                "/parent-portal/login?redirect=", anon_res.headers["location"]
+            )
 
             # 3. ログイン済み保護者が確認画面を開く
             parent_client = TestClient(
@@ -197,7 +210,9 @@ class TestBoardQR(unittest.TestCase):
                     CSRF_COOKIE_NAME: csrf_token,
                 },
             )
-            checkin_get = parent_client.get(f"/parent-portal/board-check-in?t={token_v1}")
+            checkin_get = parent_client.get(
+                f"/parent-portal/board-check-in?t={token_v1}"
+            )
             self.assertEqual(checkin_get.status_code, 200)
             self.assertIn("田中 陽葵", checkin_get.text)
             self.assertIn("田中 湊", checkin_get.text)
@@ -208,7 +223,11 @@ class TestBoardQR(unittest.TestCase):
                 data={
                     "t": token_v1,
                     "action": "check_in",
-                    "child_ids": [str(self.child1_id), str(self.child2_id), str(self.other_child_id)],
+                    "child_ids": [
+                        str(self.child1_id),
+                        str(self.child2_id),
+                        str(self.other_child_id),
+                    ],
                     "csrf_token": csrf_token,
                 },
                 headers={"X-CSRF-Token": csrf_token},
@@ -218,9 +237,21 @@ class TestBoardQR(unittest.TestCase):
             self.assertIn("2名分の打刻を記録しました", checkin_post.text)
 
             with Session(self.engine) as s:
-                r1 = s.exec(select(AttendanceRecord).where(AttendanceRecord.child_id == self.child1_id)).first()
-                r2 = s.exec(select(AttendanceRecord).where(AttendanceRecord.child_id == self.child2_id)).first()
-                r_other = s.exec(select(AttendanceRecord).where(AttendanceRecord.child_id == self.other_child_id)).first()
+                r1 = s.exec(
+                    select(AttendanceRecord).where(
+                        AttendanceRecord.child_id == self.child1_id
+                    )
+                ).first()
+                r2 = s.exec(
+                    select(AttendanceRecord).where(
+                        AttendanceRecord.child_id == self.child2_id
+                    )
+                ).first()
+                r_other = s.exec(
+                    select(AttendanceRecord).where(
+                        AttendanceRecord.child_id == self.other_child_id
+                    )
+                ).first()
                 self.assertIsNotNone(r1.check_in_at)
                 self.assertIsNotNone(r2.check_in_at)
                 self.assertIsNone(r_other)
@@ -239,7 +270,9 @@ class TestBoardQR(unittest.TestCase):
                 fs = s.get(FacilitySettings, 1)
                 self.assertEqual(fs.board_qr_version, 2)
 
-            old_qr_res = parent_client.get(f"/parent-portal/board-check-in?t={token_v1}")
+            old_qr_res = parent_client.get(
+                f"/parent-portal/board-check-in?t={token_v1}"
+            )
             self.assertEqual(old_qr_res.status_code, 400)
             self.assertIn("再発行により無効", old_qr_res.text)
 
@@ -267,7 +300,9 @@ class TestBoardQR(unittest.TestCase):
                 follow_redirects=False,
             )
             self.assertEqual(toggle_res.status_code, 303)
-            stopped_res = parent_client.get(f"/parent-portal/board-check-in?t={token_v2}")
+            stopped_res = parent_client.get(
+                f"/parent-portal/board-check-in?t={token_v2}"
+            )
             self.assertEqual(stopped_res.status_code, 400)
             self.assertIn("停止中", stopped_res.text)
         finally:

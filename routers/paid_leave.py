@@ -28,7 +28,9 @@ def list_paid_leave(
 
     # 1. 職員の有給台帳取得
     leave_records = session.exec(
-        select(StaffPaidLeave).where(StaffPaidLeave.staff_user_id == current_user.user_id)
+        select(StaffPaidLeave).where(
+            StaffPaidLeave.staff_user_id == current_user.user_id
+        )
     ).all()
     total_granted = sum(r.granted_days for r in leave_records)
     total_used = sum(r.used_days for r in leave_records)
@@ -38,7 +40,9 @@ def list_paid_leave(
     if current_user.is_admin:
         # 管理者は全職員の申請を確認可能
         requests = session.exec(
-            select(StaffPaidLeaveRequest).order_by(StaffPaidLeaveRequest.applied_at.desc())
+            select(StaffPaidLeaveRequest).order_by(
+                StaffPaidLeaveRequest.applied_at.desc()
+            )
         ).all()
     else:
         requests = session.exec(
@@ -78,14 +82,20 @@ def apply_paid_leave(
     try:
         parsed_date = date.fromisoformat(target_date.strip())
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail="日付形式が不正です (YYYY-MM-DD)") from exc
+        raise HTTPException(
+            status_code=422, detail="日付形式が不正です (YYYY-MM-DD)"
+        ) from exc
 
     if days <= 0 or days > 30:
-        raise HTTPException(status_code=422, detail="日数は0より大きく30日以内で指定してください")
+        raise HTTPException(
+            status_code=422, detail="日数は0より大きく30日以内で指定してください"
+        )
 
     # 有給残日数の上限チェック
     leave_records = session.exec(
-        select(StaffPaidLeave).where(StaffPaidLeave.staff_user_id == current_user.user_id)
+        select(StaffPaidLeave).where(
+            StaffPaidLeave.staff_user_id == current_user.user_id
+        )
     ).all()
     total_granted = sum(r.granted_days for r in leave_records)
     total_used = sum(r.used_days for r in leave_records)
@@ -134,7 +144,9 @@ def approve_paid_leave(
         .order_by(StaffPaidLeave.expires_on.asc())
     ).all()
 
-    total_available = sum(l.granted_days - l.used_days for l in leaves if l.granted_days > l.used_days)
+    total_available = sum(
+        l.granted_days - l.used_days for l in leaves if l.granted_days > l.used_days
+    )
     if total_available < req.days:
         raise HTTPException(
             status_code=400,

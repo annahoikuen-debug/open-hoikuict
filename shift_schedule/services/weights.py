@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import logging
 from typing import Any
-from sqlmodel import Session, select
 
 from shiftai.constraints import ConstraintRegistry
 from shiftai.domain import ObjectiveWeights
+from sqlmodel import Session, select
+
 from shift_schedule.db_models import ShiftFacilityConstraintWeights, ShiftPlanningAudits
 
 logger = logging.getLogger(__name__)
@@ -38,7 +39,9 @@ CONSTRAINT_ID_TO_WEIGHT_ATTR: dict[str, str] = {
 }
 
 
-def build_runtime_objective_weights(session: Session, facility_id: int = 1) -> ObjectiveWeights:
+def build_runtime_objective_weights(
+    session: Session, facility_id: int = 1
+) -> ObjectiveWeights:
     """DB に保存された施設別制約重みから ObjectiveWeights を生成する。
 
     設定が存在しない制約は ConstraintRegistry の default_weight または
@@ -81,7 +84,9 @@ def build_runtime_objective_weights(session: Session, facility_id: int = 1) -> O
     return weights
 
 
-def get_facility_constraint_weights(session: Session, facility_id: int = 1) -> list[dict[str, Any]]:
+def get_facility_constraint_weights(
+    session: Session, facility_id: int = 1
+) -> list[dict[str, Any]]:
     """施設の全21制約の重み設定一覧を取得する（DB値 + 未設定のデフォルト値フォールバック）。"""
     stmt = select(ShiftFacilityConstraintWeights).where(
         ShiftFacilityConstraintWeights.facility_id == facility_id
@@ -95,17 +100,21 @@ def get_facility_constraint_weights(session: Session, facility_id: int = 1) -> l
         effective_weight = db_record.weight if db_record else cdef.default_weight
         effective_enabled = db_record.is_enabled if db_record else True
 
-        result.append({
-            "constraint_id": cdef.id,
-            "name": cdef.name,
-            "description": cdef.description,
-            "category": cdef.category.value if hasattr(cdef.category, "value") else str(cdef.category),
-            "is_hard": cdef.is_hard,
-            "configurable": cdef.configurable,
-            "default_weight": cdef.default_weight,
-            "current_weight": effective_weight,
-            "is_enabled": effective_enabled,
-        })
+        result.append(
+            {
+                "constraint_id": cdef.id,
+                "name": cdef.name,
+                "description": cdef.description,
+                "category": cdef.category.value
+                if hasattr(cdef.category, "value")
+                else str(cdef.category),
+                "is_hard": cdef.is_hard,
+                "configurable": cdef.configurable,
+                "default_weight": cdef.default_weight,
+                "current_weight": effective_weight,
+                "is_enabled": effective_enabled,
+            }
+        )
 
     return result
 

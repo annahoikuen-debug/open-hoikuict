@@ -8,8 +8,14 @@ import pytest
 
 from nap_check_service import (
     generate_time_slots as py_generate_time_slots,
+)
+from nap_check_service import (
     get_current_nearest_slot as py_get_current_nearest_slot,
+)
+from nap_check_service import (
     get_next_posture as py_get_next_posture,
+)
+from nap_check_service import (
     summarize_nap_sheet_status as py_summarize_nap_sheet_status,
 )
 
@@ -90,9 +96,7 @@ def _to_rust_next_posture(current: str | None) -> dict[str, Any]:
     return {"current": current}
 
 
-def _to_rust_time_slots(
-    hour_str: str, interval: int
-) -> dict[str, Any]:
+def _to_rust_time_slots(hour_str: str, interval: int) -> dict[str, Any]:
     return {"hour_str": hour_str, "interval": interval}
 
 
@@ -174,7 +178,9 @@ def test_generate_time_slots_matches_python(
 ):
     py_result = py_generate_time_slots(hour_str, interval)
     rust_payload = _to_rust_time_slots(hour_str, interval)
-    rust_result = _call_rust(rust_core, "nap_check_generate_time_slots_json", rust_payload)
+    rust_result = _call_rust(
+        rust_core, "nap_check_generate_time_slots_json", rust_payload
+    )
     assert rust_result["slots"] == py_result
     assert len(rust_result["slots"]) == expected_len
     assert rust_result["slots"][0] == first
@@ -189,10 +195,18 @@ def test_generate_time_slots_matches_python(
 def test_get_current_nearest_slot_matches_python(
     rust_core, case_name, hour, minute, interval, expected
 ):
-    local_dt = datetime(2026, 1, 1, hour if hour is not None else 13, minute if minute is not None else 0)
+    local_dt = datetime(
+        2026,
+        1,
+        1,
+        hour if hour is not None else 13,
+        minute if minute is not None else 0,
+    )
     py_result = py_get_current_nearest_slot(local_dt, interval)
     rust_payload = _to_rust_nearest_slot(hour, minute, interval)
-    rust_result = _call_rust(rust_core, "nap_check_get_current_nearest_slot_json", rust_payload)
+    rust_result = _call_rust(
+        rust_core, "nap_check_get_current_nearest_slot_json", rust_payload
+    )
     assert rust_result["slot"] == expected
     assert rust_result["slot"] == py_result
 
@@ -214,17 +228,31 @@ def test_summarize_nap_sheet_status_matches_python(
     total_expected_slots,
     record_rate,
 ):
-    py_result = py_summarize_nap_sheet_status(
-        _py_rows_from_tuples(rows, slots), slots
-    )
+    py_result = py_summarize_nap_sheet_status(_py_rows_from_tuples(rows, slots), slots)
     rust_payload = _to_rust_summarize(rows, slots)
     rust_result = _call_rust(
         rust_core, "nap_check_summarize_nap_sheet_status_json", rust_payload
     )
 
-    assert rust_result["total_children"] == py_result["total_children"] == total_children
-    assert rust_result["recorded_children"] == py_result["recorded_children"] == recorded_children
-    assert rust_result["prone_children"] == py_result["prone_children"] == prone_children
-    assert rust_result["total_recorded_slots"] == py_result["total_recorded_slots"] == total_recorded_slots
-    assert rust_result["total_expected_slots"] == py_result["total_expected_slots"] == total_expected_slots
+    assert (
+        rust_result["total_children"] == py_result["total_children"] == total_children
+    )
+    assert (
+        rust_result["recorded_children"]
+        == py_result["recorded_children"]
+        == recorded_children
+    )
+    assert (
+        rust_result["prone_children"] == py_result["prone_children"] == prone_children
+    )
+    assert (
+        rust_result["total_recorded_slots"]
+        == py_result["total_recorded_slots"]
+        == total_recorded_slots
+    )
+    assert (
+        rust_result["total_expected_slots"]
+        == py_result["total_expected_slots"]
+        == total_expected_slots
+    )
     assert rust_result["record_rate"] == py_result["record_rate"] == record_rate

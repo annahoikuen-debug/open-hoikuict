@@ -5,18 +5,18 @@ from uuid import uuid4
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
+import child_records.router as child_records_router
 from auth import Role, StaffUser
+from child_records.access import progress_record_view_scope
 from child_records.models import (
     ChildObservationLog,
     ChildObservationLogRevision,
     ChildRecordSettingVersion,
 )
 from child_records.router import progress_router, router, settings_router
-from child_records.access import progress_record_view_scope
 from child_records.settings import default_config
-import child_records.router as child_records_router
 from models import (
     Child,
     ChildStatus,
@@ -55,10 +55,12 @@ class ChildRecordFeatureTests(unittest.TestCase):
         def override_current_user():
             return self.current_user
 
-        self.app.dependency_overrides[child_records_router.get_session] = override_get_session
-        self.app.dependency_overrides[
-            child_records_router.get_current_staff_user
-        ] = override_current_user
+        self.app.dependency_overrides[child_records_router.get_session] = (
+            override_get_session
+        )
+        self.app.dependency_overrides[child_records_router.get_current_staff_user] = (
+            override_current_user
+        )
         self.client = TestClient(self.app)
 
         with Session(self.engine) as session:
@@ -131,7 +133,9 @@ class ChildRecordFeatureTests(unittest.TestCase):
                 "all_staff",
             )
             self.assertEqual(
-                setting.config["age_rules"]["age_0"]["child_progress_record"]["interval_months"],
+                setting.config["age_rules"]["age_0"]["child_progress_record"][
+                    "interval_months"
+                ],
                 1,
             )
             fields = setting.config["record_types"]["observation_log"]["fields"]
@@ -402,21 +406,19 @@ class ChildRecordFeatureTests(unittest.TestCase):
         self.assertEqual(dashboard.status_code, 200)
         self.assertIn("佐藤 空", dashboard.text)
         self.assertNotIn(
-            f'/children/{other_child_id}/progress-records/new',
+            f"/children/{other_child_id}/progress-records/new",
             dashboard.text,
         )
         self.assertIn(
-            f'/children/{other_child_id}/progress-records',
+            f"/children/{other_child_id}/progress-records",
             dashboard.text,
         )
 
-        record_list = self.client.get(
-            f"/children/{other_child_id}/progress-records"
-        )
+        record_list = self.client.get(f"/children/{other_child_id}/progress-records")
         self.assertEqual(record_list.status_code, 200)
         self.assertIn("閲覧のみ", record_list.text)
         self.assertIn(
-            f'/children/{other_child_id}/records',
+            f"/children/{other_child_id}/records",
             record_list.text,
         )
 
@@ -555,11 +557,11 @@ class ChildRecordFeatureTests(unittest.TestCase):
         dashboard = self.client.get("/child-records/progress")
         self.assertEqual(dashboard.status_code, 200)
         self.assertNotIn(
-            f'/children/{self.child_id}/progress-records/new',
+            f"/children/{self.child_id}/progress-records/new",
             dashboard.text,
         )
         self.assertIn(
-            f'/children/{self.child_id}/progress-records',
+            f"/children/{self.child_id}/progress-records",
             dashboard.text,
         )
         self.assertIn("履歴を見る", dashboard.text)

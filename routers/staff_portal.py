@@ -2,14 +2,14 @@ from __future__ import annotations
 
 import logging
 import os
+from datetime import datetime
+from typing import Optional
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import selectinload
 from sqlmodel import Session, select
 
-from datetime import datetime
-from typing import Optional
 from auth import get_optional_current_staff_user, parent_auth_is_local_password
 from calendar_service import localize_datetime
 from database import get_session
@@ -22,8 +22,8 @@ from models import (
     NoticeStatus,
     User,
 )
-from plan_docs.auth_adapter import DEFAULT_NURSERY_REF
 from parent_auth import list_pending_parent_registrations
+from plan_docs.auth_adapter import DEFAULT_NURSERY_REF
 from plan_docs.contracts import DOCUMENT_TYPE_LABELS
 from plan_docs.services.review_notifications import (
     REVIEW_OUTCOME,
@@ -42,7 +42,6 @@ from staff_portal_service import (
 )
 from template_utils import create_templates
 from time_utils import local_now, utc_now
-
 
 router = APIRouter(tags=["staff-portal"])
 templates = create_templates()
@@ -314,7 +313,10 @@ def _render_staff_home(
             attention_limit=0,
         )
     except Exception:
-        logger.exception("staff portal attendance load failed", extra={"staff_user_id": str(staff_user.id)})
+        logger.exception(
+            "staff portal attendance load failed",
+            extra={"staff_user_id": str(staff_user.id)},
+        )
         attendance_error = "出席情報を取得できませんでした。再読み込みしてください。"
 
     try:
@@ -325,7 +327,10 @@ def _render_staff_home(
             now,
         )
     except Exception:
-        logger.exception("staff portal schedule load failed", extra={"staff_user_id": str(staff_user.id)})
+        logger.exception(
+            "staff portal schedule load failed",
+            extra={"staff_user_id": str(staff_user.id)},
+        )
         schedule_error = "予定を取得できませんでした。再読み込みしてください。"
 
     try:
@@ -335,13 +340,19 @@ def _render_staff_home(
             now,
         )
     except Exception:
-        logger.exception("staff portal attention load failed", extra={"staff_user_id": str(staff_user.id)})
+        logger.exception(
+            "staff portal attention load failed",
+            extra={"staff_user_id": str(staff_user.id)},
+        )
         attention_error = "要確認情報を取得できませんでした。再読み込みしてください。"
 
     try:
         timeline_messages = build_timeline_messages(session)
     except Exception:
-        logger.exception("staff portal timeline load failed", extra={"staff_user_id": str(staff_user.id)})
+        logger.exception(
+            "staff portal timeline load failed",
+            extra={"staff_user_id": str(staff_user.id)},
+        )
         timeline_error = "タイムラインを取得できませんでした。再読み込みしてください。"
 
     try:
@@ -367,7 +378,9 @@ def _render_staff_home(
             "staff portal plan notification load failed",
             extra={"staff_user_id": str(staff_user.id)},
         )
-        plan_notification_error = "帳票通知を取得できませんでした。再読み込みしてください。"
+        plan_notification_error = (
+            "帳票通知を取得できませんでした。再読み込みしてください。"
+        )
         if staff_user.staff_role == "admin":
             approval_queue_errors.append(plan_notification_error)
 
@@ -393,28 +406,33 @@ def _render_staff_home(
             notification.notification_kind == REVIEW_OUTCOME
             and notification.decision_status == "rejected"
         ):
-            returned_documents.append({
-                "kind_label": "計画文書・児童票",
-                "title": notification.document_title,
-                "decided_by_name": notification.decided_by_name or notification.requested_by_name,
-                "note": notification.decision_comment,
-                "returned_at": notification.created_at,
-                "open_action": f"/plans/notifications/{notification.id}/open",
-                "dismiss_url": f"/plans/notifications/{notification.id}/dismiss",
-            })
+            returned_documents.append(
+                {
+                    "kind_label": "計画文書・児童票",
+                    "title": notification.document_title,
+                    "decided_by_name": notification.decided_by_name
+                    or notification.requested_by_name,
+                    "note": notification.decision_comment,
+                    "returned_at": notification.created_at,
+                    "open_action": f"/plans/notifications/{notification.id}/open",
+                    "dismiss_url": f"/plans/notifications/{notification.id}/dismiss",
+                }
+            )
         else:
             other_plan_notifications.append(notification)
     plan_notifications = other_plan_notifications
     for item in returned_document_reviews:
-        returned_documents.append({
-            "kind_label": "文書の確認依頼",
-            "title": item.title,
-            "decided_by_name": item.decided_by_name or "管理者",
-            "note": item.decision_note,
-            "returned_at": item.decided_at or item.created_at,
-            "url": f"/document-reviews/{item.id}",
-            "dismiss_url": f"/document-reviews/{item.id}/dismiss-return",
-        })
+        returned_documents.append(
+            {
+                "kind_label": "文書の確認依頼",
+                "title": item.title,
+                "decided_by_name": item.decided_by_name or "管理者",
+                "note": item.decision_note,
+                "returned_at": item.decided_at or item.created_at,
+                "url": f"/document-reviews/{item.id}",
+                "dismiss_url": f"/document-reviews/{item.id}/dismiss-return",
+            }
+        )
     returned_documents.sort(key=lambda item: item["returned_at"], reverse=True)
 
     if staff_user.staff_role == "admin":
@@ -450,24 +468,32 @@ def _render_staff_home(
                 "staff portal child profile approval queue load failed",
                 extra={"staff_user_id": str(staff_user.id)},
             )
-            approval_queue_errors.append("園児情報変更の承認依頼を取得できませんでした。")
+            approval_queue_errors.append(
+                "園児情報変更の承認依頼を取得できませんでした。"
+            )
 
         if parent_auth_is_local_password():
             try:
-                pending_parent_registrations = list_pending_parent_registrations(session)
+                pending_parent_registrations = list_pending_parent_registrations(
+                    session
+                )
             except Exception:
                 logger.exception(
                     "staff portal parent registration approval queue load failed",
                     extra={"staff_user_id": str(staff_user.id)},
                 )
-                approval_queue_errors.append("保護者の初回登録の承認依頼を取得できませんでした。")
+                approval_queue_errors.append(
+                    "保護者の初回登録の承認依頼を取得できませんでした。"
+                )
 
     approval_queue_items = []
     for document in pending_plan_documents:
         approval_queue_items.append(
             {
                 "kind": "plan",
-                "kind_label": DOCUMENT_TYPE_LABELS.get(document.document_type, document.document_type),
+                "kind_label": DOCUMENT_TYPE_LABELS.get(
+                    document.document_type, document.document_type
+                ),
                 "title": document.title,
                 "requester_name": document.owner_name,
                 "requested_at": document.updated_at,
@@ -537,24 +563,46 @@ def _render_staff_home(
             }
         )
     if current_user.is_admin:
-        for item in session.exec(select(DocumentReviewRequest).where(DocumentReviewRequest.status == "pending")).all():
-            approval_queue_items.append({"kind": "document_review", "kind_label": "文書の確認依頼",
-                "title": item.title, "requester_name": item.requested_by_name, "requested_at": item.created_at,
-                "url": f"/document-reviews/{item.id}"})
+        for item in session.exec(
+            select(DocumentReviewRequest).where(
+                DocumentReviewRequest.status == "pending"
+            )
+        ).all():
+            approval_queue_items.append(
+                {
+                    "kind": "document_review",
+                    "kind_label": "文書の確認依頼",
+                    "title": item.title,
+                    "requester_name": item.requested_by_name,
+                    "requested_at": item.created_at,
+                    "url": f"/document-reviews/{item.id}",
+                }
+            )
     approval_queue_items.sort(key=lambda item: item["requested_at"], reverse=True)
 
-    attendance_attention_count = sum(item.attention_count for item in attendance_summaries)
+    attendance_attention_count = sum(
+        item.attention_count for item in attendance_summaries
+    )
     attention_count = attendance_attention_count + survey_pending_count
     assignment_names = [item.classroom.name for item in assignment_views]
     display_assignment_names = assignment_names[:3]
-    assignment_remaining_count = max(len(assignment_names) - len(display_assignment_names), 0)
+    assignment_remaining_count = max(
+        len(assignment_names) - len(display_assignment_names), 0
+    )
     classroom_remaining_count = max(len(classrooms) - len(attendance_summaries), 0)
 
     from terminal_monitor_service import terminal_statuses
-    terminal_alerts = [row for row in terminal_statuses(session) if row["stale"]] if current_user.is_admin else []
+
+    terminal_alerts = (
+        [row for row in terminal_statuses(session) if row["stale"]]
+        if current_user.is_admin
+        else []
+    )
 
     is_simple_mode_feature_enabled = is_simple_mode_enabled(session)
-    show_simple_mode = (simple == "1") if simple in ("0", "1") else is_simple_mode_feature_enabled
+    show_simple_mode = (
+        (simple == "1") if simple in ("0", "1") else is_simple_mode_feature_enabled
+    )
     simple_tiles = get_simple_mode_tiles(session)
     next_action = build_next_action_recommendation(local_current)
     tile_badges = _build_tile_badges(session, staff_user, target_date, now)
@@ -582,7 +630,9 @@ def _render_staff_home(
             "next_schedule": next_schedule_item(schedule_items),
             "attention_count": attention_count,
             "attention_error": attention_error,
-            "attention_url": "/staff/attention?scope=all" if show_all else "/staff/attention",
+            "attention_url": "/staff/attention?scope=all"
+            if show_all
+            else "/staff/attention",
             "timeline_messages": timeline_messages,
             "timeline_error": timeline_error,
             "plan_notifications": plan_notifications,
@@ -648,9 +698,7 @@ def _render_staff_attention(
             attention_limit=None,
         )
         attendance_items = [
-            detail
-            for summary in summaries
-            for detail in summary.attention_items
+            detail for summary in summaries for detail in summary.attention_items
         ]
         survey_items, _pending_count = build_unanswered_survey_items(
             session,
@@ -659,7 +707,10 @@ def _render_staff_attention(
             limit=None,
         )
     except Exception:
-        logger.exception("staff attention page load failed", extra={"staff_user_id": str(staff_user.id)})
+        logger.exception(
+            "staff attention page load failed",
+            extra={"staff_user_id": str(staff_user.id)},
+        )
         error_message = "要確認情報を取得できませんでした。再読み込みしてください。"
 
     attention_items = attendance_items + survey_items
@@ -732,7 +783,9 @@ def staff_portal_alias(
     session: Session = Depends(get_session),
 ):
     if current_user is None or current_user.user_id is None:
-        return RedirectResponse(url="/staff/login?redirect=/staff/portal", status_code=303)
+        return RedirectResponse(
+            url="/staff/login?redirect=/staff/portal", status_code=303
+        )
     return _portal_response(
         request,
         current_user=current_user,
@@ -750,10 +803,14 @@ def staff_attention(
     session: Session = Depends(get_session),
 ):
     if current_user is None or current_user.user_id is None:
-        return RedirectResponse(url="/staff/login?redirect=/staff/attention", status_code=303)
+        return RedirectResponse(
+            url="/staff/login?redirect=/staff/attention", status_code=303
+        )
     staff_user = session.get(User, current_user.user_id)
     if staff_user is None or not staff_user.is_active:
-        return RedirectResponse(url="/staff/login?redirect=/staff/attention", status_code=303)
+        return RedirectResponse(
+            url="/staff/login?redirect=/staff/attention", status_code=303
+        )
     return _render_staff_attention(
         request,
         current_user=current_user,

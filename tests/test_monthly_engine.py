@@ -1,11 +1,16 @@
 import datetime as dt
-from sqlmodel import SQLModel, create_engine
-import models  # noqa: F401
+
 from shiftai.domain import Contract, EmploymentType, FacilitySettings, Role, StaffMember
 from shiftai.shift_patterns import ShiftPattern
 from shiftai.standards import build_requirements
+from sqlmodel import SQLModel, create_engine
+
+import models  # noqa: F401
 from shift_schedule.db_models import StaffContracts
-from shift_schedule.services.monthly_engine import MonthlySolveContext, _solve_stage1_daily_patterns
+from shift_schedule.services.monthly_engine import (
+    MonthlySolveContext,
+    _solve_stage1_daily_patterns,
+)
 
 
 class TestMonthlyHierarchicalEngine:
@@ -23,15 +28,40 @@ class TestMonthlyHierarchicalEngine:
             latest_end=dt.time(19, 30),
         )
         staff = [
-            StaffMember(staff_id="S01", name="職員1", roles=[Role.HOIKUSHI], contract=contract_obj),
-            StaffMember(staff_id="S02", name="職員2", roles=[Role.HOIKUSHI], contract=contract_obj),
-            StaffMember(staff_id="S03", name="職員3", roles=[Role.HOIKUSHI], contract=contract_obj),
+            StaffMember(
+                staff_id="S01",
+                name="職員1",
+                roles=[Role.HOIKUSHI],
+                contract=contract_obj,
+            ),
+            StaffMember(
+                staff_id="S02",
+                name="職員2",
+                roles=[Role.HOIKUSHI],
+                contract=contract_obj,
+            ),
+            StaffMember(
+                staff_id="S03",
+                name="職員3",
+                roles=[Role.HOIKUSHI],
+                contract=contract_obj,
+            ),
         ]
         patterns = [
-            ShiftPattern(key="NORMAL", label="日勤", start=dt.time(8, 30), end=dt.time(17, 30), symbol="日"),
+            ShiftPattern(
+                key="NORMAL",
+                label="日勤",
+                start=dt.time(8, 30),
+                end=dt.time(17, 30),
+                symbol="日",
+            ),
         ]
         contracts = {
-            "S01": StaffContracts(staff_user_id="S01", max_consecutive_days=5, effective_from=dt.date(2026, 1, 1)),
+            "S01": StaffContracts(
+                staff_user_id="S01",
+                max_consecutive_days=5,
+                effective_from=dt.date(2026, 1, 1),
+            ),
         }
         # S01 は前月末にすでに 4連勤 している状態（連勤上限5日なら、月初11/1に勤務した場合11/2は必ずOFFになる）
         prior_streaks = {"S01": 4, "S02": 0, "S03": 0}
@@ -69,4 +99,6 @@ class TestMonthlyHierarchicalEngine:
         s01_nov1 = stage1_res.get(("S01", dt.date(2026, 11, 1)))
         s01_nov2 = stage1_res.get(("S01", dt.date(2026, 11, 2)))
         if s01_nov1 != "OFF":
-            assert s01_nov2 == "OFF", "前月末4連勤のため、月初1日出勤後は必ず休日が入る必要があります"
+            assert s01_nov2 == "OFF", (
+                "前月末4連勤のため、月初1日出勤後は必ず休日が入る必要があります"
+            )

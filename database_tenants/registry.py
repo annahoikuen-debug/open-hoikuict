@@ -81,7 +81,9 @@ class TenantEngineRegistry:
                 try:
                     old_engine.dispose()
                 except Exception as exc:
-                    logger.warning("Engine dispose failed for tenant %s: %s", old_key, exc)
+                    logger.warning(
+                        "Engine dispose failed for tenant %s: %s", old_key, exc
+                    )
 
             self._engines[key] = engine
             return engine

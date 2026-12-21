@@ -12,6 +12,7 @@
 - in_app は即時 delivered、push は既存 worker が処理する pending でキューイング
 - 例外は握り潰さず呼び出し側に伝播させる（トランザクションは呼び出し側が commit）
 """
+
 from __future__ import annotations
 
 from datetime import date, datetime, time
@@ -102,13 +103,17 @@ _PREFERENCE_MUTE_COLUMNS: dict[ParentNotificationKind, str | None] = {
 }
 
 
-def _is_muted(session: Session, *, parent_account_id: int, kind: ParentNotificationKind) -> bool:
+def _is_muted(
+    session: Session, *, parent_account_id: int, kind: ParentNotificationKind
+) -> bool:
     """保護者ごとの通知種別ミュートを判定する（ParentPushPreference 流用）。"""
     column = _PREFERENCE_MUTE_COLUMNS.get(kind)
     if column is None:
         return False
     preference = session.exec(
-        select(ParentPushPreference).where(ParentPushPreference.parent_account_id == parent_account_id)
+        select(ParentPushPreference).where(
+            ParentPushPreference.parent_account_id == parent_account_id
+        )
     ).first()
     if preference is None:
         return False
@@ -148,19 +153,25 @@ def _create_notification(
     )
     session.add(notification)
     session.flush()
-    session.add(ParentNotificationDelivery(
-        notification_id=notification.id,
-        channel=NotificationDeliveryChannel.in_app,
-        status=NotificationDeliveryStatus.delivered,
-        attempted_at=created_at,
-        delivered_at=created_at,
-        created_at=created_at,
-        updated_at=created_at,
-    ))
+    session.add(
+        ParentNotificationDelivery(
+            notification_id=notification.id,
+            channel=NotificationDeliveryChannel.in_app,
+            status=NotificationDeliveryStatus.delivered,
+            attempted_at=created_at,
+            delivered_at=created_at,
+            created_at=created_at,
+            updated_at=created_at,
+        )
+    )
     # push は既存のワーカー経由。ミュートされている場合は push キューを作成しない。
-    if not _is_muted(session, parent_account_id=parent_account_id, kind=kind) or force_push:
+    if (
+        not _is_muted(session, parent_account_id=parent_account_id, kind=kind)
+        or force_push
+    ):
         try:
             from parent_notification_service import queue_push_delivery
+
             queue_push_delivery(session, notification, now=created_at)
         except Exception:  # noqa: BLE001 - push キュー失敗は通知本体を阻害しない
             pass
@@ -194,24 +205,28 @@ def notify_notice_published(
         if parent.id is None:
             continue
         if _notification_exists(
-            session, parent_account_id=parent.id,
-            kind=ParentNotificationKind.notice_published,
-            source_type="notice", source_id=str(notice_id),
-        ):
-            continue
-        created.append(_create_notification(
             session,
             parent_account_id=parent.id,
-            child_id=None,
             kind=ParentNotificationKind.notice_published,
-            title="新しいお知らせ",
-            body=body,
-            action_url=action_url,
             source_type="notice",
             source_id=str(notice_id),
-            created_by_name=created_by_name,
-            created_at=created_at,
-        ))
+        ):
+            continue
+        created.append(
+            _create_notification(
+                session,
+                parent_account_id=parent.id,
+                child_id=None,
+                kind=ParentNotificationKind.notice_published,
+                title="新しいお知らせ",
+                body=body,
+                action_url=action_url,
+                source_type="notice",
+                source_id=str(notice_id),
+                created_by_name=created_by_name,
+                created_at=created_at,
+            )
+        )
     return created
 
 
@@ -244,24 +259,28 @@ def notify_survey_published(
         if parent.id is None:
             continue
         if _notification_exists(
-            session, parent_account_id=parent.id,
-            kind=ParentNotificationKind.survey_published,
-            source_type="survey", source_id=str(survey_id),
-        ):
-            continue
-        created.append(_create_notification(
             session,
             parent_account_id=parent.id,
-            child_id=None,
             kind=ParentNotificationKind.survey_published,
-            title="アンケートのお願い",
-            body=body,
-            action_url=action_url,
             source_type="survey",
             source_id=str(survey_id),
-            created_by_name=created_by_name,
-            created_at=created_at,
-        ))
+        ):
+            continue
+        created.append(
+            _create_notification(
+                session,
+                parent_account_id=parent.id,
+                child_id=None,
+                kind=ParentNotificationKind.survey_published,
+                title="アンケートのお願い",
+                body=body,
+                action_url=action_url,
+                source_type="survey",
+                source_id=str(survey_id),
+                created_by_name=created_by_name,
+                created_at=created_at,
+            )
+        )
     return created
 
 
@@ -306,18 +325,29 @@ def notify_families(
         if parent.id is None:
             continue
         if _notification_exists(
-            session, parent_account_id=parent.id, kind=kind,
-            source_type=source_type, source_id=source_id,
+            session,
+            parent_account_id=parent.id,
+            kind=kind,
+            source_type=source_type,
+            source_id=source_id,
         ):
             continue
-        created.append(_create_notification(
-            session,
-            parent_account_id=parent.id, child_id=None, kind=kind,
-            title=title, body=body, action_url=action_url,
-            source_type=source_type, source_id=source_id,
-            created_by_name=created_by_name, created_at=created_at,
-            force_push=force_push,
-        ))
+        created.append(
+            _create_notification(
+                session,
+                parent_account_id=parent.id,
+                child_id=None,
+                kind=kind,
+                title=title,
+                body=body,
+                action_url=action_url,
+                source_type=source_type,
+                source_id=source_id,
+                created_by_name=created_by_name,
+                created_at=created_at,
+                force_push=force_push,
+            )
+        )
     return created
 
 
@@ -334,33 +364,40 @@ def send_survey_deadline_reminders(
     - 保護者の通知設定（survey_published_enabled）は既存の Push 抑制ロジックにより尊重される
     """
     from datetime import timedelta
-    from time_utils import ensure_utc, ensure_utc_from_local, utc_now
-    from models import ParentAccount, ParentAccountStatus, Survey, SurveyAudienceType, SurveyStatus
-    from survey_service import survey_matches_parent_targets
+
+    from models import (
+        ParentAccount,
+        ParentAccountStatus,
+        Survey,
+        SurveyAudienceType,
+        SurveyStatus,
+    )
     from routers.parent_portal import _parent_survey_has_unanswered_scope
+    from survey_service import survey_matches_parent_targets
+    from time_utils import ensure_utc, ensure_utc_from_local, utc_now
 
     current_time = ensure_utc(now or utc_now())
     upper_bound = current_time + timedelta(hours=threshold_hours)
 
     surveys = session.exec(
-        select(Survey)
-        .where(
+        select(Survey).where(
             Survey.audience_type == SurveyAudienceType.parent,
             Survey.status == SurveyStatus.published,
         )
     ).all()
 
     target_surveys = [
-        s for s in surveys
-        if s.closes_at and current_time <= ensure_utc_from_local(s.closes_at) <= upper_bound
+        s
+        for s in surveys
+        if s.closes_at
+        and current_time <= ensure_utc_from_local(s.closes_at) <= upper_bound
     ]
 
     if not target_surveys:
         return []
 
     active_parents = session.exec(
-        select(ParentAccount)
-        .where(ParentAccount.status == ParentAccountStatus.active)
+        select(ParentAccount).where(ParentAccount.status == ParentAccountStatus.active)
     ).all()
 
     created_notifications: list[ParentNotification] = []
@@ -478,7 +515,9 @@ def notify_dinner_reminder(
             continue
         parents = session.exec(
             select(ParentAccount)
-            .join(ParentChildLink, ParentChildLink.parent_account_id == ParentAccount.id)
+            .join(
+                ParentChildLink, ParentChildLink.parent_account_id == ParentAccount.id
+            )
             .where(
                 ParentChildLink.child_id == child.id,
                 ParentAccount.status == ParentAccountStatus.active,
@@ -498,7 +537,11 @@ def notify_dinner_reminder(
             if not parent.id:
                 continue
             # ミュートされている保護者には通知を送信しない
-            if _is_muted(session, parent_account_id=parent.id, kind=ParentNotificationKind.dinner_reminder):
+            if _is_muted(
+                session,
+                parent_account_id=parent.id,
+                kind=ParentNotificationKind.dinner_reminder,
+            ):
                 continue
             # 同一子・同日分のリマインドは冪等に排除
             if _notification_exists(

@@ -3,13 +3,16 @@
 コドモン互換の5分/10分刻み時系列タイムライン、差分ワンタップ一括入力、
 体位サイクル判定、環境（室温・湿度・天気）記録、SIDSアラート判定を提供します。
 """
+
 from __future__ import annotations
 
 from datetime import date, datetime
 from typing import Any, Optional
+
 from sqlmodel import Session, select
 
 from models import (
+    AttendanceRecord,
     AttendanceVerification,
     AttendanceVerificationStatus,
     Child,
@@ -17,18 +20,47 @@ from models import (
     Classroom,
     NapCheckRecord,
     NapClassroomEnvironment,
-    AttendanceRecord,
 )
 from rust_core_bridge import _get_rust_core, call_json_fn
 from time_utils import utc_now
 
 # 体位定義マスター
 POSTURE_DEFINITIONS = {
-    "back": {"key": "back", "label": "仰向け", "symbol": "↑", "badge_class": "bg-sky-100 text-sky-800 border-sky-300 font-bold", "color": "#0284c7"},
-    "right": {"key": "right", "label": "右向き", "symbol": "→", "badge_class": "bg-emerald-100 text-emerald-800 border-emerald-300", "color": "#059669"},
-    "left": {"key": "left", "label": "左向き", "symbol": "←", "badge_class": "bg-amber-100 text-amber-800 border-amber-300", "color": "#d97706"},
-    "prone": {"key": "prone", "label": "うつ伏せ", "symbol": "↓", "badge_class": "bg-rose-100 text-rose-800 border-rose-300 font-extrabold ring-2 ring-rose-400 animate-pulse", "color": "#e11d48"},
-    "awake": {"key": "awake", "label": "起床", "symbol": "起", "badge_class": "bg-violet-100 text-violet-800 border-violet-300", "color": "#7c3aed"},
+    "back": {
+        "key": "back",
+        "label": "仰向け",
+        "symbol": "↑",
+        "badge_class": "bg-sky-100 text-sky-800 border-sky-300 font-bold",
+        "color": "#0284c7",
+    },
+    "right": {
+        "key": "right",
+        "label": "右向き",
+        "symbol": "→",
+        "badge_class": "bg-emerald-100 text-emerald-800 border-emerald-300",
+        "color": "#059669",
+    },
+    "left": {
+        "key": "left",
+        "label": "左向き",
+        "symbol": "←",
+        "badge_class": "bg-amber-100 text-amber-800 border-amber-300",
+        "color": "#d97706",
+    },
+    "prone": {
+        "key": "prone",
+        "label": "うつ伏せ",
+        "symbol": "↓",
+        "badge_class": "bg-rose-100 text-rose-800 border-rose-300 font-extrabold ring-2 ring-rose-400 animate-pulse",
+        "color": "#e11d48",
+    },
+    "awake": {
+        "key": "awake",
+        "label": "起床",
+        "symbol": "起",
+        "badge_class": "bg-violet-100 text-violet-800 border-violet-300",
+        "color": "#7c3aed",
+    },
 }
 
 POSTURE_CYCLE = ["", "back", "right", "left", "prone", "awake"]
@@ -42,7 +74,9 @@ def _rust_get_next_posture(current: str | None) -> Optional[str]:
         core = _get_rust_core()
         if core is None:
             return None
-        return call_json_fn("nap_check_get_next_posture_json", {"current": current}).get("next_posture")
+        return call_json_fn(
+            "nap_check_get_next_posture_json", {"current": current}
+        ).get("next_posture")
     except Exception:
         return None
 
@@ -53,12 +87,17 @@ def _rust_generate_time_slots(hour_str: str, interval: int) -> Optional[list[str
         core = _get_rust_core()
         if core is None:
             return None
-        return call_json_fn("nap_check_generate_time_slots_json", {"hour_str": hour_str, "interval": interval}).get("slots")
+        return call_json_fn(
+            "nap_check_generate_time_slots_json",
+            {"hour_str": hour_str, "interval": interval},
+        ).get("slots")
     except Exception:
         return None
 
 
-def _rust_get_current_nearest_slot(hour: int | None, minute: int | None, interval: int) -> Optional[str]:
+def _rust_get_current_nearest_slot(
+    hour: int | None, minute: int | None, interval: int
+) -> Optional[str]:
     """Rust 側 nap_check_get_current_nearest_slot_json を呼び出し、直近スロットを返す。失敗時は None。"""
     try:
         core = _get_rust_core()
@@ -120,7 +159,9 @@ def generate_time_slots(hour_str: str = "13:00", interval: int = 5) -> list[str]
 
 def get_current_nearest_slot(local_dt: datetime, interval: int = 5) -> str:
     """現在時刻から直近の午睡スロットキー（HH:MM）を算出する。"""
-    rust_result = _rust_get_current_nearest_slot(local_dt.hour, local_dt.minute, interval)
+    rust_result = _rust_get_current_nearest_slot(
+        local_dt.hour, local_dt.minute, interval
+    )
     if rust_result is not None:
         return rust_result
     interval = 10 if interval == 10 else 5
@@ -244,7 +285,9 @@ def update_child_nap_slot(
     staff_name: str = "",
 ) -> NapCheckRecord:
     """指定園児の特定時刻スロットの体位・呼吸・体温を更新する。"""
-    rec = get_or_create_nap_record(session, child_id, target_date, created_by=staff_name)
+    rec = get_or_create_nap_record(
+        session, child_id, target_date, created_by=staff_name
+    )
     slots = dict(rec.slots or {})
     if not posture:
         slots.pop(time_key, None)
@@ -284,7 +327,11 @@ def bulk_set_slot_for_children(
         rec = get_or_create_nap_record(session, cid, target_date, created_by=staff_name)
         slots = dict(rec.slots or {})
         existing = slots.get(time_key)
-        if not overwrite_existing and isinstance(existing, dict) and existing.get("posture"):
+        if (
+            not overwrite_existing
+            and isinstance(existing, dict)
+            and existing.get("posture")
+        ):
             continue
         slots[time_key] = {
             "posture": posture,
@@ -309,7 +356,9 @@ def update_child_nap_memo(
     staff_name: str = "",
 ) -> NapCheckRecord:
     """園児の「この日の体調・午睡のメモ」を更新する。"""
-    rec = get_or_create_nap_record(session, child_id, target_date, created_by=staff_name)
+    rec = get_or_create_nap_record(
+        session, child_id, target_date, created_by=staff_name
+    )
     rec.daily_memo = memo.strip() if memo else None
     rec.updated_at = utc_now()
     rec.updated_by = staff_name
@@ -391,7 +440,9 @@ def load_nap_check_sheet_data(
     for att in attendances:
         cid = att.child_id
         is_checked_in = att.check_in_at is not None and att.check_out_at is None
-        is_verified_present = verification_map.get(cid) == AttendanceVerificationStatus.present
+        is_verified_present = (
+            verification_map.get(cid) == AttendanceVerificationStatus.present
+        )
         attendance_map[cid] = is_checked_in or is_verified_present
 
     # 登園中のみ表示フィルタ
@@ -433,15 +484,20 @@ def load_nap_check_sheet_data(
             posture_info = POSTURE_DEFINITIONS.get(posture_key, {})
             if posture_key:
                 total_recorded_slots += 1
-            row_slots.append({
-                "time": s,
-                "posture": posture_key,
-                "label": posture_info.get("label", ""),
-                "symbol": posture_info.get("symbol", ""),
-                "badge_class": posture_info.get("badge_class", "bg-slate-50 text-slate-400 border-slate-200 hover:bg-slate-100"),
-                "checked_by": data.get("checked_by", "") if data else "",
-                "data": data,
-            })
+            row_slots.append(
+                {
+                    "time": s,
+                    "posture": posture_key,
+                    "label": posture_info.get("label", ""),
+                    "symbol": posture_info.get("symbol", ""),
+                    "badge_class": posture_info.get(
+                        "badge_class",
+                        "bg-slate-50 text-slate-400 border-slate-200 hover:bg-slate-100",
+                    ),
+                    "checked_by": data.get("checked_by", "") if data else "",
+                    "data": data,
+                }
+            )
 
         # 最新スロット（時間順最後）がうつ伏せなら prone_count に加算（誤警告防止）
         latest_data = slot_data.get(slots[-1]) if slots else None
@@ -449,14 +505,16 @@ def load_nap_check_sheet_data(
         if latest_posture == "prone":
             prone_count += 1
 
-        rows.append({
-            "child": child,
-            "is_present": is_present,
-            "attendance_status": att_status,
-            "record": rec,
-            "slots": row_slots,
-            "memo": memo,
-        })
+        rows.append(
+            {
+                "child": child,
+                "is_present": is_present,
+                "attendance_status": att_status,
+                "record": rec,
+                "slots": row_slots,
+                "memo": memo,
+            }
+        )
 
     # クラス環境記録
     classroom_env = None

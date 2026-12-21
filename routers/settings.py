@@ -3,32 +3,52 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlmodel import Session, select
 
 import parent_contact_fields as contact_fields
-from parent_contact_preview import render_preview
-from models import ParentContactFieldAudit
-
 from auth import get_current_staff_user
 from database import commit_with_retry, get_session
 from facility_settings_service import (
     DEFAULTS as FACILITY_DEFAULTS,
+)
+from facility_settings_service import (
     get_board_qr_version,
     is_board_qr_enabled,
     record_change_history,
 )
-from guardian_qr_service import generate_board_qr_token, generate_qr_svg
-from models import FacilitySettings, GuardianHoursAudit, GuardianHoursSetting, StaffSessionPolicyAudit
 from guardian_hours import closing_time, parse_closing_time
-from time_utils import utc_now
+from guardian_qr_service import generate_board_qr_token, generate_qr_svg
 from health_check_service import run_facility_health_check
+from models import (
+    FacilitySettings,
+    GuardianHoursAudit,
+    GuardianHoursSetting,
+    ParentContactFieldAudit,
+    StaffSessionPolicyAudit,
+)
+from parent_contact_preview import render_preview
 from staff_permissions import require_live_admin
-from staff_session_settings import get_staff_session_policy, parse_session_policy, save_staff_session_policy
+from staff_session_settings import (
+    get_staff_session_policy,
+    parse_session_policy,
+    save_staff_session_policy,
+)
 from template_utils import create_templates
+from time_utils import utc_now
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 templates = create_templates()
 
 
-def _contact_fields_page(request, session, current_user, *, policy=None, revision=None,
-                         error="", status_code=200, saved=False, form=None):
+def _contact_fields_page(
+    request,
+    session,
+    current_user,
+    *,
+    policy=None,
+    revision=None,
+    error="",
+    status_code=200,
+    saved=False,
+    form=None,
+):
     persisted, current_revision = contact_fields.get_policy(session)
     policy = policy if policy is not None else persisted
     rooms = contact_fields.classrooms(session)
@@ -38,78 +58,152 @@ def _contact_fields_page(request, session, current_user, *, policy=None, revisio
     preview_class = form.get("preview_class", str(rooms[0].id) if rooms else "")
     preview_state = form.get("preview_state", "empty")
     group = preview_age if policy["mode"] == "age" else preview_class
-    return templates.TemplateResponse(request, "settings/parent_contact_fields.html", {
-        "current_user": current_user, "policy": policy, "groups": contact_fields.GROUPS,
-        "tables": contact_fields.policy_groups(policy, rooms),
-        "room_ids": contact_fields.room_revision(rooms),
-        "revision": current_revision if revision is None else revision,
-        "error": error, "saved": saved, "conflict": status_code == 409,
-        "preview_age": preview_age, "preview_class": preview_class, "preview_state": preview_state,
-        "preview_html": render_preview(templates, policy, group, preview_state),
-        "latest": session.exec(select(ParentContactFieldAudit).order_by(ParentContactFieldAudit.id.desc())).first(),
-    }, status_code=status_code, headers={"Cache-Control": "private, no-store"})
+    return templates.TemplateResponse(
+        request,
+        "settings/parent_contact_fields.html",
+        {
+            "current_user": current_user,
+            "policy": policy,
+            "groups": contact_fields.GROUPS,
+            "tables": contact_fields.policy_groups(policy, rooms),
+            "room_ids": contact_fields.room_revision(rooms),
+            "revision": current_revision if revision is None else revision,
+            "error": error,
+            "saved": saved,
+            "conflict": status_code == 409,
+            "preview_age": preview_age,
+            "preview_class": preview_class,
+            "preview_state": preview_state,
+            "preview_html": render_preview(templates, policy, group, preview_state),
+            "latest": session.exec(
+                select(ParentContactFieldAudit).order_by(
+                    ParentContactFieldAudit.id.desc()
+                )
+            ).first(),
+        },
+        status_code=status_code,
+        headers={"Cache-Control": "private, no-store"},
+    )
 
 
 @router.get("/parent-contact-fields", response_class=HTMLResponse)
-def parent_contact_fields(request: Request, saved: bool = False, session: Session = Depends(get_session),
-                          current_user=Depends(get_current_staff_user)):
+def parent_contact_fields(
+    request: Request,
+    saved: bool = False,
+    session: Session = Depends(get_session),
+    current_user=Depends(get_current_staff_user),
+):
     require_live_admin(session, current_user)
     return _contact_fields_page(request, session, current_user, saved=saved)
 
 
 @router.post("/parent-contact-fields", response_class=HTMLResponse)
-async def save_parent_contact_fields(request: Request, session: Session = Depends(get_session),
-                                     current_user=Depends(get_current_staff_user)):
+async def save_parent_contact_fields(
+    request: Request,
+    session: Session = Depends(get_session),
+    current_user=Depends(get_current_staff_user),
+):
     actor = require_live_admin(session, current_user)
     form = await request.form()
     previous, _ = contact_fields.get_policy(session)
     policy, revision = previous, form.get("revision", "")
     try:
-        policy = contact_fields.parse_policy(form, previous, contact_fields.classrooms(session))
+        policy = contact_fields.parse_policy(
+            form, previous, contact_fields.classrooms(session)
+        )
         revision = int(revision)
         if form.get("action") == "preview":
-            return _contact_fields_page(request, session, current_user, policy=policy, revision=revision, form=form)
+            return _contact_fields_page(
+                request,
+                session,
+                current_user,
+                policy=policy,
+                revision=revision,
+                form=form,
+            )
         if form.get("action") != "save":
             raise ValueError("保存またはプレビューを選んでください。")
         contact_fields.save_policy(session, policy, revision, actor)
     except (ValueError, HTTPException) as exc:
         session.rollback()
-        return _contact_fields_page(request, session, current_user, policy=policy, revision=revision, form=form,
+        return _contact_fields_page(
+            request,
+            session,
+            current_user,
+            policy=policy,
+            revision=revision,
+            form=form,
             error=str(exc.detail) if isinstance(exc, HTTPException) else str(exc),
-            status_code=exc.status_code if isinstance(exc, HTTPException) else 400)
-    return RedirectResponse("/settings/parent-contact-fields?saved=true", status_code=303,
-                            headers={"Cache-Control": "private, no-store"})
+            status_code=exc.status_code if isinstance(exc, HTTPException) else 400,
+        )
+    return RedirectResponse(
+        "/settings/parent-contact-fields?saved=true",
+        status_code=303,
+        headers={"Cache-Control": "private, no-store"},
+    )
 
 
 @router.get("/guardian-hours", response_class=HTMLResponse)
-def guardian_hours(request: Request, saved: bool = False, session: Session = Depends(get_session),
-                   current_user=Depends(get_current_staff_user)):
+def guardian_hours(
+    request: Request,
+    saved: bool = False,
+    session: Session = Depends(get_session),
+    current_user=Depends(get_current_staff_user),
+):
     require_live_admin(session, current_user)
     return _hours_page(request, session, current_user, saved=saved)
 
 
 def _hours_page(request, session, current_user, *, value=None, error="", saved=False):
-    return templates.TemplateResponse(request, "settings/guardian_hours.html", {
-        "current_user": current_user, "closing_time": value if value is not None else closing_time(session),
-        "error": error, "saved": saved,
-        "history": session.exec(select(GuardianHoursAudit).order_by(GuardianHoursAudit.id.desc()).limit(10)).all(),
-    }, status_code=400 if error else 200, headers={"Cache-Control": "private, no-store"})
+    return templates.TemplateResponse(
+        request,
+        "settings/guardian_hours.html",
+        {
+            "current_user": current_user,
+            "closing_time": value if value is not None else closing_time(session),
+            "error": error,
+            "saved": saved,
+            "history": session.exec(
+                select(GuardianHoursAudit)
+                .order_by(GuardianHoursAudit.id.desc())
+                .limit(10)
+            ).all(),
+        },
+        status_code=400 if error else 200,
+        headers={"Cache-Control": "private, no-store"},
+    )
 
 
 @router.post("/guardian-hours", response_class=HTMLResponse)
-def save_guardian_hours(request: Request, closing: str = Form("", alias="closing_time"),
-                        session: Session = Depends(get_session), current_user=Depends(get_current_staff_user)):
+def save_guardian_hours(
+    request: Request,
+    closing: str = Form("", alias="closing_time"),
+    session: Session = Depends(get_session),
+    current_user=Depends(get_current_staff_user),
+):
     actor = require_live_admin(session, current_user)
     try:
         value = parse_closing_time(closing)
     except ValueError as exc:
-        return _hours_page(request, session, current_user, value=closing, error=str(exc))
+        return _hours_page(
+            request, session, current_user, value=closing, error=str(exc)
+        )
     previous = closing_time(session)
     setting = session.get(GuardianHoursSetting, 1) or GuardianHoursSetting()
-    setting.closing_time, setting.updated_by_name, setting.updated_at = value, actor.display_name, utc_now()
+    setting.closing_time, setting.updated_by_name, setting.updated_at = (
+        value,
+        actor.display_name,
+        utc_now(),
+    )
     session.add(setting)
-    session.add(GuardianHoursAudit(previous_closing_time=previous, closing_time=value,
-                                  changed_by_name=actor.display_name, changed_by_user_id=actor.id))
+    session.add(
+        GuardianHoursAudit(
+            previous_closing_time=previous,
+            closing_time=value,
+            changed_by_name=actor.display_name,
+            changed_by_user_id=actor.id,
+        )
+    )
     commit_with_retry(session)
     return RedirectResponse("/settings/guardian-hours?saved=true", status_code=303)
 
@@ -158,7 +252,9 @@ def board_qr_svg(
     checkin_url = _board_checkin_url(request, version)
     svg_str = generate_qr_svg(checkin_url, border=4)
     response = Response(content=svg_str, media_type="image/svg+xml")
-    response.headers["Content-Disposition"] = f'inline; filename="board-checkin-qr-v{version}.svg"'
+    response.headers["Content-Disposition"] = (
+        f'inline; filename="board-checkin-qr-v{version}.svg"'
+    )
     response.headers["Cache-Control"] = "private, no-store"
     response.headers["Referrer-Policy"] = "no-referrer"
     return response
@@ -172,7 +268,9 @@ def update_board_qr_settings(
     current_user=Depends(get_current_staff_user),
 ):
     actor = require_live_admin(session, current_user)
-    settings = session.exec(select(FacilitySettings).where(FacilitySettings.id == 1)).first()
+    settings = session.exec(
+        select(FacilitySettings).where(FacilitySettings.id == 1)
+    ).first()
     if settings is None:
         settings = FacilitySettings(id=1, **FACILITY_DEFAULTS)
         session.add(settings)
@@ -209,53 +307,112 @@ def update_board_qr_settings(
 @router.get("", response_class=HTMLResponse)
 @router.get("/", response_class=HTMLResponse, include_in_schema=False)
 def settings_index(request: Request, current_user=Depends(get_current_staff_user)):
-    from restore_control import enabled
     import os
+
+    from restore_control import enabled
+
     origin = os.getenv("HOIKUICT_CLASS_KIOSK_ORIGIN", "").rstrip("/")
-    kiosk_url = origin + "/settings/class-kiosk/" if os.getenv("HOIKUICT_CLASS_KIOSK_ENABLED") == "1" and origin else None
+    kiosk_url = (
+        origin + "/settings/class-kiosk/"
+        if os.getenv("HOIKUICT_CLASS_KIOSK_ENABLED") == "1" and origin
+        else None
+    )
     return templates.TemplateResponse(
-        request, "settings/index.html", {"current_user": current_user, "restore_enabled": enabled(), "class_kiosk_admin_url": kiosk_url},
+        request,
+        "settings/index.html",
+        {
+            "current_user": current_user,
+            "restore_enabled": enabled(),
+            "class_kiosk_admin_url": kiosk_url,
+        },
         headers={"Cache-Control": "private, no-store"},
     )
 
 
-def _session_page(request, session, current_user, *, values=None, error="", status_code=200, saved=False):
+def _session_page(
+    request,
+    session,
+    current_user,
+    *,
+    values=None,
+    error="",
+    status_code=200,
+    saved=False,
+):
     policy = get_staff_session_policy(session)
     persisted = {
-        "idle_value": str(policy.idle_minutes // 60 if policy.idle_minutes % 60 == 0 else policy.idle_minutes),
+        "idle_value": str(
+            policy.idle_minutes // 60
+            if policy.idle_minutes % 60 == 0
+            else policy.idle_minutes
+        ),
         "idle_unit": "hours" if policy.idle_minutes % 60 == 0 else "minutes",
         "absolute_hours": str(policy.absolute_hours),
     }
-    latest = session.exec(select(StaffSessionPolicyAudit).order_by(
-        StaffSessionPolicyAudit.changed_at.desc(), StaffSessionPolicyAudit.id.desc(),
-    )).first()
-    return templates.TemplateResponse(request, "settings/staff_sessions.html", {
-        "current_user": current_user, "values": values if values is not None else persisted,
-        "persisted": persisted, "error": error, "saved": saved, "latest": latest,
-    }, status_code=status_code, headers={"Cache-Control": "private, no-store"})
+    latest = session.exec(
+        select(StaffSessionPolicyAudit).order_by(
+            StaffSessionPolicyAudit.changed_at.desc(),
+            StaffSessionPolicyAudit.id.desc(),
+        )
+    ).first()
+    return templates.TemplateResponse(
+        request,
+        "settings/staff_sessions.html",
+        {
+            "current_user": current_user,
+            "values": values if values is not None else persisted,
+            "persisted": persisted,
+            "error": error,
+            "saved": saved,
+            "latest": latest,
+        },
+        status_code=status_code,
+        headers={"Cache-Control": "private, no-store"},
+    )
 
 
 @router.get("/staff-sessions", response_class=HTMLResponse)
-def staff_sessions(request: Request, saved: bool = False, session: Session = Depends(get_session),
-                   current_user=Depends(get_current_staff_user)):
+def staff_sessions(
+    request: Request,
+    saved: bool = False,
+    session: Session = Depends(get_session),
+    current_user=Depends(get_current_staff_user),
+):
     require_live_admin(session, current_user)
     return _session_page(request, session, current_user, saved=saved)
 
 
 @router.post("/staff-sessions", response_class=HTMLResponse)
-def save_staff_sessions(request: Request, idle_value: str = Form(""), idle_unit: str = Form(""),
-                        absolute_hours: str = Form(""), session: Session = Depends(get_session),
-                        current_user=Depends(get_current_staff_user)):
+def save_staff_sessions(
+    request: Request,
+    idle_value: str = Form(""),
+    idle_unit: str = Form(""),
+    absolute_hours: str = Form(""),
+    session: Session = Depends(get_session),
+    current_user=Depends(get_current_staff_user),
+):
     actor = require_live_admin(session, current_user)
     try:
         policy = parse_session_policy(idle_value, idle_unit, absolute_hours)
     except ValueError as exc:
-        return _session_page(request, session, current_user, values={
-            "idle_value": idle_value, "idle_unit": idle_unit, "absolute_hours": absolute_hours,
-        }, error=str(exc), status_code=400)
+        return _session_page(
+            request,
+            session,
+            current_user,
+            values={
+                "idle_value": idle_value,
+                "idle_unit": idle_unit,
+                "absolute_hours": absolute_hours,
+            },
+            error=str(exc),
+            status_code=400,
+        )
     save_staff_session_policy(session, policy, actor)
-    return RedirectResponse("/settings/staff-sessions?saved=true", status_code=303,
-                            headers={"Cache-Control": "private, no-store"})
+    return RedirectResponse(
+        "/settings/staff-sessions?saved=true",
+        status_code=303,
+        headers={"Cache-Control": "private, no-store"},
+    )
 
 
 @router.get("/health-check", response_class=HTMLResponse)
@@ -364,7 +521,9 @@ def get_onboarding_tour_status(
     return {
         "tour_key": tour_key,
         "is_completed": bool(state and state.is_completed),
-        "completed_at": state.completed_at.isoformat() if state and state.completed_at else None,
+        "completed_at": state.completed_at.isoformat()
+        if state and state.completed_at
+        else None,
     }
 
 
@@ -445,22 +604,32 @@ def _setup_wizard_context(
 ) -> dict:
     from cache_service import invalidate_classrooms_cache  # noqa: F401
     from models import Child, ChildStatus, Classroom, User
-    from shift_schedule.services.facility import get_or_create_settings as get_shift_facility
+    from shift_schedule.services.facility import (
+        get_or_create_settings as get_shift_facility,
+    )
     from shift_schedule.store import SqlModelShiftRepository
 
     step = max(1, min(4, int(step)))
-    facility_settings = session.exec(select(FacilitySettings).where(FacilitySettings.id == 1)).first()
+    facility_settings = session.exec(
+        select(FacilitySettings).where(FacilitySettings.id == 1)
+    ).first()
     if facility_settings is None:
-        facility_settings = FacilitySettings(id=1, **FACILITY_DEFAULTS, updated_at=utc_now())
+        facility_settings = FacilitySettings(
+            id=1, **FACILITY_DEFAULTS, updated_at=utc_now()
+        )
         session.add(facility_settings)
         commit_with_retry(session)
         session.refresh(facility_settings)
 
     shift_repo = SqlModelShiftRepository(session)
     shift_facility = get_shift_facility(shift_repo)
-    classrooms = session.exec(select(Classroom).order_by(Classroom.display_order, Classroom.id)).all()
+    classrooms = session.exec(
+        select(Classroom).order_by(Classroom.display_order, Classroom.id)
+    ).all()
     active_staff = session.exec(
-        select(User).where(User.is_active == True).order_by(User.staff_sort_order, User.display_name)  # noqa: E712
+        select(User)
+        .where(User.is_active == True)
+        .order_by(User.staff_sort_order, User.display_name)  # noqa: E712
     ).all()
     enrolled_children_count = len(
         session.exec(select(Child.id).where(Child.status == ChildStatus.enrolled)).all()
@@ -468,7 +637,11 @@ def _setup_wizard_context(
     guardian_close = closing_time(session)
 
     checks = {
-        "facility": bool(shift_facility.day_open and shift_facility.day_close and shift_facility.capacity),
+        "facility": bool(
+            shift_facility.day_open
+            and shift_facility.day_close
+            and shift_facility.capacity
+        ),
         "classrooms": len(classrooms) > 0,
         "staff": len(active_staff) > 0,
         "children": enrolled_children_count > 0,
@@ -502,7 +675,9 @@ def setup_wizard_view(
 ):
     """施設・クラス・職員・園児名簿を一気通貫で設定する初期セットアップウィザード。"""
     require_live_admin(session, current_user)
-    ctx = _setup_wizard_context(request, session, current_user, step=step, saved_msg=msg, error_msg=err)
+    ctx = _setup_wizard_context(
+        request, session, current_user, step=step, saved_msg=msg, error_msg=err
+    )
     return templates.TemplateResponse(
         request,
         "settings/setup_wizard.html",
@@ -525,8 +700,11 @@ def setup_wizard_save_facility(
 ):
     """Step 1: 施設基本情報・開所時間・配置基準を統合保存する。"""
     from urllib.parse import quote
+
     from facility_settings_service import parse_hhmm
-    from shift_schedule.services.facility import update_settings as update_shift_facility
+    from shift_schedule.services.facility import (
+        update_settings as update_shift_facility,
+    )
     from shift_schedule.store import SqlModelShiftRepository
 
     actor = require_live_admin(session, current_user)
@@ -554,7 +732,9 @@ def setup_wizard_save_facility(
     fs.updated_at = utc_now()
     session.add(fs)
 
-    gs = session.exec(select(GuardianHoursSetting).where(GuardianHoursSetting.id == 1)).first()
+    gs = session.exec(
+        select(GuardianHoursSetting).where(GuardianHoursSetting.id == 1)
+    ).first()
     if gs is None:
         gs = GuardianHoursSetting(id=1, closing_time=close_parsed, updated_at=utc_now())
     else:
@@ -594,6 +774,7 @@ def setup_wizard_save_classrooms(
 ):
     """Step 2: 標準6クラス一括追加または個別クラス追加。"""
     from urllib.parse import quote
+
     from cache_service import invalidate_classrooms_cache
     from models import Classroom
 
@@ -603,23 +784,44 @@ def setup_wizard_save_classrooms(
         existing_names = {c.name for c in session.exec(select(Classroom)).all()}
         for name, order in STANDARD_CLASSROOMS:
             if name not in existing_names:
-                session.add(Classroom(name=name, display_order=order, updated_at=utc_now()))
+                session.add(
+                    Classroom(name=name, display_order=order, updated_at=utc_now())
+                )
                 added += 1
         commit_with_retry(session)
         invalidate_classrooms_cache()
-        msg = f"標準クラスを {added} 件追加しました。" if added else "標準クラスはすでに登録済みです。"
-        return RedirectResponse(f"/settings/setup-wizard?step=2&msg={quote(msg)}", status_code=303)
+        msg = (
+            f"標準クラスを {added} 件追加しました。"
+            if added
+            else "標準クラスはすでに登録済みです。"
+        )
+        return RedirectResponse(
+            f"/settings/setup-wizard?step=2&msg={quote(msg)}", status_code=303
+        )
 
     name_clean = classroom_name.strip()
     if not name_clean:
-        return RedirectResponse(f"/settings/setup-wizard?step=2&err={quote('クラス名を入力してください。')}", status_code=303)
+        return RedirectResponse(
+            f"/settings/setup-wizard?step=2&err={quote('クラス名を入力してください。')}",
+            status_code=303,
+        )
     if session.exec(select(Classroom).where(Classroom.name == name_clean)).first():
-        return RedirectResponse(f"/settings/setup-wizard?step=2&err={quote('同じ名前のクラスがすでに存在します。')}", status_code=303)
+        return RedirectResponse(
+            f"/settings/setup-wizard?step=2&err={quote('同じ名前のクラスがすでに存在します。')}",
+            status_code=303,
+        )
 
-    session.add(Classroom(name=name_clean, display_order=max(1, display_order), updated_at=utc_now()))
+    session.add(
+        Classroom(
+            name=name_clean, display_order=max(1, display_order), updated_at=utc_now()
+        )
+    )
     commit_with_retry(session)
     invalidate_classrooms_cache()
-    return RedirectResponse(f"/settings/setup-wizard?step=2&msg={quote(f'クラス「{name_clean}」を追加しました。')}", status_code=303)
+    return RedirectResponse(
+        f"/settings/setup-wizard?step=2&msg={quote(f'クラス「{name_clean}」を追加しました。')}",
+        status_code=303,
+    )
 
 
 @router.post("/setup-wizard/staff")
@@ -632,6 +834,7 @@ def setup_wizard_add_staff(
 ):
     """Step 3: 最小入力（氏名・メール・役割）で職員を即時追加する。"""
     from urllib.parse import quote
+
     from models import User
 
     require_live_admin(session, current_user)
@@ -647,7 +850,9 @@ def setup_wizard_add_staff(
             f"/settings/setup-wizard?step=3&err={quote('このメールアドレスはすでに登録されています。')}",
             status_code=303,
         )
-    role_clean = staff_role if staff_role in {"admin", "can_edit", "view_only"} else "can_edit"
+    role_clean = (
+        staff_role if staff_role in {"admin", "can_edit", "view_only"} else "can_edit"
+    )
     session.add(
         User(
             display_name=name_clean,

@@ -30,7 +30,9 @@ def schedule_cell_to_dict(cell: ScheduleCell) -> dict[str, object]:
 def schedule_to_dict(schedule: PlanSchedule) -> dict[str, object]:
     return {
         "layout": schedule.layout,
-        "columns": [{"key": column.key, "title": column.title} for column in schedule.columns],
+        "columns": [
+            {"key": column.key, "title": column.title} for column in schedule.columns
+        ],
         "rows": [
             {
                 "row_key": row.row_key,

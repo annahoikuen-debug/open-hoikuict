@@ -5,17 +5,17 @@
 - 理由のバリデーション（定型+補足必須、500字）
 - ルート: L0 直接解除 / L1 非adminは申請のみ / admin 自己承認スキップ / 権限不足
 """
+
 from __future__ import annotations
 
 import unittest
 from datetime import date
 from uuid import UUID
 
-from sqlalchemy.pool import StaticPool
-from sqlmodel import Session, SQLModel, create_engine, select
-
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy.pool import StaticPool
+from sqlmodel import Session, SQLModel, create_engine, select
 
 from testing_helpers import (
     DEFAULT_TEST_STAFF_ID,
@@ -52,15 +52,13 @@ def _seed_export(
     submitted: bool = False,
 ):
     """出力済みサイクル（1世帯・2明細）を作り、ZenginExport を返す。"""
-    from time_utils import utc_now
-
     from models import (
         BillingChargeLine,
+        BillingChargeSourceType,
         BillingClaim,
         BillingClaimStatus,
         BillingCycle,
         BillingCycleStatus,
-        BillingChargeSourceType,
         BillingPaymentMethod,
         Family,
         FeeItem,
@@ -68,13 +66,16 @@ def _seed_export(
         ZenginExportLine,
         ZenginExportStatus,
     )
+    from time_utils import utc_now
 
     family = Family(family_name="山田")
     session.add(family)
     session.flush()
 
     fee_meal = FeeItem(code="MEAL", name="給食費", category="meal", charge_unit="month")
-    fee_ext = FeeItem(code="EXT", name="延長保育料", category="extension", charge_unit="month")
+    fee_ext = FeeItem(
+        code="EXT", name="延長保育料", category="extension", charge_unit="month"
+    )
     session.add(fee_meal)
     session.add(fee_ext)
     session.flush()
@@ -89,7 +90,7 @@ def _seed_export(
     session.add(cycle)
     session.flush()
 
-    total = (claim_total if claim_total is not None else meal_amount + extension_amount)
+    total = claim_total if claim_total is not None else meal_amount + extension_amount
     claim = BillingClaim(
         billing_cycle_id=cycle.id,
         family_id=family.id,
@@ -139,13 +140,15 @@ def _seed_export(
     session.add(line_meal)
     session.add(line_ext)
 
-    session.add(ZenginExportLine(
-        zengin_export_id=export.id,
-        billing_claim_id=claim.id,
-        family_id=family.id,
-        customer_number="CUST-001",
-        amount=total,
-    ))
+    session.add(
+        ZenginExportLine(
+            zengin_export_id=export.id,
+            billing_claim_id=claim.id,
+            family_id=family.id,
+            customer_number="CUST-001",
+            amount=total,
+        )
+    )
     if submitted:
         from time_utils import utc_now
 
@@ -155,13 +158,16 @@ def _seed_export(
     return export
 
 
-def _set_line_amounts(session: Session, export, meal_amount: int, extension_amount: int):
+def _set_line_amounts(
+    session: Session, export, meal_amount: int, extension_amount: int
+):
     """明細行だけを変更して差額（L1）を作る。"""
     from models import BillingChargeLine
 
     claim_id = session.exec(select_stmt(session, export)).first()
-    lines = session.exec(select(BillingChargeLine).where(
-        BillingChargeLine.billing_claim_id == claim_id)).all()
+    lines = session.exec(
+        select(BillingChargeLine).where(BillingChargeLine.billing_claim_id == claim_id)
+    ).all()
     amounts = {"給食費": meal_amount, "延長保育料": extension_amount}
     for line in lines:
         line.amount = amounts[line.description]
@@ -172,7 +178,9 @@ def _set_line_amounts(session: Session, export, meal_amount: int, extension_amou
 def select_stmt(session: Session, export):
     from models import BillingClaim
 
-    return select(BillingClaim.id).where(BillingClaim.billing_cycle_id == export.billing_cycle_id)
+    return select(BillingClaim.id).where(
+        BillingClaim.billing_cycle_id == export.billing_cycle_id
+    )
 
 
 class EstimateReopenDeltaTests(unittest.TestCase):
@@ -234,11 +242,20 @@ class ReopenReasonValidationTests(unittest.TestCase):
 
         with Session(self.engine) as session:
             export = _seed_export(session)
-            estimate = {"estimated_amount": 5500, "estimated_count": 1, "delta_amount": 0}
+            estimate = {
+                "estimated_amount": 5500,
+                "estimated_count": 1,
+                "delta_amount": 0,
+            }
             with self.assertRaises(ZenginError):
                 request_reopen_confirm(
-                    session, export.id, reason="", reason_templates=["その他"],
-                    confirmed_unsubmitted=True, requested_by="田中", estimate=estimate,
+                    session,
+                    export.id,
+                    reason="",
+                    reason_templates=["その他"],
+                    confirmed_unsubmitted=True,
+                    requested_by="田中",
+                    estimate=estimate,
                 )
 
     def test_no_reason_rejected(self):
@@ -246,24 +263,45 @@ class ReopenReasonValidationTests(unittest.TestCase):
 
         with Session(self.engine) as session:
             export = _seed_export(session)
-            estimate = {"estimated_amount": 5500, "estimated_count": 1, "delta_amount": 0}
+            estimate = {
+                "estimated_amount": 5500,
+                "estimated_count": 1,
+                "delta_amount": 0,
+            }
             with self.assertRaises(ZenginError):
                 request_reopen_confirm(
-                    session, export.id, reason="", reason_templates=[],
-                    confirmed_unsubmitted=True, requested_by="田中", estimate=estimate,
+                    session,
+                    export.id,
+                    reason="",
+                    reason_templates=[],
+                    confirmed_unsubmitted=True,
+                    requested_by="田中",
+                    estimate=estimate,
                 )
 
     def test_free_reason_over_500_rejected(self):
-        from zengin_service import REOPEN_REASON_MAX, ZenginError, request_reopen_confirm
+        from zengin_service import (
+            REOPEN_REASON_MAX,
+            ZenginError,
+            request_reopen_confirm,
+        )
 
         with Session(self.engine) as session:
             export = _seed_export(session)
-            estimate = {"estimated_amount": 5500, "estimated_count": 1, "delta_amount": 0}
+            estimate = {
+                "estimated_amount": 5500,
+                "estimated_count": 1,
+                "delta_amount": 0,
+            }
             with self.assertRaises(ZenginError):
                 request_reopen_confirm(
-                    session, export.id, reason="あ" * (REOPEN_REASON_MAX + 1),
-                    reason_templates=[], confirmed_unsubmitted=True,
-                    requested_by="田中", estimate=estimate,
+                    session,
+                    export.id,
+                    reason="あ" * (REOPEN_REASON_MAX + 1),
+                    reason_templates=[],
+                    confirmed_unsubmitted=True,
+                    requested_by="田中",
+                    estimate=estimate,
                 )
 
     def test_unsubmitted_check_required_for_request(self):
@@ -271,11 +309,20 @@ class ReopenReasonValidationTests(unittest.TestCase):
 
         with Session(self.engine) as session:
             export = _seed_export(session)
-            estimate = {"estimated_amount": 5500, "estimated_count": 1, "delta_amount": 0}
+            estimate = {
+                "estimated_amount": 5500,
+                "estimated_count": 1,
+                "delta_amount": 0,
+            }
             with self.assertRaises(ZenginError):
                 request_reopen_confirm(
-                    session, export.id, reason="打刻漏れの修正", reason_templates=[],
-                    confirmed_unsubmitted=False, requested_by="田中", estimate=estimate,
+                    session,
+                    export.id,
+                    reason="打刻漏れの修正",
+                    reason_templates=[],
+                    confirmed_unsubmitted=False,
+                    requested_by="田中",
+                    estimate=estimate,
                 )
 
 
@@ -289,10 +336,17 @@ class ReopenRequestLifecycleTests(unittest.TestCase):
         from zengin_service import request_reopen_confirm
 
         return request_reopen_confirm(
-            session, export.id, reason="写真代の訂正",
-            reason_templates=["項目誤入力"], confirmed_unsubmitted=True,
+            session,
+            export.id,
+            reason="写真代の訂正",
+            reason_templates=["項目誤入力"],
+            confirmed_unsubmitted=True,
             requested_by="田中 主任",
-            estimate={"estimated_amount": 6000, "estimated_count": 1, "delta_amount": 500},
+            estimate={
+                "estimated_amount": 6000,
+                "estimated_count": 1,
+                "delta_amount": 500,
+            },
         )
 
     def test_request_and_withdraw(self):
@@ -305,7 +359,9 @@ class ReopenRequestLifecycleTests(unittest.TestCase):
             self.assertTrue(has_pending_reopen_confirm(export))
             self.assertEqual(export.reopen_confirm_requested_by, "田中 主任")
             self.assertEqual(export.reopen_confirm_payload["delta_amount"], 500)
-            self.assertEqual(export.reopen_confirm_payload["reason_templates"], ["項目誤入力"])
+            self.assertEqual(
+                export.reopen_confirm_payload["reason_templates"], ["項目誤入力"]
+            )
             withdraw_reopen_request(session, export.id)
             session.refresh(export)
             self.assertFalse(has_pending_reopen_confirm(export))
@@ -327,7 +383,10 @@ class ReopenRequestLifecycleTests(unittest.TestCase):
             export = _seed_export(session)
             self._request(session, export)
             export = approve_reopen_and_cancel(
-                session, export.id, approved_by="園長 佐藤", confirmed_unsubmitted=True,
+                session,
+                export.id,
+                approved_by="園長 佐藤",
+                confirmed_unsubmitted=True,
             )
             self.assertEqual(export.status.value, "canceled")
             self.assertEqual(export.reopen_confirm_by, "園長 佐藤")
@@ -346,11 +405,17 @@ class ReopenRequestLifecycleTests(unittest.TestCase):
             export = _seed_export(session)
             self._request(session, export)
             approve_reopen_and_cancel(
-                session, export.id, approved_by="園長 佐藤", confirmed_unsubmitted=True,
+                session,
+                export.id,
+                approved_by="園長 佐藤",
+                confirmed_unsubmitted=True,
             )
             with self.assertRaises(ZenginError):
                 approve_reopen_and_cancel(
-                    session, export.id, approved_by="園長 佐藤", confirmed_unsubmitted=True,
+                    session,
+                    export.id,
+                    approved_by="園長 佐藤",
+                    confirmed_unsubmitted=True,
                 )
 
     def test_approve_without_pending_raises(self):
@@ -360,7 +425,10 @@ class ReopenRequestLifecycleTests(unittest.TestCase):
             export = _seed_export(session)
             with self.assertRaises(ZenginError):
                 approve_reopen_and_cancel(
-                    session, export.id, approved_by="園長 佐藤", confirmed_unsubmitted=True,
+                    session,
+                    export.id,
+                    approved_by="園長 佐藤",
+                    confirmed_unsubmitted=True,
                 )
 
     def test_submitted_export_cannot_request(self):
@@ -368,11 +436,20 @@ class ReopenRequestLifecycleTests(unittest.TestCase):
 
         with Session(self.engine) as session:
             export = _seed_export(session, submitted=True)
-            estimate = {"estimated_amount": 6000, "estimated_count": 1, "delta_amount": 500}
+            estimate = {
+                "estimated_amount": 6000,
+                "estimated_count": 1,
+                "delta_amount": 500,
+            }
             with self.assertRaises(ZenginError):
                 request_reopen_confirm(
-                    session, export.id, reason="修正", reason_templates=["打刻漏れ"],
-                    confirmed_unsubmitted=True, requested_by="田中", estimate=estimate,
+                    session,
+                    export.id,
+                    reason="修正",
+                    reason_templates=["打刻漏れ"],
+                    confirmed_unsubmitted=True,
+                    requested_by="田中",
+                    estimate=estimate,
                 )
 
     def test_l1_direct_cancel_by_admin_stamps_approval(self):
@@ -381,8 +458,12 @@ class ReopenRequestLifecycleTests(unittest.TestCase):
         with Session(self.engine) as session:
             export = _seed_export(session)
             export = cancel_zengin_export_for_edit(
-                session, export.id, reason="写真代の訂正", confirmed_unsubmitted=True,
-                canceled_by="園長 佐藤", approved_by="園長 佐藤",
+                session,
+                export.id,
+                reason="写真代の訂正",
+                confirmed_unsubmitted=True,
+                canceled_by="園長 佐藤",
+                approved_by="園長 佐藤",
             )
             self.assertEqual(export.reopen_confirm_by, "園長 佐藤")
             self.assertIsNotNone(export.reopen_confirm_at)
@@ -391,7 +472,9 @@ class ReopenRequestLifecycleTests(unittest.TestCase):
 def _claim_select(session: Session, export):
     from models import BillingClaim
 
-    return select(BillingClaim).where(BillingClaim.billing_cycle_id == export.billing_cycle_id)
+    return select(BillingClaim).where(
+        BillingClaim.billing_cycle_id == export.billing_cycle_id
+    )
 
 
 class BillingReopenRouteTests(unittest.TestCase):
@@ -419,13 +502,15 @@ class BillingReopenRouteTests(unittest.TestCase):
 
         staff_id = DIRECTOR_STAFF_ID if admin else EXPORTER_STAFF_ID
         with Session(self.engine) as session:
-            session.add(User(
-                id=staff_id,
-                email=f"staff-{staff_id.hex[:8]}@example.test",
-                display_name="園長" if admin else "主任",
-                staff_role="admin" if admin else "can_edit",
-                can_export_zengin=True,
-            ))
+            session.add(
+                User(
+                    id=staff_id,
+                    email=f"staff-{staff_id.hex[:8]}@example.test",
+                    display_name="園長" if admin else "主任",
+                    staff_role="admin" if admin else "can_edit",
+                    can_export_zengin=True,
+                )
+            )
             session.commit()
 
     def _export(self):
@@ -437,7 +522,9 @@ class BillingReopenRouteTests(unittest.TestCase):
 
         self._seed_staff()
         export = self._export()
-        authenticate_mock_staff(self.client, role=Role.CAN_EDIT, user_id=EXPORTER_STAFF_ID, name="田中 主任")
+        authenticate_mock_staff(
+            self.client, role=Role.CAN_EDIT, user_id=EXPORTER_STAFF_ID, name="田中 主任"
+        )
         response = self.client.post(
             f"/billing/zengin/exports/{export.id}/cancel-ui",
             data={"reason": "打刻漏れの修正", "confirmed_unsubmitted": "true"},
@@ -456,10 +543,16 @@ class BillingReopenRouteTests(unittest.TestCase):
         export = self._export()
         with Session(self.engine) as session:
             _set_line_amounts(session, export, meal_amount=5000, extension_amount=1000)
-        authenticate_mock_staff(self.client, role=Role.CAN_EDIT, user_id=EXPORTER_STAFF_ID, name="田中 主任")
+        authenticate_mock_staff(
+            self.client, role=Role.CAN_EDIT, user_id=EXPORTER_STAFF_ID, name="田中 主任"
+        )
         response = self.client.post(
             f"/billing/zengin/exports/{export.id}/cancel-ui",
-            data={"reason": "写真代の訂正", "reason_tpl": "項目誤入力", "confirmed_unsubmitted": "true"},
+            data={
+                "reason": "写真代の訂正",
+                "reason_tpl": "項目誤入力",
+                "confirmed_unsubmitted": "true",
+            },
         )
         self.assertEqual(response.status_code, 303)
         from urllib.parse import unquote
@@ -478,7 +571,9 @@ class BillingReopenRouteTests(unittest.TestCase):
         export = self._export()
         with Session(self.engine) as session:
             _set_line_amounts(session, export, meal_amount=5000, extension_amount=1000)
-        authenticate_mock_staff(self.client, role=Role.ADMIN, user_id=DIRECTOR_STAFF_ID, name="園長 佐藤")
+        authenticate_mock_staff(
+            self.client, role=Role.ADMIN, user_id=DIRECTOR_STAFF_ID, name="園長 佐藤"
+        )
         response = self.client.post(
             f"/billing/zengin/exports/{export.id}/cancel-ui",
             data={"reason": "免除の変更", "confirmed_unsubmitted": "true"},
@@ -492,7 +587,9 @@ class BillingReopenRouteTests(unittest.TestCase):
     def test_approve_route_requires_admin(self):
         self._seed_staff()
         export = self._export()
-        authenticate_mock_staff(self.client, role=Role.CAN_EDIT, user_id=EXPORTER_STAFF_ID, name="田中 主任")
+        authenticate_mock_staff(
+            self.client, role=Role.CAN_EDIT, user_id=EXPORTER_STAFF_ID, name="田中 主任"
+        )
         response = self.client.post(
             f"/billing/zengin/exports/{export.id}/reopen-approve-ui",
             data={"confirmed_unsubmitted": "true"},
@@ -502,7 +599,9 @@ class BillingReopenRouteTests(unittest.TestCase):
     def test_approve_route_without_pending_redirects_with_error(self):
         self._seed_staff(admin=True)
         export = self._export()
-        authenticate_mock_staff(self.client, role=Role.ADMIN, user_id=DIRECTOR_STAFF_ID, name="園長 佐藤")
+        authenticate_mock_staff(
+            self.client, role=Role.ADMIN, user_id=DIRECTOR_STAFF_ID, name="園長 佐藤"
+        )
         response = self.client.post(
             f"/billing/zengin/exports/{export.id}/reopen-approve-ui",
             data={"confirmed_unsubmitted": "true"},
@@ -519,11 +618,21 @@ class BillingReopenRouteTests(unittest.TestCase):
         with Session(self.engine) as session:
             _set_line_amounts(session, export, meal_amount=5000, extension_amount=1000)
             request_reopen_confirm(
-                session, export.id, reason="写真代の訂正", reason_templates=["項目誤入力"],
-                confirmed_unsubmitted=True, requested_by="田中 主任",
-                estimate={"estimated_amount": 6000, "estimated_count": 1, "delta_amount": 500},
+                session,
+                export.id,
+                reason="写真代の訂正",
+                reason_templates=["項目誤入力"],
+                confirmed_unsubmitted=True,
+                requested_by="田中 主任",
+                estimate={
+                    "estimated_amount": 6000,
+                    "estimated_count": 1,
+                    "delta_amount": 500,
+                },
             )
-        authenticate_mock_staff(self.client, role=Role.ADMIN, user_id=DIRECTOR_STAFF_ID, name="園長 佐藤")
+        authenticate_mock_staff(
+            self.client, role=Role.ADMIN, user_id=DIRECTOR_STAFF_ID, name="園長 佐藤"
+        )
         response = self.client.post(
             f"/billing/zengin/exports/{export.id}/reopen-approve-ui",
             data={"confirmed_unsubmitted": "true"},
@@ -544,12 +653,24 @@ class BillingReopenRouteTests(unittest.TestCase):
         with Session(self.engine) as session:
             _set_line_amounts(session, export, meal_amount=5000, extension_amount=1000)
             request_reopen_confirm(
-                session, export.id, reason="写真代の訂正", reason_templates=["項目誤入力"],
-                confirmed_unsubmitted=True, requested_by="田中 主任",
-                estimate={"estimated_amount": 6000, "estimated_count": 1, "delta_amount": 500},
+                session,
+                export.id,
+                reason="写真代の訂正",
+                reason_templates=["項目誤入力"],
+                confirmed_unsubmitted=True,
+                requested_by="田中 主任",
+                estimate={
+                    "estimated_amount": 6000,
+                    "estimated_count": 1,
+                    "delta_amount": 500,
+                },
             )
-        authenticate_mock_staff(self.client, role=Role.CAN_EDIT, user_id=EXPORTER_STAFF_ID, name="田中 主任")
-        response = self.client.post(f"/billing/zengin/exports/{export.id}/reopen-request-cancel-ui")
+        authenticate_mock_staff(
+            self.client, role=Role.CAN_EDIT, user_id=EXPORTER_STAFF_ID, name="田中 主任"
+        )
+        response = self.client.post(
+            f"/billing/zengin/exports/{export.id}/reopen-request-cancel-ui"
+        )
         self.assertEqual(response.status_code, 303)
         with Session(self.engine) as session:
             row = session.get(ZenginExport, export.id)
@@ -559,16 +680,20 @@ class BillingReopenRouteTests(unittest.TestCase):
         from models import User
 
         with Session(self.engine) as session:
-            session.add(User(
-                id=EXPORTER_STAFF_ID,
-                email="no-perm@example.test",
-                display_name="権限なし",
-                staff_role="can_edit",
-                can_export_zengin=False,
-            ))
+            session.add(
+                User(
+                    id=EXPORTER_STAFF_ID,
+                    email="no-perm@example.test",
+                    display_name="権限なし",
+                    staff_role="can_edit",
+                    can_export_zengin=False,
+                )
+            )
             session.commit()
         export = self._export()
-        authenticate_mock_staff(self.client, role=Role.CAN_EDIT, user_id=EXPORTER_STAFF_ID, name="権限なし")
+        authenticate_mock_staff(
+            self.client, role=Role.CAN_EDIT, user_id=EXPORTER_STAFF_ID, name="権限なし"
+        )
         response = self.client.post(
             f"/billing/zengin/exports/{export.id}/cancel-ui",
             data={"reason": "修正", "confirmed_unsubmitted": "true"},

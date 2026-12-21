@@ -21,9 +21,8 @@ from backup_jobs import (
     write_worker_heartbeat,
 )
 from backup_schedule import BackupScheduleError, due_schedule_slot, load_backup_schedule
-from scripts.backup_runtime import BackupConfig, verify_backup_set
 from scripts.backup_format import configured_format, create_operational_backup
-
+from scripts.backup_runtime import BackupConfig, verify_backup_set
 
 logger = logging.getLogger("open_hoikuict.backup_worker")
 UNCONFIGURED_GIT_SHA = "0" * 40
@@ -169,14 +168,21 @@ def enqueue_due_scheduled_backup(
     return True
 
 
-def _heartbeat_loop(control_dir: Path, stop_event: Event, interval_seconds: float) -> None:
+def _heartbeat_loop(
+    control_dir: Path, stop_event: Event, interval_seconds: float
+) -> None:
     while not stop_event.is_set():
         try:
             write_worker_heartbeat(control_dir)
             if os.getenv("HOIKUICT_RESTORE_ENABLED") == "1":
                 from restore_control import heartbeat, service_state
+
                 state = service_state("backup")
-                heartbeat("backup", paused=state.get("paused", False), job_id=state.get("job_id"))
+                heartbeat(
+                    "backup",
+                    paused=state.get("paused", False),
+                    job_id=state.get("job_id"),
+                )
         except Exception:
             logger.exception("backup worker heartbeat failed")
         stop_event.wait(interval_seconds)
@@ -204,12 +210,24 @@ def run_worker(
         while True:
             restoring_enabled = os.getenv("HOIKUICT_RESTORE_ENABLED") == "1"
             if restoring_enabled:
-                from restore_control import active_job, exclusive_lock, heartbeat, maintenance, RestoreError
+                from restore_control import (
+                    RestoreError,
+                    active_job,
+                    exclusive_lock,
+                    heartbeat,
+                    maintenance,
+                )
             try:
                 with exclusive_lock() if restoring_enabled else nullcontext():
-                    marker = (maintenance() or active_job()) if restoring_enabled else None
+                    marker = (
+                        (maintenance() or active_job()) if restoring_enabled else None
+                    )
                     if restoring_enabled:
-                        heartbeat("backup", paused=bool(marker), job_id=marker.get("job_id") if marker else None)
+                        heartbeat(
+                            "backup",
+                            paused=bool(marker),
+                            job_id=marker.get("job_id") if marker else None,
+                        )
                     if marker:
                         processed = False
                     else:
@@ -234,7 +252,9 @@ def _build_parser() -> argparse.ArgumentParser:
         prog="backup-worker",
         description="管理画面からのbackup依頼を実行します",
     )
-    parser.add_argument("--once", action="store_true", help="待機中の1件を処理して終了します")
+    parser.add_argument(
+        "--once", action="store_true", help="待機中の1件を処理して終了します"
+    )
     parser.add_argument("--poll-seconds", type=float, default=5.0)
     return parser
 

@@ -6,11 +6,17 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
 import child_records.models  # noqa: F401
+import routers.billing as billing_router_module
+import routers.zengin as zengin_router_module
 from auth import Role, StaffUser
-from billing_calculation_service import BillingCalculationError, apply_proration_rounding, validate_charge_amount
+from billing_calculation_service import (
+    BillingCalculationError,
+    apply_proration_rounding,
+    validate_charge_amount,
+)
 from models import (
     BillingChargeSourceType,
     BillingClaim,
@@ -25,16 +31,14 @@ from models import (
     Family,
     FamilyBillingProfile,
     FamilyBillingProfileChangeLog,
-    MealFeeRule,
     MealFeeProrationPolicy,
+    MealFeeRule,
     ProrationRounding,
+    User,
     ZenginExport,
     ZenginExportLine,
     ZenginExportStatus,
-    User,
 )
-import routers.billing as billing_router_module
-import routers.zengin as zengin_router_module
 from routers.zengin import MAX_RESULT_FILE_SIZE
 from zengin_service import (
     ParsedResultRecord,
@@ -47,8 +51,8 @@ from zengin_service import (
     build_zengin_file,
     create_customer_number,
     create_zengin_export,
-    parse_result_file,
     mark_zengin_export_submitted,
+    parse_result_file,
     supersede_zengin_export,
 )
 
@@ -64,13 +68,16 @@ class BillingZenginTests(unittest.TestCase):
         with Session(self.engine) as session:
             self.admin_id = self._create_admin_user(session)
             session.commit()
-        self.current_user = StaffUser(role=Role.ADMIN, name="園長", user_id=self.admin_id)
+        self.current_user = StaffUser(
+            role=Role.ADMIN, name="園長", user_id=self.admin_id
+        )
 
     def tearDown(self):
         self.engine.dispose()
 
     def _create_admin_user(self, session):
         from models import User
+
         admin = User(
             email="zengin-admin@example.com",
             display_name="園長",
@@ -147,8 +154,12 @@ class BillingZenginTests(unittest.TestCase):
         def override_get_current_staff_user():
             return self.current_user
 
-        app.dependency_overrides[zengin_router_module.get_session] = override_get_session
-        app.dependency_overrides[zengin_router_module.get_current_staff_user] = override_get_current_staff_user
+        app.dependency_overrides[zengin_router_module.get_session] = (
+            override_get_session
+        )
+        app.dependency_overrides[zengin_router_module.get_current_staff_user] = (
+            override_get_current_staff_user
+        )
         return TestClient(app)
 
     def test_unique_constraints_for_year_month_and_customer_number(self):
@@ -194,7 +205,9 @@ class BillingZenginTests(unittest.TestCase):
                 session.commit()
 
     def test_zengin_export_requires_active_profile_and_outputs_n_customer_number(self):
-        cycle_id, _ = self._seed_exportable_claim(direct_debit_status=DirectDebitStatus.paper_received)
+        cycle_id, _ = self._seed_exportable_claim(
+            direct_debit_status=DirectDebitStatus.paper_received
+        )
         with Session(self.engine) as session:
             with self.assertRaisesRegex(ZenginError, "active"):
                 create_zengin_export(session, cycle_id, created_by="tester")
@@ -230,7 +243,9 @@ class BillingZenginTests(unittest.TestCase):
             export = session.get(ZenginExport, export_id)
             self.assertEqual(export.status, ZenginExportStatus.created)
 
-        self.current_user = StaffUser(role=Role.ADMIN, name="園長", user_id=self.admin_id)
+        self.current_user = StaffUser(
+            role=Role.ADMIN, name="園長", user_id=self.admin_id
+        )
         allowed = client.get(f"/billing/zengin/exports/{export_id}/download")
         self.assertEqual(allowed.status_code, 200)
 
@@ -246,12 +261,16 @@ class BillingZenginTests(unittest.TestCase):
 
         client.close()
 
-    def test_result_parser_removes_crlf_before_record_validation_and_checks_trailer(self):
+    def test_result_parser_removes_crlf_before_record_validation_and_checks_trailer(
+        self,
+    ):
         cycle_id, customer_number = self._seed_exportable_claim()
         with Session(self.engine) as session:
             export = create_zengin_export(session, cycle_id, created_by="tester")
             line = session.exec(select(ZenginExportLine)).first()
-            result_record = ParsedResultRecord(customer_number=customer_number, amount=12345, result_code="0")
+            result_record = ParsedResultRecord(
+                customer_number=customer_number, amount=12345, result_code="0"
+            )
             records = [
                 build_header_record(export.settings_snapshot, export.withdrawal_date),
                 build_data_record(line),
@@ -359,9 +378,15 @@ class BillingZenginTests(unittest.TestCase):
             valid_from=date(2026, 4, 1),
         )
         self.assertEqual(rule.proration_rounding, ProrationRounding.round)
-        self.assertEqual(apply_proration_rounding(Decimal("100.5"), ProrationRounding.round), 101)
-        self.assertEqual(apply_proration_rounding(Decimal("100.9"), ProrationRounding.floor), 100)
-        self.assertEqual(apply_proration_rounding(Decimal("100.1"), ProrationRounding.ceil), 101)
+        self.assertEqual(
+            apply_proration_rounding(Decimal("100.5"), ProrationRounding.round), 101
+        )
+        self.assertEqual(
+            apply_proration_rounding(Decimal("100.9"), ProrationRounding.floor), 100
+        )
+        self.assertEqual(
+            apply_proration_rounding(Decimal("100.1"), ProrationRounding.ceil), 101
+        )
 
         validate_charge_amount(BillingChargeSourceType.adjustment, -500)
         validate_charge_amount(BillingChargeSourceType.manual, -500)
@@ -463,7 +488,11 @@ class BillingZenginTests(unittest.TestCase):
 
         # 4. カナを修正し、口座振替ステータスを paper_received (書類受領・未承認) にする -> inactive_status (danger) 検出
         with Session(self.engine) as session:
-            profile = session.exec(select(FamilyBillingProfile).where(FamilyBillingProfile.family_id == family_id)).one()
+            profile = session.exec(
+                select(FamilyBillingProfile).where(
+                    FamilyBillingProfile.family_id == family_id
+                )
+            ).one()
             profile.account_holder_kana = "ﾔﾏﾀﾞ ﾀﾛｳ"
             profile.direct_debit_status = DirectDebitStatus.paper_received
             session.add(profile)
@@ -480,7 +509,11 @@ class BillingZenginTests(unittest.TestCase):
 
         # 5. active に変更 -> 事前チェック完全合格 (can_export == True)
         with Session(self.engine) as session:
-            profile = session.exec(select(FamilyBillingProfile).where(FamilyBillingProfile.family_id == family_id)).one()
+            profile = session.exec(
+                select(FamilyBillingProfile).where(
+                    FamilyBillingProfile.family_id == family_id
+                )
+            ).one()
             profile.direct_debit_status = DirectDebitStatus.active
             session.add(profile)
             session.commit()
@@ -583,7 +616,9 @@ class BillingAccountPermissionTests(unittest.TestCase):
             with Session(self.engine) as session:
                 yield session
 
-        self.app.dependency_overrides[billing_router_module.get_session] = override_get_session
+        self.app.dependency_overrides[billing_router_module.get_session] = (
+            override_get_session
+        )
         self.app.dependency_overrides[billing_router_module.get_current_staff_user] = (
             lambda: self.current_user
         )
@@ -624,7 +659,10 @@ class BillingAccountPermissionTests(unittest.TestCase):
         page = self.client.get(self.page_url)
 
         self.assertEqual(page.status_code, 200)
-        self.assertIn("口座情報は管理者または請求・口座情報管理権限を持つ職員が管理します。", page.text)
+        self.assertIn(
+            "口座情報は管理者または請求・口座情報管理権限を持つ職員が管理します。",
+            page.text,
+        )
         self.assertIn("登録済み", page.text)
         self.assertNotIn("SECRET BANK", page.text)
         self.assertNotIn("7654321", page.text)
@@ -691,7 +729,7 @@ class BillingAccountPermissionTests(unittest.TestCase):
         self.assertIn("口座情報管理", office_accounts.text)
         self.assertIn("請求 花子", office_accounts.text)
         self.assertIn(
-            f'/billing/cycles/{self.cycle_id}/child-charges/{self.child_id}#account-profile',
+            f"/billing/cycles/{self.cycle_id}/child-charges/{self.child_id}#account-profile",
             office_accounts.text,
         )
 

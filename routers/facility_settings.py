@@ -38,7 +38,9 @@ FIELD_LABELS = {
 
 
 def _get_or_create_settings(session: Session) -> FacilitySettings:
-    settings = session.exec(select(FacilitySettings).where(FacilitySettings.id == 1)).first()
+    settings = session.exec(
+        select(FacilitySettings).where(FacilitySettings.id == 1)
+    ).first()
     if settings is None:
         settings = FacilitySettings(id=1, **DEFAULTS, updated_at=utc_now())
         session.add(settings)
@@ -57,7 +59,9 @@ def facility_settings_view(
     require_admin(current_user)
     settings = _get_or_create_settings(session)
     history = session.exec(
-        select(FacilitySettingsHistory).order_by(FacilitySettingsHistory.id.desc()).limit(20)
+        select(FacilitySettingsHistory)
+        .order_by(FacilitySettingsHistory.id.desc())
+        .limit(20)
     ).all()
     csrf_token = getattr(request.state, "csrf_token", "")
 
@@ -109,25 +113,41 @@ def facility_settings_update(
     require_admin(current_user)
 
     final_pickup_time = parse_hhmm(final_pickup_time.strip(), "お迎え最終時刻")
-    supplementary_meal_time = parse_hhmm(supplementary_meal_time.strip(), "補食判定時刻")
+    supplementary_meal_time = parse_hhmm(
+        supplementary_meal_time.strip(), "補食判定時刻"
+    )
     if supplementary_meal_fee < 0 or supplementary_meal_fee > 10000:
-        raise HTTPException(status_code=422, detail="補食費は0〜10,000円の範囲で入力してください")
+        raise HTTPException(
+            status_code=422, detail="補食費は0〜10,000円の範囲で入力してください"
+        )
     # 登園判定基準（改善案8）
     try:
         caution_c = float(fever_caution_c.strip())
         review_c = float(fever_review_c.strip())
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail="体温しきい値は数値で入力してください") from exc
-    if not (35.0 <= caution_c <= 40.0 and 35.0 <= review_c <= 40.0 and caution_c <= review_c):
-        raise HTTPException(status_code=422, detail="体温しきい値は35.0〜40.0の範囲で、要注意≦要検討の関係を満たしてください")
+        raise HTTPException(
+            status_code=422, detail="体温しきい値は数値で入力してください"
+        ) from exc
+    if not (
+        35.0 <= caution_c <= 40.0 and 35.0 <= review_c <= 40.0 and caution_c <= review_c
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="体温しきい値は35.0〜40.0の範囲で、要注意≦要検討の関係を満たしてください",
+        )
     if not (0 <= fever_return_days <= 14):
-        raise HTTPException(status_code=422, detail="解熱後の登園目安日数は0〜14日の範囲で入力してください")
+        raise HTTPException(
+            status_code=422,
+            detail="解熱後の登園目安日数は0〜14日の範囲で入力してください",
+        )
 
     is_billing_enabled = parent_billing_portal_enabled in ("1", "true", "True", "on")
     is_hud_enabled = attendance_smart_hud_enabled in ("1", "true", "True", "on")
     is_simple_enabled = staff_simple_mode_enabled in ("1", "true", "True", "on")
     is_nap_enabled = nap_check_smart_enabled in ("1", "true", "True", "on")
-    custom_tiles_json = json.dumps(simple_mode_tiles if simple_mode_tiles else DEFAULT_SIMPLE_TILES)
+    custom_tiles_json = json.dumps(
+        simple_mode_tiles if simple_mode_tiles else DEFAULT_SIMPLE_TILES
+    )
 
     settings = _get_or_create_settings(session)
     previous = dict(
@@ -157,8 +177,11 @@ def facility_settings_update(
     settings.updated_by_user_id = current_user.user_id
     settings.updated_by_name = current_user.name
     record_change_history(
-        session, settings, previous,
-        actor_name=current_user.name, actor_user_id=current_user.user_id,
+        session,
+        settings,
+        previous,
+        actor_name=current_user.name,
+        actor_user_id=current_user.user_id,
     )
     session.add(settings)
     session.commit()

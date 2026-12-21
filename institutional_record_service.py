@@ -14,7 +14,6 @@ from sqlmodel import Session, select
 
 from auth import StaffUser, require_admin, require_can_edit
 from calendar_service import get_calendar_context, localize_datetime
-from rust_core_bridge import _get_rust_core
 from models import (
     CalendarMemberRole,
     Event,
@@ -43,6 +42,7 @@ from models import (
     RecordRevisionKind,
     Survey,
 )
+from rust_core_bridge import _get_rust_core
 from time_utils import local_today, utc_now
 
 logger = logging.getLogger(__name__)
@@ -73,11 +73,16 @@ class SeriesRecordView:
 def _not_found() -> HTTPException:
     return HTTPException(status_code=404, detail="対象が見つかりません")
 
+
 def _clean_required(value: str, *, field_label: str, max_length: int) -> str:
     core = _get_rust_core()
     if core is not None and hasattr(core, "plandocs_institutional_clean_required"):
         try:
-            return str(core.plandocs_institutional_clean_required(value or "", field_label, max_length))
+            return str(
+                core.plandocs_institutional_clean_required(
+                    value or "", field_label, max_length
+                )
+            )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except Exception:
@@ -93,11 +98,15 @@ def _clean_required(value: str, *, field_label: str, max_length: int) -> str:
     return cleaned
 
 
-def _clean_optional(value: str | None, *, field_label: str, max_length: int) -> str | None:
+def _clean_optional(
+    value: str | None, *, field_label: str, max_length: int
+) -> str | None:
     core = _get_rust_core()
     if core is not None and hasattr(core, "plandocs_institutional_clean_optional"):
         try:
-            result = core.plandocs_institutional_clean_optional(value or "", field_label, max_length)
+            result = core.plandocs_institutional_clean_optional(
+                value or "", field_label, max_length
+            )
             return None if result is None else str(result)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -124,7 +133,9 @@ def _validate_record_fields(
     fiscal_year: int | None,
 ) -> dict[str, object]:
     core = _get_rust_core()
-    if core is not None and hasattr(core, "plandocs_institutional_validate_record_fields"):
+    if core is not None and hasattr(
+        core, "plandocs_institutional_validate_record_fields"
+    ):
         import json as _json
 
         # Rust 側の契約: 業務上の入力エラーは接頭辞なしのメッセージ（そのまま HTTP 400 の本文にする）、
@@ -163,13 +174,17 @@ def _validate_record_fields(
             except (ValueError, KeyError, TypeError):
                 pass
     if fiscal_year is not None and not 1900 <= fiscal_year <= 2100:
-        raise HTTPException(status_code=400, detail="対象年度は1900〜2100で入力してください")
+        raise HTTPException(
+            status_code=400, detail="対象年度は1900〜2100で入力してください"
+        )
     if origin == InstitutionalRecordOrigin.retrospective and fiscal_year is None:
         raise HTTPException(status_code=400, detail="行事反省には対象年度が必要です")
     return {
         "title": _clean_required(title, field_label="タイトル", max_length=200),
         "origin": origin,
-        "background": _clean_required(background, field_label="きっかけ・背景", max_length=10000),
+        "background": _clean_required(
+            background, field_label="きっかけ・背景", max_length=10000
+        ),
         "purpose": _clean_required(purpose, field_label="目的", max_length=4000),
         "revisit_condition": _clean_optional(
             revisit_condition,
@@ -213,7 +228,9 @@ def _revision_from_record(
 def assert_target_access(
     session: Session,
     principal: StaffUser,
-    target_type: RecordLinkTargetType | EventSeriesMemberTargetType | HighlightSourceType,
+    target_type: RecordLinkTargetType
+    | EventSeriesMemberTargetType
+    | HighlightSourceType,
     target_id: str | int | UUID | None,
     *,
     action: Literal["view", "edit", "delete"],
@@ -227,7 +244,9 @@ def assert_target_access(
     if target_type == RecordLinkTargetType.external:
         if target_id not in (None, ""):
             raise _not_found()
-        label = _clean_required(external_label or "", field_label="外部資料名", max_length=255)
+        label = _clean_required(
+            external_label or "", field_label="外部資料名", max_length=255
+        )
         return TargetSnapshot(target_type=target_type, target_id=None, label=label)
 
     raw_id = str(target_id or "").strip()
@@ -252,7 +271,10 @@ def assert_target_access(
         }[target_type]
         if target_type == RecordLinkTargetType.meeting_note:
             from meeting_note_lifecycle import load_note, lock_for_edit
-            target = (load_note if action == "view" else lock_for_edit)(session, normalized_id, principal)
+
+            target = (load_note if action == "view" else lock_for_edit)(
+                session, normalized_id, principal
+            )
         else:
             target = session.get(model, normalized_id)
         if target is None:
@@ -260,7 +282,9 @@ def assert_target_access(
         return TargetSnapshot(
             target_type=target_type,
             target_id=str(normalized_id),
-            label=target.name if target_type == RecordLinkTargetType.event_series else target.title,
+            label=target.name
+            if target_type == RecordLinkTargetType.event_series
+            else target.title,
         )
 
     if target_type != RecordLinkTargetType.event:
@@ -284,7 +308,9 @@ def assert_target_access(
         raise _not_found()
     if action != "view":
         can_edit = principal.can_edit and (
-            is_owner or is_creator or (is_editor and event.visibility == EventVisibility.normal)
+            is_owner
+            or is_creator
+            or (is_editor and event.visibility == EventVisibility.normal)
         )
         if not can_edit:
             raise _not_found()
@@ -295,7 +321,9 @@ def assert_target_access(
     )
 
 
-def record_visible_to(session: Session, principal: StaffUser, record: InstitutionalRecord) -> bool:
+def record_visible_to(
+    session: Session, principal: StaffUser, record: InstitutionalRecord
+) -> bool:
     if record.visibility == InstitutionalRecordVisibility.staff:
         return True
     if principal.is_admin:
@@ -352,12 +380,16 @@ def list_visible_records(
     origin: InstitutionalRecordOrigin | None = None,
     status: InstitutionalRecordStatus | None = None,
 ) -> list[InstitutionalRecord]:
-    statement = select(InstitutionalRecord).options(selectinload(InstitutionalRecord.links))
+    statement = select(InstitutionalRecord).options(
+        selectinload(InstitutionalRecord.links)
+    )
     if origin is not None:
         statement = statement.where(InstitutionalRecord.origin == origin)
     if status is not None:
         statement = statement.where(InstitutionalRecord.status == status)
-    statement = statement.order_by(InstitutionalRecord.updated_at.desc(), InstitutionalRecord.id.desc())
+    statement = statement.order_by(
+        InstitutionalRecord.updated_at.desc(), InstitutionalRecord.id.desc()
+    )
     return [
         record
         for record in session.exec(statement).all()
@@ -402,7 +434,9 @@ def create_record(
             external_label=initial_target_label,
         )
     if visibility == InstitutionalRecordVisibility.linked_targets and snapshot is None:
-        raise HTTPException(status_code=400, detail="限定公開にはリンク先が1件以上必要です")
+        raise HTTPException(
+            status_code=400, detail="限定公開にはリンク先が1件以上必要です"
+        )
 
     actor = _actor_values(principal)
     record = InstitutionalRecord(
@@ -489,7 +523,9 @@ def update_record(
     require_can_edit(principal)
     current = load_record_for_view(session, principal, record_id)
     if current.status != InstitutionalRecordStatus.active:
-        raise HTTPException(status_code=409, detail="退役済みの経緯レコードは改訂できません")
+        raise HTTPException(
+            status_code=409, detail="退役済みの経緯レコードは改訂できません"
+        )
     note = _clean_required(change_note, field_label="変更理由", max_length=1000)
     values = _validate_record_fields(
         title=title,
@@ -584,13 +620,17 @@ def change_record_visibility(
             if link.removed_at is None and link.target_deleted_at is None
         ]
         if not active_links:
-            raise HTTPException(status_code=400, detail="限定公開には有効なリンク先が必要です")
+            raise HTTPException(
+                status_code=400, detail="限定公開には有効なリンク先が必要です"
+            )
         if not any(
             link.target_type == RecordLinkTargetType.external
             or _link_accessible(session, principal, link)
             for link in active_links
         ):
-            raise HTTPException(status_code=400, detail="変更後にこのレコードを閲覧できなくなります")
+            raise HTTPException(
+                status_code=400, detail="変更後にこのレコードを閲覧できなくなります"
+            )
     note = _clean_required(change_note, field_label="可視性の変更理由", max_length=1000)
     record = _atomic_record_update(
         session,
@@ -614,7 +654,9 @@ def change_record_visibility(
     return record
 
 
-def _link_accessible(session: Session, principal: StaffUser, link: InstitutionalRecordLink) -> bool:
+def _link_accessible(
+    session: Session, principal: StaffUser, link: InstitutionalRecordLink
+) -> bool:
     try:
         assert_target_access(
             session,
@@ -652,20 +694,25 @@ def add_link(
         InstitutionalRecordLink.target_type == snapshot.target_type,
     )
     if snapshot.target_type != RecordLinkTargetType.external:
-        statement = statement.where(InstitutionalRecordLink.target_id == snapshot.target_id)
+        statement = statement.where(
+            InstitutionalRecordLink.target_id == snapshot.target_id
+        )
         existing = session.exec(statement).first()
     else:
         existing = next(
             (
                 link
                 for link in session.exec(statement).all()
-                if link.target_label.strip().casefold() == snapshot.label.strip().casefold()
+                if link.target_label.strip().casefold()
+                == snapshot.label.strip().casefold()
             ),
             None,
         )
     if existing is not None:
         if existing.removed_at is None:
-            raise HTTPException(status_code=409, detail="同じリンク先がすでに登録されています")
+            raise HTTPException(
+                status_code=409, detail="同じリンク先がすでに登録されています"
+            )
         existing.removed_at = None
         existing.removed_by_user_id = None
         existing.removed_by = None
@@ -717,8 +764,13 @@ def resolve_link_labels(
     for link in links:
         if link.id is None:
             continue
-        if link.target_type == RecordLinkTargetType.external or link.target_deleted_at is not None:
-            resolved[link.id] = ResolvedLinkLabel(label=link.target_label, accessible=True)
+        if (
+            link.target_type == RecordLinkTargetType.external
+            or link.target_deleted_at is not None
+        ):
+            resolved[link.id] = ResolvedLinkLabel(
+                label=link.target_label, accessible=True
+            )
             continue
         try:
             snapshot = assert_target_access(
@@ -756,7 +808,9 @@ def records_for_target(
     *,
     include_retired: bool = False,
 ) -> list[InstitutionalRecord]:
-    snapshot = assert_target_access(session, principal, target_type, target_id, action="view")
+    snapshot = assert_target_access(
+        session, principal, target_type, target_id, action="view"
+    )
     statement = (
         select(InstitutionalRecord)
         .join(InstitutionalRecordLink)
@@ -769,9 +823,15 @@ def records_for_target(
         )
     )
     if not include_retired:
-        statement = statement.where(InstitutionalRecord.status == InstitutionalRecordStatus.active)
-    records = session.exec(statement.order_by(InstitutionalRecord.updated_at.desc())).all()
-    return [record for record in records if record_visible_to(session, principal, record)]
+        statement = statement.where(
+            InstitutionalRecord.status == InstitutionalRecordStatus.active
+        )
+    records = session.exec(
+        statement.order_by(InstitutionalRecord.updated_at.desc())
+    ).all()
+    return [
+        record for record in records if record_visible_to(session, principal, record)
+    ]
 
 
 def persistent_records_for_target(
@@ -831,7 +891,9 @@ def create_event_series(
     return series
 
 
-def list_event_series(session: Session, *, include_inactive: bool = False) -> list[EventSeries]:
+def list_event_series(
+    session: Session, *, include_inactive: bool = False
+) -> list[EventSeries]:
     statement = select(EventSeries)
     if not include_inactive:
         statement = statement.where(EventSeries.is_active.is_(True))
@@ -857,10 +919,16 @@ def add_series_member(
     require_can_edit(principal)
     series = load_event_series(session, series_id)
     if not series.is_active:
-        raise HTTPException(status_code=409, detail="停止中のシリーズには追加できません")
+        raise HTTPException(
+            status_code=409, detail="停止中のシリーズには追加できません"
+        )
     if not 1900 <= fiscal_year <= 2100:
-        raise HTTPException(status_code=400, detail="対象年度は1900〜2100で入力してください")
-    snapshot = assert_target_access(session, principal, target_type, target_id, action="edit")
+        raise HTTPException(
+            status_code=400, detail="対象年度は1900〜2100で入力してください"
+        )
+    snapshot = assert_target_access(
+        session, principal, target_type, target_id, action="edit"
+    )
     if target_type == EventSeriesMemberTargetType.event:
         event = session.get(Event, UUID(snapshot.target_id))
         if event is None or event.kind != EventKind.single:
@@ -877,7 +945,9 @@ def add_series_member(
     if existing is not None:
         if existing.series_id == series_id and existing.fiscal_year == fiscal_year:
             return existing
-        raise HTTPException(status_code=409, detail="この対象は別の行事シリーズまたは年度に登録済みです")
+        raise HTTPException(
+            status_code=409, detail="この対象は別の行事シリーズまたは年度に登録済みです"
+        )
     member = EventSeriesMember(
         series_id=series_id,
         target_type=target_type,
@@ -966,16 +1036,23 @@ def create_highlight(
     comment: str | None = None,
 ) -> RecordHighlight:
     require_can_edit(principal)
-    snapshot = assert_target_access(session, principal, source_type, source_id, action="edit")
+    snapshot = assert_target_access(
+        session, principal, source_type, source_id, action="edit"
+    )
     excerpt_value = _clean_required(excerpt, field_label="抜き書き", max_length=4000)
     if series_id is None and fiscal_year is not None:
-        raise HTTPException(status_code=400, detail="対象年度を指定する場合は行事シリーズも選んでください")
+        raise HTTPException(
+            status_code=400,
+            detail="対象年度を指定する場合は行事シリーズも選んでください",
+        )
     if series_id is not None:
         series = load_event_series(session, series_id)
         if not series.is_active:
             raise HTTPException(status_code=409, detail="停止中のシリーズは選べません")
         if fiscal_year is None or not 1900 <= fiscal_year <= 2100:
-            raise HTTPException(status_code=400, detail="行事シリーズには対象年度が必要です")
+            raise HTTPException(
+                status_code=400, detail="行事シリーズには対象年度が必要です"
+            )
     highlight = RecordHighlight(
         source_type=source_type,
         source_id=snapshot.target_id,
@@ -1012,7 +1089,9 @@ def highlights_for_source(
     source_type: HighlightSourceType,
     source_id: str | int,
 ) -> list[RecordHighlight]:
-    snapshot = assert_target_access(session, principal, source_type, source_id, action="view")
+    snapshot = assert_target_access(
+        session, principal, source_type, source_id, action="view"
+    )
     return session.exec(
         select(RecordHighlight)
         .options(selectinload(RecordHighlight.comments))
@@ -1044,7 +1123,9 @@ def add_highlight_comment(
         action="edit",
     )
     if highlight.status == HighlightStatus.archived:
-        raise HTTPException(status_code=409, detail="対応済みのマーキングにはコメントできません")
+        raise HTTPException(
+            status_code=409, detail="対応済みのマーキングにはコメントできません"
+        )
     comment = RecordHighlightComment(
         highlight_id=highlight.id,
         body=_clean_required(body, field_label="コメント", max_length=2000),
@@ -1072,13 +1153,20 @@ def promote_highlight(
     highlight = session.get(RecordHighlight, highlight_id)
     if highlight is None:
         raise HTTPException(status_code=404, detail="マーキングが見つかりません")
-    if highlight.status == HighlightStatus.promoted and highlight.promoted_record_id is not None:
+    if (
+        highlight.status == HighlightStatus.promoted
+        and highlight.promoted_record_id is not None
+    ):
         record = session.get(InstitutionalRecord, highlight.promoted_record_id)
         if record is None:
-            raise HTTPException(status_code=409, detail="昇格先レコードとの整合性が失われています")
+            raise HTTPException(
+                status_code=409, detail="昇格先レコードとの整合性が失われています"
+            )
         return record
     if highlight.status != HighlightStatus.active:
-        raise HTTPException(status_code=409, detail="有効なマーキングだけを昇格できます")
+        raise HTTPException(
+            status_code=409, detail="有効なマーキングだけを昇格できます"
+        )
     source = assert_target_access(
         session,
         principal,
@@ -1086,9 +1174,16 @@ def promote_highlight(
         highlight.source_id,
         action="edit",
     )
-    effective_fiscal_year = highlight.fiscal_year if highlight.fiscal_year is not None else fiscal_year
-    if highlight.series_id is not None and fiscal_year not in (None, highlight.fiscal_year):
-        raise HTTPException(status_code=400, detail="マーキングと異なる対象年度には変更できません")
+    effective_fiscal_year = (
+        highlight.fiscal_year if highlight.fiscal_year is not None else fiscal_year
+    )
+    if highlight.series_id is not None and fiscal_year not in (
+        None,
+        highlight.fiscal_year,
+    ):
+        raise HTTPException(
+            status_code=400, detail="マーキングと異なる対象年度には変更できません"
+        )
     record = create_record(
         session,
         principal,
@@ -1130,7 +1225,9 @@ def promote_highlight(
             existing = session.get(InstitutionalRecord, current.promoted_record_id)
             if existing is not None:
                 return existing
-        raise HTTPException(status_code=409, detail="マーキングの昇格が競合しました") from None
+        raise HTTPException(
+            status_code=409, detail="マーキングの昇格が競合しました"
+        ) from None
     return record
 
 
@@ -1151,7 +1248,9 @@ def archive_highlight(
         action="edit",
     )
     if highlight.status != HighlightStatus.active:
-        raise HTTPException(status_code=409, detail="有効なマーキングだけを対応済みにできます")
+        raise HTTPException(
+            status_code=409, detail="有効なマーキングだけを対応済みにできます"
+        )
     highlight.status = HighlightStatus.archived
     highlight.updated_by_user_id = principal.user_id
     highlight.updated_by = principal.name
@@ -1167,7 +1266,9 @@ def records_for_series_of(
     target_type: EventSeriesMemberTargetType,
     target_id: str | int | UUID,
 ) -> list[SeriesRecordView]:
-    snapshot = assert_target_access(session, principal, target_type, target_id, action="view")
+    snapshot = assert_target_access(
+        session, principal, target_type, target_id, action="view"
+    )
     member = series_member_for_target(session, target_type, snapshot.target_id)
     if member is None:
         return []
@@ -1273,7 +1374,9 @@ def add_review(
     record = load_record_for_view(session, principal, record_id)
     member = session.get(EventSeriesMember, series_member_id)
     if member is None or member.fiscal_year != review_cycle_fiscal_year:
-        raise HTTPException(status_code=404, detail="対象年度のシリーズメンバーが見つかりません")
+        raise HTTPException(
+            status_code=404, detail="対象年度のシリーズメンバーが見つかりません"
+        )
     assert_target_access(
         session,
         principal,
@@ -1288,7 +1391,9 @@ def add_review(
         )
     ).first()
     if series_link is None:
-        raise HTTPException(status_code=404, detail="経緯レコードと行事シリーズが一致しません")
+        raise HTTPException(
+            status_code=404, detail="経緯レコードと行事シリーズが一致しません"
+        )
     existing = session.exec(
         select(InstitutionalRecordReview).where(
             InstitutionalRecordReview.record_id == record_id,
@@ -1313,7 +1418,9 @@ def add_review(
             principal,
             record_id,
             expected_revision_no=expected_revision_no,
-            change_note=_clean_required(note or "", field_label="変更理由", max_length=1000),
+            change_note=_clean_required(
+                note or "", field_label="変更理由", max_length=1000
+            ),
             title=revised_title or record.title,
             origin=record.origin,
             background=revised_background or record.background,
@@ -1338,7 +1445,9 @@ def add_review(
             principal,
             record_id,
             expected_revision_no=expected_revision_no,
-            change_note=_clean_required(note or "", field_label="退役理由", max_length=1000),
+            change_note=_clean_required(
+                note or "", field_label="退役理由", max_length=1000
+            ),
         )
         revision = session.exec(
             select(InstitutionalRecordRevision).where(
@@ -1354,7 +1463,11 @@ def add_review(
         review_cycle_fiscal_year=review_cycle_fiscal_year,
         decision=decision,
         note=_clean_optional(note, field_label="確認メモ", max_length=4000),
-        next_review_due_on=(record.review_due_on if decision == RecordReviewDecision.keep else next_review_due_on),
+        next_review_due_on=(
+            record.review_due_on
+            if decision == RecordReviewDecision.keep
+            else next_review_due_on
+        ),
         resulting_revision_id=resulting_revision_id,
         reviewed_by_user_id=principal.user_id,
         reviewed_by=principal.name,

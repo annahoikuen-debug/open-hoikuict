@@ -4,12 +4,12 @@ from datetime import date, datetime
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
+import routers.facility_settings as facility_settings_module
+import routers.nap_checks as nap_checks_module
 from auth import Role, StaffUser
 from database import get_session
-import routers.nap_checks as nap_checks_module
-import routers.facility_settings as facility_settings_module
 from models import (
     AttendanceRecord,
     Child,
@@ -48,8 +48,12 @@ class NapChecksTimelineTests(unittest.TestCase):
             return self.test_user
 
         self.app.dependency_overrides[get_session] = override_get_session
-        self.app.dependency_overrides[nap_checks_module.get_current_staff_user] = override_staff_user
-        self.app.dependency_overrides[facility_settings_module.get_current_staff_user] = override_staff_user
+        self.app.dependency_overrides[nap_checks_module.get_current_staff_user] = (
+            override_staff_user
+        )
+        self.app.dependency_overrides[
+            facility_settings_module.get_current_staff_user
+        ] = override_staff_user
 
         self.client = TestClient(self.app)
 
@@ -180,7 +184,7 @@ class NapChecksTimelineTests(unittest.TestCase):
             },
         )
         self.assertEqual(res_htmx.status_code, 200)
-        self.assertIn("hx-post=\"/nap-checks/cycle-slot\"", res_htmx.text)
+        self.assertIn('hx-post="/nap-checks/cycle-slot"', res_htmx.text)
 
     def test_bulk_present_slot(self):
         """現在スロットの全員「仰向け」一括確定フローを検証。"""
@@ -243,7 +247,9 @@ class NapChecksTimelineTests(unittest.TestCase):
             self.assertEqual(rec.daily_memo, "13:15 入眠。呼吸・顔色良好。")
 
             env = session.exec(
-                select(NapClassroomEnvironment).where(NapClassroomEnvironment.classroom_id == 1)
+                select(NapClassroomEnvironment).where(
+                    NapClassroomEnvironment.classroom_id == 1
+                )
             ).first()
             self.assertEqual(env.weather, "sunny")
             self.assertEqual(env.room_temperature, 22.5)
@@ -289,8 +295,15 @@ def test_nap_checks_invalid_input_returns_400_and_csrf_enforced():
     """不正な日付・数値入力は HTTP 400 となり、CSRF ミドルウェア適用時はトークンなし POST が 403 となること。"""
     import os
     from unittest.mock import patch
+
     from fastapi import Depends
-    from csrf import CSRF_COOKIE_NAME, CsrfTokenMiddleware, generate_csrf_token, verify_csrf
+
+    from csrf import (
+        CSRF_COOKIE_NAME,
+        CsrfTokenMiddleware,
+        generate_csrf_token,
+        verify_csrf,
+    )
 
     engine = create_engine(
         "sqlite://",
@@ -314,8 +327,8 @@ def test_nap_checks_invalid_input_returns_400_and_csrf_enforced():
             yield s
 
     csrf_app.dependency_overrides[get_session] = override_session
-    csrf_app.dependency_overrides[nap_checks_module.get_current_staff_user] = lambda: StaffUser(
-        role=Role.CAN_EDIT, name="保育士", can_manage_child_records=True
+    csrf_app.dependency_overrides[nap_checks_module.get_current_staff_user] = lambda: (
+        StaffUser(role=Role.CAN_EDIT, name="保育士", can_manage_child_records=True)
     )
 
     try:
@@ -334,7 +347,12 @@ def test_nap_checks_invalid_input_returns_400_and_csrf_enforced():
             # 不正日付は 400
             res_bad_date = c.post(
                 "/nap-checks/cycle-slot",
-                data={"child_id": "1", "target_date": "invalid-date", "time_key": "13:00", "current_posture": ""},
+                data={
+                    "child_id": "1",
+                    "target_date": "invalid-date",
+                    "time_key": "13:00",
+                    "current_posture": "",
+                },
                 headers={"X-CSRF-Token": token},
             )
             assert res_bad_date.status_code == 400

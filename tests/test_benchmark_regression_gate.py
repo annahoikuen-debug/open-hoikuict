@@ -6,10 +6,12 @@
 
 import os
 import time
-from tools.benchmark.run_shift_benchmark import create_benchmark_dataset
+
 from shiftai.domain import SolveStatus
 from shiftai.monthly import solve_monthly_hierarchical
 from shiftai.solver import is_highs_available
+
+from tools.benchmark.run_shift_benchmark import create_benchmark_dataset
 
 
 def test_standard_7days_regression_gate():
@@ -56,7 +58,8 @@ def test_standard_7days_regression_gate():
         for sd in res.shift_days
         for a in sd.assignments.values()
         for s in ctx.requirements.slots
-        if a.get(s.label) and getattr(a.get(s.label), "name", str(a.get(s.label))) == "WORK"
+        if a.get(s.label)
+        and getattr(a.get(s.label), "name", str(a.get(s.label))) == "WORK"
     )
     coverage_rate = min(total_assigned / max(total_needed, 1), 1.0) * 100.0
     assert coverage_rate >= 90.0, (

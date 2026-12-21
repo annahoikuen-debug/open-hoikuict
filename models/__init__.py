@@ -8,6 +8,7 @@ tests/test_models_compat.py が保証する）。
   - core:   旧 models.py の本体（切り出し途中の残り全領域）
   - notice: お知らせ（Notice*）領域
 """
+
 from models.core import *  # noqa: F401,F403
 from models.notice import (  # noqa: F401
     Notice,

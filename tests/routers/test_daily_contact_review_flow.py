@@ -1,15 +1,18 @@
 """連絡帳ダブルチェック承認フロー (P4-3) およびツアー永続化 (P1-2) のテスト。"""
-from datetime import date
+
 import unittest
+from datetime import date
 from uuid import uuid4
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
 import child_records.models  # noqa: F401
 import plan_docs.db_models  # noqa: F401
+import routers.daily_contacts as daily_contacts_router_module
+import routers.settings as settings_router_module
 from auth import Role, StaffUser
 from models import (
     Child,
@@ -22,8 +25,6 @@ from models import (
     ParentAccount,
     User,
 )
-import routers.daily_contacts as daily_contacts_router_module
-import routers.settings as settings_router_module
 
 
 class DailyContactReviewFlowTests(unittest.TestCase):
@@ -105,10 +106,18 @@ class DailyContactReviewFlowTests(unittest.TestCase):
         def override_get_current_staff_user():
             return self.current_user
 
-        app.dependency_overrides[daily_contacts_router_module.get_session] = override_get_session
-        app.dependency_overrides[daily_contacts_router_module.get_current_staff_user] = override_get_current_staff_user
-        app.dependency_overrides[settings_router_module.get_session] = override_get_session
-        app.dependency_overrides[settings_router_module.get_current_staff_user] = override_get_current_staff_user
+        app.dependency_overrides[daily_contacts_router_module.get_session] = (
+            override_get_session
+        )
+        app.dependency_overrides[
+            daily_contacts_router_module.get_current_staff_user
+        ] = override_get_current_staff_user
+        app.dependency_overrides[settings_router_module.get_session] = (
+            override_get_session
+        )
+        app.dependency_overrides[settings_router_module.get_current_staff_user] = (
+            override_get_current_staff_user
+        )
         return TestClient(app)
 
     def test_request_review_by_staff_creates_pending_review(self):
@@ -236,7 +245,9 @@ class DailyContactReviewFlowTests(unittest.TestCase):
         with Session(self.engine) as session:
             rejected_reply = session.get(DailyContactReply, reply_id)
             self.assertEqual(rejected_reply.status, DailyContactReplyStatus.rejected)
-            self.assertEqual(rejected_reply.rejection_reason, "手当ての状況を追記してください。")
+            self.assertEqual(
+                rejected_reply.rejection_reason, "手当ての状況を追記してください。"
+            )
             self.assertEqual(rejected_reply.reviewed_by_name, "園長")
             self.assertIsNone(rejected_reply.published_at)
 

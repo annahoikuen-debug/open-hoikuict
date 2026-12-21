@@ -19,6 +19,7 @@ def test_hoikuict_core_is_available():
 # 4. Zengin (全銀フォーマット)
 # ============================================================================
 
+
 def test_zengin_primitives_match_python_fallback(monkeypatch):
     # Rust 出力を取得
     r_n = zengin_service.format_n(123, 7)
@@ -63,7 +64,10 @@ def test_zengin_error_cases_match_python(monkeypatch):
 
 
 def test_zengin_build_file_benchmark(monkeypatch):
-    records = ["2" + ("0" * 79) + "0000012345" + " " + ("0" * 20) + "0" + (" " * 8) for _ in range(500)]
+    records = [
+        "2" + ("0" * 79) + "0000012345" + " " + ("0" * 20) + "0" + (" " * 8)
+        for _ in range(500)
+    ]
     t0 = time.perf_counter()
     rust_bytes = zengin_service.build_file_bytes(records, "cp932", "CRLF")
     rust_t = time.perf_counter() - t0
@@ -74,12 +78,15 @@ def test_zengin_build_file_benchmark(monkeypatch):
     py_t = time.perf_counter() - t1
 
     assert rust_bytes == py_bytes
-    print(f"\n[Benchmark Zengin 500 records] Rust: {rust_t:.4f}s vs Python: {py_t:.4f}s")
+    print(
+        f"\n[Benchmark Zengin 500 records] Rust: {rust_t:.4f}s vs Python: {py_t:.4f}s"
+    )
 
 
 # ============================================================================
 # 5. Extended Care (延長保育料計算)
 # ============================================================================
+
 
 def _sample_plan():
     return {
@@ -93,14 +100,38 @@ def _sample_plan():
         "morningEnabled": True,
         "morningGrace": "0",
         "morningBands": [
-            {"start": "07:00", "end": "08:00", "mode": "flat", "unit": "1", "price": "300"},
-            {"start": "08:00", "end": "08:30", "mode": "unit", "unit": "15", "price": "100"},
+            {
+                "start": "07:00",
+                "end": "08:00",
+                "mode": "flat",
+                "unit": "1",
+                "price": "300",
+            },
+            {
+                "start": "08:00",
+                "end": "08:30",
+                "mode": "unit",
+                "unit": "15",
+                "price": "100",
+            },
         ],
         "eveningEnabled": True,
         "eveningGrace": "5",
         "eveningBands": [
-            {"start": "16:30", "end": "18:00", "mode": "unit", "unit": "30", "price": "200"},
-            {"start": "18:00", "end": "19:30", "mode": "unit", "unit": "15", "price": "250"},
+            {
+                "start": "16:30",
+                "end": "18:00",
+                "mode": "unit",
+                "unit": "30",
+                "price": "200",
+            },
+            {
+                "start": "18:00",
+                "end": "19:30",
+                "mode": "unit",
+                "unit": "15",
+                "price": "250",
+            },
         ],
     }
 
@@ -132,10 +163,14 @@ def test_extended_care_error_matches_python(monkeypatch):
 # 2. Document Exports (一括ZIP出力)
 # ============================================================================
 
+
 def test_build_zip_archive_roundtrip_and_benchmark():
     core = rust_core_bridge.get_core()
     assert core is not None
-    entries = [(f"2026-11_3歳児_クラス{i}_月案.pdf", (b"%PDF-1.4\n" + (b"ABCD" * 5000))) for i in range(20)]
+    entries = [
+        (f"2026-11_3歳児_クラス{i}_月案.pdf", (b"%PDF-1.4\n" + (b"ABCD" * 5000)))
+        for i in range(20)
+    ]
 
     t0 = time.perf_counter()
     rust_zip = core.build_zip_archive(entries)
@@ -154,11 +189,14 @@ def test_build_zip_archive_roundtrip_and_benchmark():
         for name, data in entries:
             assert zf.read(name) == data
 
-    print(f"\n[Benchmark ZIP 20 PDFs] Rust: {rust_t:.4f}s vs Python: {py_t:.4f}s (rust={len(rust_zip)}B, py={len(py_zip)}B)")
+    print(
+        f"\n[Benchmark ZIP 20 PDFs] Rust: {rust_t:.4f}s vs Python: {py_t:.4f}s (rust={len(rust_zip)}B, py={len(py_zip)}B)"
+    )
 
 
 def test_monthly_pdf_rust_vs_reportlab_and_batch_benchmark(monkeypatch):
     import json
+
     from plan_docs.services import monthly_export
     from plan_docs.services.monthly_export_layout import FONT_PATH, make_layout
 
@@ -173,7 +211,9 @@ def test_monthly_pdf_rust_vs_reportlab_and_batch_benchmark(monkeypatch):
                 for i in range(1, 6)
             ],
             "fields": {
-                "common:goal": {"body": "季節の自然に触れて遊ぶ。\n友達と協力して活動する。"},
+                "common:goal": {
+                    "body": "季節の自然に触れて遊ぶ。\n友達と協力して活動する。"
+                },
                 "common:home": {"body": "気温の変化に応じた衣服の調整をお願いする。"},
                 "common:review": {"body": "戸外遊びを通じて体力が向上した。"},
                 "child:1:play": {"body": "見立て遊びを楽しんでいる。"},
@@ -205,7 +245,10 @@ def test_monthly_pdf_rust_vs_reportlab_and_batch_benchmark(monkeypatch):
     # 2. 10クラス一括 PDF + ZIP 生成ベンチマーク (rayon 並列 vs 直列 ReportLab + ZipFile)
     core = rust_core_bridge.get_core()
     assert core is not None
-    items = [{"filename": f"2026-11_3歳児_クラス{i}_月案.pdf", "layout": layout} for i in range(10)]
+    items = [
+        {"filename": f"2026-11_3歳児_クラス{i}_月案.pdf", "layout": layout}
+        for i in range(10)
+    ]
     items_json = json.dumps(items, ensure_ascii=False)
 
     t2 = time.perf_counter()
@@ -216,7 +259,9 @@ def test_monthly_pdf_rust_vs_reportlab_and_batch_benchmark(monkeypatch):
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         for it in items:
-            zf.writestr(it["filename"], monthly_export.pdf_bytes(it["layout"], fixture=False))
+            zf.writestr(
+                it["filename"], monthly_export.pdf_bytes(it["layout"], fixture=False)
+            )
     py_batch_zip = buf.getvalue()
     py_batch_t = time.perf_counter() - t3
 

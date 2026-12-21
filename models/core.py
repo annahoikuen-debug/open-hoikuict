@@ -1,8 +1,8 @@
+import uuid
 from datetime import date, datetime
 from enum import Enum
-import uuid
-from uuid import UUID, uuid4
 from typing import TYPE_CHECKING, Any, List, Optional
+from uuid import UUID, uuid4
 
 from sqlalchemy import JSON, CheckConstraint, Index, LargeBinary, UniqueConstraint
 from sqlmodel import Column, Field, Relationship, SQLModel
@@ -11,8 +11,8 @@ from security.crypto import EncryptedString
 from time_utils import local_naive_now, local_today, utc_now
 
 if TYPE_CHECKING:  # 領域別分割モジュールとの循環 import を避ける（文字列注釈用）
-    from models.notice import NoticeRead  # noqa: F401
     from models.billing import ExtendedCareCharge  # noqa: F401
+    from models.notice import NoticeRead  # noqa: F401
 
 
 class ChildSex(str, Enum):
@@ -30,7 +30,9 @@ class ProfilePhoto(SQLModel, table=True):
 
     id: str = Field(default_factory=lambda: uuid.uuid4().hex, primary_key=True)
     child_id: Optional[int] = Field(default=None, foreign_key="children.id", index=True)
-    family_id: Optional[int] = Field(default=None, foreign_key="families.id", index=True)
+    family_id: Optional[int] = Field(
+        default=None, foreign_key="families.id", index=True
+    )
     content: bytes = Field(sa_column=Column(LargeBinary, nullable=False))
     created_at: datetime = Field(default_factory=utc_now)
 
@@ -460,7 +462,9 @@ class Family(SQLModel, table=True):
     family_name: str = Field(index=True)
     home_address: Optional[str] = None
     home_phone: Optional[str] = None
-    shared_profile: Optional[dict[str, Any]] = Field(default=None, sa_column=Column(JSON))
+    shared_profile: Optional[dict[str, Any]] = Field(
+        default=None, sa_column=Column(JSON)
+    )
     archived_at: Optional[datetime] = Field(default=None, index=True)
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
@@ -492,7 +496,9 @@ class Family(SQLModel, table=True):
 
     @property
     def selection_label(self) -> str:
-        return self.identity_label + ("（家庭一覧でアーカイブ済み）" if self.is_archived else "")
+        return self.identity_label + (
+            "（家庭一覧でアーカイブ済み）" if self.is_archived else ""
+        )
 
 
 class FamilyEmergencyOrder(SQLModel, table=True):
@@ -512,7 +518,9 @@ class ChildEmergencyOrder(SQLModel, table=True):
     __tablename__ = "child_emergency_orders"
 
     child_id: int = Field(foreign_key="children.id", primary_key=True)
-    family_key: int = Field(primary_key=True)  # 0 while the child has no family assignment
+    family_key: int = Field(
+        primary_key=True
+    )  # 0 while the child has no family assignment
     scope: str = Field(primary_key=True, max_length=12)
     revision: int = Field(primary_key=True)
     mode: str
@@ -559,7 +567,9 @@ class Child(SQLModel, table=True):
     last_name_kana: str
     first_name_kana: str
     registration_verification_name: Optional[str] = Field(default=None, max_length=200)
-    registration_verification_name_type: Optional[str] = Field(default=None, max_length=16)
+    registration_verification_name_type: Optional[str] = Field(
+        default=None, max_length=16
+    )
     birth_date: date
     sex: ChildSex = Field(default=ChildSex.not_set)
     photo_id: Optional[str] = None
@@ -567,7 +577,9 @@ class Child(SQLModel, table=True):
     withdrawal_date: Optional[date] = None
     status: ChildStatus = Field(default=ChildStatus.enrolled)
     classroom_id: Optional[int] = Field(default=None, foreign_key="classrooms.id")
-    family_id: Optional[int] = Field(default=None, foreign_key="families.id", index=True)
+    family_id: Optional[int] = Field(
+        default=None, foreign_key="families.id", index=True
+    )
     home_address: Optional[str] = None
     home_phone: Optional[str] = None
     older_sibling_id: Optional[int] = Field(default=None, foreign_key="children.id")
@@ -577,7 +589,10 @@ class Child(SQLModel, table=True):
 
     older_sibling: Optional["Child"] = Relationship(
         back_populates="younger_siblings",
-        sa_relationship_kwargs={"foreign_keys": "[Child.older_sibling_id]", "remote_side": "[Child.id]"},
+        sa_relationship_kwargs={
+            "foreign_keys": "[Child.older_sibling_id]",
+            "remote_side": "[Child.id]",
+        },
     )
     younger_siblings: List["Child"] = Relationship(
         back_populates="older_sibling",
@@ -588,9 +603,15 @@ class Child(SQLModel, table=True):
     guardians: List["Guardian"] = Relationship(back_populates="child")
     attendance_records: List["AttendanceRecord"] = Relationship(back_populates="child")
     parent_links: List["ParentChildLink"] = Relationship(back_populates="child")
-    daily_contact_entries: List["DailyContactEntry"] = Relationship(back_populates="child")
-    daily_contact_replies: List["DailyContactReply"] = Relationship(back_populates="child")
-    profile_change_requests: List["ChildProfileChangeRequest"] = Relationship(back_populates="child")
+    daily_contact_entries: List["DailyContactEntry"] = Relationship(
+        back_populates="child"
+    )
+    daily_contact_replies: List["DailyContactReply"] = Relationship(
+        back_populates="child"
+    )
+    profile_change_requests: List["ChildProfileChangeRequest"] = Relationship(
+        back_populates="child"
+    )
 
     @property
     def full_name(self) -> str:
@@ -603,8 +624,10 @@ class Child(SQLModel, table=True):
     @property
     def age(self) -> int:
         today = local_today()
-        return today.year - self.birth_date.year - (
-            (today.month, today.day) < (self.birth_date.month, self.birth_date.day)
+        return (
+            today.year
+            - self.birth_date.year
+            - ((today.month, today.day) < (self.birth_date.month, self.birth_date.day))
         )
 
     @property
@@ -649,7 +672,10 @@ class Child(SQLModel, table=True):
             return guardian_labels
 
         account_labels: list[str] = []
-        for account in sorted(self.parent_links, key=lambda item: (not item.is_primary_contact, item.id or 0)):
+        for account in sorted(
+            self.parent_links,
+            key=lambda item: (not item.is_primary_contact, item.id or 0),
+        ):
             if not account.parent_account:
                 continue
             label = account.parent_account.display_name
@@ -662,7 +688,9 @@ class Child(SQLModel, table=True):
         if self.family:
             return [
                 account.display_name.strip()
-                for account in sorted(self.family.parent_accounts, key=lambda item: item.id or 0)
+                for account in sorted(
+                    self.family.parent_accounts, key=lambda item: item.id or 0
+                )
                 if account.display_name.strip()
             ]
 
@@ -826,7 +854,9 @@ class ParentMedicalResponse(SQLModel, table=True):
 
     id: Optional[int] = Field(default=None, primary_key=True)
     child_id: int = Field(foreign_key="children.id", ondelete="CASCADE", index=True)
-    parent_account_id: Optional[int] = Field(default=None, foreign_key="parent_accounts.id", ondelete="SET NULL", index=True)
+    parent_account_id: Optional[int] = Field(
+        default=None, foreign_key="parent_accounts.id", ondelete="SET NULL", index=True
+    )
     parent_name: str
     status: str = Field(default="requested", index=True)
     requested_by: Optional[str] = None
@@ -953,7 +983,12 @@ class Guardian(SQLModel, table=True):
 class ChildCareCertification(SQLModel, table=True):
     __tablename__ = "child_care_certifications"
     __table_args__ = (
-        Index("ix_child_care_certifications_child_period", "child_id", "effective_from", "effective_to"),
+        Index(
+            "ix_child_care_certifications_child_period",
+            "child_id",
+            "effective_from",
+            "effective_to",
+        ),
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
@@ -964,10 +999,14 @@ class ChildCareCertification(SQLModel, table=True):
     internal_note: Optional[str] = Field(default=None, max_length=500)
     is_active: bool = Field(default=True, index=True)
     created_at: datetime = Field(default_factory=utc_now)
-    created_by_user_id: Optional[uuid.UUID] = Field(default=None, foreign_key="users.id")
+    created_by_user_id: Optional[uuid.UUID] = Field(
+        default=None, foreign_key="users.id"
+    )
     created_by_name: Optional[str] = Field(default=None, max_length=100)
     updated_at: datetime = Field(default_factory=utc_now)
-    updated_by_user_id: Optional[uuid.UUID] = Field(default=None, foreign_key="users.id")
+    updated_by_user_id: Optional[uuid.UUID] = Field(
+        default=None, foreign_key="users.id"
+    )
     updated_by_name: Optional[str] = Field(default=None, max_length=100)
 
     child: Optional[Child] = Relationship()
@@ -980,18 +1019,26 @@ class ChildCareCertification(SQLModel, table=True):
 class ChildCareNeedReason(SQLModel, table=True):
     __tablename__ = "child_care_need_reasons"
     __table_args__ = (
-        UniqueConstraint("certification_id", "guardian_order", name="uq_care_need_reason_cert_guardian"),
+        UniqueConstraint(
+            "certification_id",
+            "guardian_order",
+            name="uq_care_need_reason_cert_guardian",
+        ),
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
-    certification_id: int = Field(foreign_key="child_care_certifications.id", index=True)
+    certification_id: int = Field(
+        foreign_key="child_care_certifications.id", index=True
+    )
     guardian_order: int
     guardian_name_snapshot: str = Field(default="", max_length=200)
     relationship_snapshot: str = Field(default="", max_length=50)
     reason: CareNeedReason
     other_reason_detail: Optional[str] = Field(default=None, max_length=200)
 
-    certification: Optional[ChildCareCertification] = Relationship(back_populates="reasons")
+    certification: Optional[ChildCareCertification] = Relationship(
+        back_populates="reasons"
+    )
 
 
 class ChildCareCertificationAuditLog(SQLModel, table=True):
@@ -1001,17 +1048,27 @@ class ChildCareCertificationAuditLog(SQLModel, table=True):
     certification_id: Optional[int] = Field(default=None, index=True)
     child_id: int = Field(index=True)
     action: str = Field(max_length=32)
-    before_snapshot: Optional[dict[str, Any]] = Field(default=None, sa_column=Column(JSON))
-    after_snapshot: Optional[dict[str, Any]] = Field(default=None, sa_column=Column(JSON))
+    before_snapshot: Optional[dict[str, Any]] = Field(
+        default=None, sa_column=Column(JSON)
+    )
+    after_snapshot: Optional[dict[str, Any]] = Field(
+        default=None, sa_column=Column(JSON)
+    )
     reason: Optional[str] = Field(default=None, max_length=500)
-    executed_by_user_id: Optional[uuid.UUID] = Field(default=None, foreign_key="users.id")
+    executed_by_user_id: Optional[uuid.UUID] = Field(
+        default=None, foreign_key="users.id"
+    )
     executed_by_name: Optional[str] = Field(default=None, max_length=100)
     executed_at: datetime = Field(default_factory=utc_now, index=True)
 
 
 class AttendanceRecord(SQLModel, table=True):
     __tablename__ = "attendance_records"
-    __table_args__ = (UniqueConstraint("child_id", "attendance_date", name="uq_attendance_child_date"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "child_id", "attendance_date", name="uq_attendance_child_date"
+        ),
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     child_id: int = Field(foreign_key="children.id", index=True)
@@ -1048,8 +1105,12 @@ class AttendancePickupHistory(SQLModel, table=True):
     new_time: str
     new_person: str
     new_snack_required: Optional[bool] = None
-    changed_by_user_id: Optional[uuid.UUID] = Field(default=None, foreign_key="users.id")
-    changed_by_parent_account_id: Optional[int] = Field(default=None, foreign_key="parent_accounts.id")
+    changed_by_user_id: Optional[uuid.UUID] = Field(
+        default=None, foreign_key="users.id"
+    )
+    changed_by_parent_account_id: Optional[int] = Field(
+        default=None, foreign_key="parent_accounts.id"
+    )
     source: str = Field(default="staff")
     changed_by_name: str
     changed_at: datetime = Field(default_factory=utc_now)
@@ -1063,7 +1124,9 @@ class AttendanceCorrection(SQLModel, table=True):
     reason: str
     previous_values: dict = Field(sa_column=Column(JSON))
     previous_charge: Optional[dict] = Field(default=None, sa_column=Column(JSON))
-    changed_by_user_id: Optional[uuid.UUID] = Field(default=None, foreign_key="users.id")
+    changed_by_user_id: Optional[uuid.UUID] = Field(
+        default=None, foreign_key="users.id"
+    )
     changed_by_name: str
     changed_at: datetime = Field(default_factory=utc_now)
 
@@ -1080,7 +1143,9 @@ class GuardianTerminalStatus(SQLModel, table=True):
 
     @property
     def registration_number(self) -> str:
-        return "-".join(self.device_id.upper()[i:i + 8] for i in range(0, len(self.device_id), 8))
+        return "-".join(
+            self.device_id.upper()[i : i + 8] for i in range(0, len(self.device_id), 8)
+        )
 
 
 class DocumentReviewRequest(SQLModel, table=True):
@@ -1088,12 +1153,16 @@ class DocumentReviewRequest(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     title: str = Field(max_length=200)
     body: str = Field(default="")
-    requested_by_user_id: Optional[uuid.UUID] = Field(default=None, foreign_key="users.id", index=True)
+    requested_by_user_id: Optional[uuid.UUID] = Field(
+        default=None, foreign_key="users.id", index=True
+    )
     requested_by_name: str
     status: str = Field(default="pending", index=True)
     attachments: list[dict] = Field(default_factory=list, sa_column=Column(JSON))
     decision_note: str = Field(default="")
-    decided_by_user_id: Optional[uuid.UUID] = Field(default=None, foreign_key="users.id")
+    decided_by_user_id: Optional[uuid.UUID] = Field(
+        default=None, foreign_key="users.id"
+    )
     decided_by_name: Optional[str] = None
     decided_at: Optional[datetime] = None
     return_acknowledged_at: Optional[datetime] = None
@@ -1109,8 +1178,12 @@ class ParentEmailPreference(SQLModel, table=True):
 
 class ParentNotificationEmail(SQLModel, table=True):
     __tablename__ = "parent_notification_emails"
-    notification_id: int = Field(primary_key=True, foreign_key="parent_notifications.id")
-    mail_id: uuid.UUID = Field(foreign_key="parent_mail_deliveries.id", unique=True, index=True)
+    notification_id: int = Field(
+        primary_key=True, foreign_key="parent_notifications.id"
+    )
+    mail_id: uuid.UUID = Field(
+        foreign_key="parent_mail_deliveries.id", unique=True, index=True
+    )
     expires_at: datetime
 
 
@@ -1120,14 +1193,18 @@ class ParentAccount(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     display_name: str
     registration_verification_name: Optional[str] = Field(default=None, max_length=200)
-    registration_verification_name_type: Optional[str] = Field(default=None, max_length=16)
+    registration_verification_name_type: Optional[str] = Field(
+        default=None, max_length=16
+    )
     email: str = Field(index=True, unique=True)
     phone: Optional[str] = None
     home_address: Optional[str] = None
     workplace: Optional[str] = None
     workplace_address: Optional[str] = None
     workplace_phone: Optional[str] = None
-    family_id: Optional[int] = Field(default=None, foreign_key="families.id", index=True)
+    family_id: Optional[int] = Field(
+        default=None, foreign_key="families.id", index=True
+    )
     status: ParentAccountStatus = Field(default=ParentAccountStatus.active)
     password_hash: Optional[str] = None
     invited_at: Optional[datetime] = None
@@ -1137,10 +1214,16 @@ class ParentAccount(SQLModel, table=True):
 
     family: Optional[Family] = Relationship(back_populates="parent_accounts")
     child_links: List["ParentChildLink"] = Relationship(back_populates="parent_account")
-    daily_contact_entries: List["DailyContactEntry"] = Relationship(back_populates="parent_account")
+    daily_contact_entries: List["DailyContactEntry"] = Relationship(
+        back_populates="parent_account"
+    )
     notice_reads: List["NoticeRead"] = Relationship(back_populates="parent_account")
-    profile_change_notifications: List["ProfileChangeNotification"] = Relationship(back_populates="parent_account")
-    child_profile_change_requests: List["ChildProfileChangeRequest"] = Relationship(back_populates="parent_account")
+    profile_change_notifications: List["ProfileChangeNotification"] = Relationship(
+        back_populates="parent_account"
+    )
+    child_profile_change_requests: List["ChildProfileChangeRequest"] = Relationship(
+        back_populates="parent_account"
+    )
 
     @property
     def family_display_name(self) -> str:
@@ -1168,7 +1251,9 @@ class ParentAddressRemoval(SQLModel, table=True):
 
 class ParentChildLink(SQLModel, table=True):
     __tablename__ = "parent_child_links"
-    __table_args__ = (UniqueConstraint("parent_account_id", "child_id", name="uq_parent_child_link"),)
+    __table_args__ = (
+        UniqueConstraint("parent_account_id", "child_id", name="uq_parent_child_link"),
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     parent_account_id: int = Field(foreign_key="parent_accounts.id", index=True)
@@ -1188,7 +1273,9 @@ class ParentChildLinkAudit(SQLModel, table=True):
     parent_account_id: int = Field(foreign_key="parent_accounts.id", index=True)
     child_id: int = Field(foreign_key="children.id", index=True)
     operation: str = Field(index=True, max_length=16)
-    actor_user_id: Optional[uuid.UUID] = Field(default=None, foreign_key="users.id", index=True)
+    actor_user_id: Optional[uuid.UUID] = Field(
+        default=None, foreign_key="users.id", index=True
+    )
     actor_name: str = Field(max_length=100)
     created_at: datetime = Field(default_factory=utc_now, index=True)
 
@@ -1200,18 +1287,26 @@ class ParentRegistrationRequest(SQLModel, table=True):
     parent_account_id: int = Field(foreign_key="parent_accounts.id", index=True)
     email_normalized_snapshot: str = Field(max_length=255)
     status: str = Field(default="invited", index=True, max_length=32)
-    invitation_token_hash: Optional[str] = Field(default=None, index=True, max_length=64)
+    invitation_token_hash: Optional[str] = Field(
+        default=None, index=True, max_length=64
+    )
     invitation_expires_at: Optional[datetime] = Field(default=None, index=True)
     verification_attempt_count: int = Field(default=0)
     guardian_name_matched: bool = Field(default=False)
     child_name_matched: bool = Field(default=False)
     child_birth_date_matched: bool = Field(default=False)
-    matched_child_id: Optional[int] = Field(default=None, foreign_key="children.id", index=True)
+    matched_child_id: Optional[int] = Field(
+        default=None, foreign_key="children.id", index=True
+    )
     submitted_at: Optional[datetime] = None
-    reviewed_by_user_id: Optional[uuid.UUID] = Field(default=None, foreign_key="users.id", index=True)
+    reviewed_by_user_id: Optional[uuid.UUID] = Field(
+        default=None, foreign_key="users.id", index=True
+    )
     reviewed_at: Optional[datetime] = None
     review_reason: Optional[str] = Field(default=None, max_length=500)
-    completion_token_hash: Optional[str] = Field(default=None, index=True, max_length=64)
+    completion_token_hash: Optional[str] = Field(
+        default=None, index=True, max_length=64
+    )
     completion_expires_at: Optional[datetime] = Field(default=None, index=True)
     completed_at: Optional[datetime] = None
     created_at: datetime = Field(default_factory=utc_now)
@@ -1220,14 +1315,21 @@ class ParentRegistrationRequest(SQLModel, table=True):
 
 class ParentEnrollment(SQLModel, table=True):
     """An invitation-bound intake draft; it grants no access to child records."""
+
     __tablename__ = "parent_enrollments"
 
-    registration_request_id: uuid.UUID = Field(primary_key=True, foreign_key="parent_registration_requests.id")
+    registration_request_id: uuid.UUID = Field(
+        primary_key=True, foreign_key="parent_registration_requests.id"
+    )
     child_name: str = Field(max_length=200)
     child_id: Optional[int] = Field(default=None, foreign_key="children.id", index=True)
     guardian_order: Optional[int] = None
-    source_snapshot: Optional[dict[str, Any]] = Field(default=None, sa_column=Column(JSON))
-    submitted_data: Optional[dict[str, Any]] = Field(default=None, sa_column=Column(JSON))
+    source_snapshot: Optional[dict[str, Any]] = Field(
+        default=None, sa_column=Column(JSON)
+    )
+    submitted_data: Optional[dict[str, Any]] = Field(
+        default=None, sa_column=Column(JSON)
+    )
     applied_at: Optional[datetime] = None
 
 
@@ -1236,15 +1338,20 @@ class ParentPublicRegistrationSettings(SQLModel, table=True):
 
     id: int = Field(default=1, primary_key=True)
     enabled: bool = False
-    updated_by_user_id: Optional[uuid.UUID] = Field(default=None, foreign_key="users.id")
+    updated_by_user_id: Optional[uuid.UUID] = Field(
+        default=None, foreign_key="users.id"
+    )
     updated_at: datetime = Field(default_factory=utc_now)
 
 
 class ParentPublicRegistration(SQLModel, table=True):
     """Identifies self-service requests without granting any ledger access."""
+
     __tablename__ = "parent_public_registrations"
 
-    registration_request_id: uuid.UUID = Field(primary_key=True, foreign_key="parent_registration_requests.id")
+    registration_request_id: uuid.UUID = Field(
+        primary_key=True, foreign_key="parent_registration_requests.id"
+    )
     created_at: datetime = Field(default_factory=utc_now)
 
 
@@ -1296,7 +1403,10 @@ class ParentMailDelivery(SQLModel, table=True):
         index=True,
     )
     action_token_hash: Optional[str] = Field(
-        default=None, foreign_key="credential_action_tokens.token_hash", max_length=64, index=True,
+        default=None,
+        foreign_key="credential_action_tokens.token_hash",
+        max_length=64,
+        index=True,
     )
     message_type: str = Field(index=True, max_length=32)
     recipient: str = Field(max_length=255)
@@ -1315,7 +1425,9 @@ class ParentMailDelivery(SQLModel, table=True):
 
 class DailyContactEntry(SQLModel, table=True):
     __tablename__ = "daily_contact_entries"
-    __table_args__ = (UniqueConstraint("child_id", "target_date", name="uq_daily_contact_child_date"),)
+    __table_args__ = (
+        UniqueConstraint("child_id", "target_date", name="uq_daily_contact_child_date"),
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     child_id: int = Field(foreign_key="children.id", index=True)
@@ -1343,11 +1455,14 @@ class DailyContactEntry(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=utc_now)
 
     child: Optional[Child] = Relationship(back_populates="daily_contact_entries")
-    parent_account: Optional[ParentAccount] = Relationship(back_populates="daily_contact_entries")
+    parent_account: Optional[ParentAccount] = Relationship(
+        back_populates="daily_contact_entries"
+    )
 
     @property
     def home_care_details(self) -> list[tuple[str, str]]:
         from home_care_details import care_display_items
+
         return care_display_items(self.extra_data)
 
     @property
@@ -1356,7 +1471,10 @@ class DailyContactEntry(SQLModel, table=True):
 
     @property
     def is_absent_contact(self) -> bool:
-        return self.contact_type in {ParentContactType.absent_private, ParentContactType.absent_sick}
+        return self.contact_type in {
+            ParentContactType.absent_private,
+            ParentContactType.absent_sick,
+        }
 
     @property
     def absence_reason_label(self) -> str:
@@ -1374,6 +1492,7 @@ class MedicationAdministration(SQLModel, table=True):
     二重確認（与薬実施者 + 確認者）つきで残す。薬機法ではなく園内運用の
     記録であり、確定後の削除は不可（訂正は無効化のみ）。
     """
+
     __tablename__ = "medication_administrations"
 
     id: Optional[int] = Field(default=None, primary_key=True)
@@ -1386,16 +1505,24 @@ class MedicationAdministration(SQLModel, table=True):
 
     # 保護者申告（連絡帳と紐付け）
     daily_contact_entry_id: Optional[int] = Field(
-        default=None, foreign_key="daily_contact_entries.id", index=True,
+        default=None,
+        foreign_key="daily_contact_entries.id",
+        index=True,
     )
     requested_by_parent_account_id: Optional[int] = Field(
-        default=None, foreign_key="parent_accounts.id", index=True,
+        default=None,
+        foreign_key="parent_accounts.id",
+        index=True,
     )
 
-    status: str = Field(default="requested", index=True)  # requested / administered / void
+    status: str = Field(
+        default="requested", index=True
+    )  # requested / administered / void
     administered_at: Optional[datetime] = None
     administered_by_name: Optional[str] = None
-    administered_by_user_id: Optional[UUID] = Field(default=None, foreign_key="users.id")
+    administered_by_user_id: Optional[UUID] = Field(
+        default=None, foreign_key="users.id"
+    )
     confirmed_by_name: Optional[str] = None  # 二重確認（第2職員）
     confirmed_by_user_id: Optional[UUID] = Field(default=None, foreign_key="users.id")
     confirmed_at: Optional[datetime] = None
@@ -1406,44 +1533,36 @@ class MedicationAdministration(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=utc_now)
 
 
-    @property
-    def home_care_details(self) -> list[tuple[str, str]]:
-        from home_care_details import care_display_items
-        return care_display_items(self.extra_data)
-
-    @property
-    def is_present_contact(self) -> bool:
-        return self.contact_type == ParentContactType.present
-
-    @property
-    def is_absent_contact(self) -> bool:
-        return self.contact_type in {ParentContactType.absent_private, ParentContactType.absent_sick}
-
-    @property
-    def absence_reason_label(self) -> str:
-        if self.contact_type == ParentContactType.absent_private:
-            return "私用"
-        if self.contact_type == ParentContactType.absent_sick:
-            return "病欠"
-        return ""
-
-
 class DailyContactReply(SQLModel, table=True):
     __tablename__ = "daily_contact_replies"
-    __table_args__ = (UniqueConstraint("child_id", "target_date", name="uq_daily_contact_reply_child_date"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "child_id", "target_date", name="uq_daily_contact_reply_child_date"
+        ),
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     child_id: int = Field(foreign_key="children.id", index=True)
-    daily_contact_entry_id: Optional[int] = Field(default=None, foreign_key="daily_contact_entries.id", index=True)
+    daily_contact_entry_id: Optional[int] = Field(
+        default=None, foreign_key="daily_contact_entries.id", index=True
+    )
     target_date: date = Field(index=True)
-    status: DailyContactReplyStatus = Field(default=DailyContactReplyStatus.draft, index=True)
+    status: DailyContactReplyStatus = Field(
+        default=DailyContactReplyStatus.draft, index=True
+    )
     field_values: Optional[dict[str, Any]] = Field(default=None, sa_column=Column(JSON))
     message: Optional[str] = None
     # A saved edit must not replace the version already visible to parents.
-    pending_draft: Optional[dict[str, Any]] = Field(default=None, sa_column=Column(JSON))
-    staff_user_id: Optional[uuid.UUID] = Field(default=None, foreign_key="users.id", index=True)
+    pending_draft: Optional[dict[str, Any]] = Field(
+        default=None, sa_column=Column(JSON)
+    )
+    staff_user_id: Optional[uuid.UUID] = Field(
+        default=None, foreign_key="users.id", index=True
+    )
     staff_name: Optional[str] = None
-    reviewed_by_staff_id: Optional[uuid.UUID] = Field(default=None, foreign_key="users.id", index=True)
+    reviewed_by_staff_id: Optional[uuid.UUID] = Field(
+        default=None, foreign_key="users.id", index=True
+    )
     reviewed_by_name: Optional[str] = None
     rejection_reason: Optional[str] = None
     reviewed_at: Optional[datetime] = None
@@ -1476,10 +1595,14 @@ class ParentContactFieldAudit(SQLModel, table=True):
 
 class UserOnboardingState(SQLModel, table=True):
     __tablename__ = "user_onboarding_states"
-    __table_args__ = (UniqueConstraint("user_id", "tour_key", name="uq_user_onboarding_user_tour"),)
+    __table_args__ = (
+        UniqueConstraint("user_id", "tour_key", name="uq_user_onboarding_user_tour"),
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
-    user_id: Optional[uuid.UUID] = Field(default=None, foreign_key="users.id", index=True)
+    user_id: Optional[uuid.UUID] = Field(
+        default=None, foreign_key="users.id", index=True
+    )
     staff_name: Optional[str] = None
     tour_key: str = Field(default="staff_console_tour", index=True)
     is_completed: bool = Field(default=True)
@@ -1506,12 +1629,18 @@ class GuardianHoursAudit(SQLModel, table=True):
 
 class AttendanceVerification(SQLModel, table=True):
     __tablename__ = "attendance_verifications"
-    __table_args__ = (UniqueConstraint("child_id", "target_date", name="uq_attendance_verification_child_date"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "child_id", "target_date", name="uq_attendance_verification_child_date"
+        ),
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     child_id: int = Field(foreign_key="children.id", index=True)
     target_date: date = Field(index=True)
-    status: AttendanceVerificationStatus = Field(default=AttendanceVerificationStatus.unknown)
+    status: AttendanceVerificationStatus = Field(
+        default=AttendanceVerificationStatus.unknown
+    )
     updated_by_name: Optional[str] = None
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
@@ -1523,7 +1652,9 @@ class AttendanceVerificationHistory(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     child_id: int = Field(foreign_key="children.id", index=True)
     target_date: date = Field(index=True)
-    status: AttendanceVerificationStatus = Field(default=AttendanceVerificationStatus.unknown)
+    status: AttendanceVerificationStatus = Field(
+        default=AttendanceVerificationStatus.unknown
+    )
     updated_by_name: Optional[str] = None
     reason: Optional[str] = None
     previous_status: Optional[str] = None
@@ -1533,6 +1664,7 @@ class AttendanceVerificationHistory(SQLModel, table=True):
 
 class AttendanceContactConfirmation(SQLModel, table=True):
     """Append-only history of staff receiving or withdrawing an oral absence contact."""
+
     __tablename__ = "attendance_contact_confirmations"
     id: Optional[int] = Field(default=None, primary_key=True)
     child_id: int = Field(foreign_key="children.id", index=True)
@@ -1547,7 +1679,11 @@ class AttendanceContactConfirmation(SQLModel, table=True):
 
 class AttendanceAlarmState(SQLModel, table=True):
     __tablename__ = "attendance_alarm_states"
-    __table_args__ = (UniqueConstraint("child_id", "target_date", name="uq_attendance_alarm_child_date"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "child_id", "target_date", name="uq_attendance_alarm_child_date"
+        ),
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     child_id: int = Field(foreign_key="children.id", index=True)
@@ -1569,12 +1705,6 @@ class AttendanceAlarmHistory(SQLModel, table=True):
     reasons: Optional[list[str]] = Field(default=None, sa_column=Column(JSON))
     evaluated_at: datetime = Field(default_factory=utc_now)
     created_at: datetime = Field(default_factory=utc_now)
-
-
-
-
-
-
 
 
 class MeetingNote(SQLModel, table=True):
@@ -1613,7 +1743,9 @@ class Survey(SQLModel, table=True):
     title: str
     description: Optional[str] = None
     status: SurveyStatus = Field(default=SurveyStatus.draft, index=True)
-    audience_type: SurveyAudienceType = Field(default=SurveyAudienceType.parent, index=True)
+    audience_type: SurveyAudienceType = Field(
+        default=SurveyAudienceType.parent, index=True
+    )
     answer_unit: SurveyAnswerUnit = Field(default=SurveyAnswerUnit.family)
     opens_at: Optional[datetime] = None
     closes_at: Optional[datetime] = None
@@ -1639,7 +1771,9 @@ class SurveyResultViewer(SQLModel, table=True):
 class SurveyTarget(SQLModel, table=True):
     __tablename__ = "survey_targets"
     __table_args__ = (
-        UniqueConstraint("survey_id", "target_type", "target_value", name="uq_survey_target"),
+        UniqueConstraint(
+            "survey_id", "target_type", "target_value", name="uq_survey_target"
+        ),
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
@@ -1691,7 +1825,9 @@ class SurveyAnswer(SQLModel, table=True):
     __table_args__ = (
         UniqueConstraint("survey_id", "family_id", name="uq_survey_family_answer"),
         UniqueConstraint("survey_id", "child_id", name="uq_survey_child_answer"),
-        UniqueConstraint("survey_id", "staff_user_id", name="uq_survey_staff_user_answer"),
+        UniqueConstraint(
+            "survey_id", "staff_user_id", name="uq_survey_staff_user_answer"
+        ),
         CheckConstraint(
             "(family_id IS NOT NULL AND child_id IS NULL AND staff_user_id IS NULL) OR "
             "(family_id IS NULL AND child_id IS NOT NULL AND staff_user_id IS NULL) OR "
@@ -1702,13 +1838,25 @@ class SurveyAnswer(SQLModel, table=True):
 
     id: Optional[int] = Field(default=None, primary_key=True)
     survey_id: int = Field(foreign_key="surveys.id", index=True)
-    family_id: Optional[int] = Field(default=None, foreign_key="families.id", index=True)
+    family_id: Optional[int] = Field(
+        default=None, foreign_key="families.id", index=True
+    )
     child_id: Optional[int] = Field(default=None, foreign_key="children.id", index=True)
-    staff_user_id: Optional[uuid.UUID] = Field(default=None, foreign_key="users.id", index=True)
-    created_by_parent_account_id: Optional[int] = Field(default=None, foreign_key="parent_accounts.id", index=True)
-    created_by_staff_user_id: Optional[uuid.UUID] = Field(default=None, foreign_key="users.id", index=True)
-    submitted_by_parent_account_id: Optional[int] = Field(default=None, foreign_key="parent_accounts.id", index=True)
-    submitted_by_staff_user_id: Optional[uuid.UUID] = Field(default=None, foreign_key="users.id", index=True)
+    staff_user_id: Optional[uuid.UUID] = Field(
+        default=None, foreign_key="users.id", index=True
+    )
+    created_by_parent_account_id: Optional[int] = Field(
+        default=None, foreign_key="parent_accounts.id", index=True
+    )
+    created_by_staff_user_id: Optional[uuid.UUID] = Field(
+        default=None, foreign_key="users.id", index=True
+    )
+    submitted_by_parent_account_id: Optional[int] = Field(
+        default=None, foreign_key="parent_accounts.id", index=True
+    )
+    submitted_by_staff_user_id: Optional[uuid.UUID] = Field(
+        default=None, foreign_key="users.id", index=True
+    )
     submitted_at: datetime = Field(default_factory=utc_now)
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
@@ -1744,18 +1892,27 @@ class ProfileChangeNotification(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     parent_account_id: int = Field(foreign_key="parent_accounts.id", index=True)
     change_summary: str
-    change_details: Optional[dict[str, Any]] = Field(default=None, sa_column=Column(JSON))
+    change_details: Optional[dict[str, Any]] = Field(
+        default=None, sa_column=Column(JSON)
+    )
     is_read: bool = Field(default=False)
     created_at: datetime = Field(default_factory=utc_now)
     read_at: Optional[datetime] = None
 
-    parent_account: Optional[ParentAccount] = Relationship(back_populates="profile_change_notifications")
+    parent_account: Optional[ParentAccount] = Relationship(
+        back_populates="profile_change_notifications"
+    )
 
 
 class ParentNotification(SQLModel, table=True):
     __tablename__ = "parent_notifications"
     __table_args__ = (
-        UniqueConstraint("parent_account_id", "source_type", "source_id", name="uq_parent_notification_source"),
+        UniqueConstraint(
+            "parent_account_id",
+            "source_type",
+            "source_id",
+            name="uq_parent_notification_source",
+        ),
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
@@ -1777,13 +1934,19 @@ class ParentNotification(SQLModel, table=True):
 class ParentNotificationDelivery(SQLModel, table=True):
     __tablename__ = "parent_notification_deliveries"
     __table_args__ = (
-        UniqueConstraint("notification_id", "channel", name="uq_parent_notification_delivery_channel"),
+        UniqueConstraint(
+            "notification_id", "channel", name="uq_parent_notification_delivery_channel"
+        ),
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     notification_id: int = Field(foreign_key="parent_notifications.id", index=True)
-    channel: NotificationDeliveryChannel = Field(default=NotificationDeliveryChannel.in_app, index=True)
-    status: NotificationDeliveryStatus = Field(default=NotificationDeliveryStatus.pending, index=True)
+    channel: NotificationDeliveryChannel = Field(
+        default=NotificationDeliveryChannel.in_app, index=True
+    )
+    status: NotificationDeliveryStatus = Field(
+        default=NotificationDeliveryStatus.pending, index=True
+    )
     attempted_at: Optional[datetime] = None
     delivered_at: Optional[datetime] = None
     expires_at: Optional[datetime] = Field(default=None, index=True)
@@ -1818,7 +1981,9 @@ class ChildProfileChangeRequest(SQLModel, table=True):
     )
     change_summary: str
     request_data: Optional[dict[str, Any]] = Field(default=None, sa_column=Column(JSON))
-    change_details: Optional[dict[str, Any]] = Field(default=None, sa_column=Column(JSON))
+    change_details: Optional[dict[str, Any]] = Field(
+        default=None, sa_column=Column(JSON)
+    )
     submitted_at: datetime = Field(default_factory=utc_now)
     reviewed_at: Optional[datetime] = None
     reviewed_by: Optional[str] = None
@@ -1826,7 +1991,9 @@ class ChildProfileChangeRequest(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=utc_now)
 
     child: Optional[Child] = Relationship(back_populates="profile_change_requests")
-    parent_account: Optional[ParentAccount] = Relationship(back_populates="child_profile_change_requests")
+    parent_account: Optional[ParentAccount] = Relationship(
+        back_populates="child_profile_change_requests"
+    )
 
 
 class Message(SQLModel, table=True):
@@ -1834,9 +2001,13 @@ class Message(SQLModel, table=True):
 
     id: Optional[int] = Field(default=None, primary_key=True)
     room_id: int = Field(foreign_key="classrooms.id", index=True)
-    parent_message_id: Optional[int] = Field(default=None, foreign_key="messages.id", index=True)
+    parent_message_id: Optional[int] = Field(
+        default=None, foreign_key="messages.id", index=True
+    )
     author_name: str
-    author_user_id: Optional[uuid.UUID] = Field(default=None, foreign_key="users.id", index=True)
+    author_user_id: Optional[uuid.UUID] = Field(
+        default=None, foreign_key="users.id", index=True
+    )
     body: str = Field(default="")
     created_at: datetime = Field(default_factory=utc_now, index=True)
     updated_at: datetime = Field(default_factory=utc_now)
@@ -1917,7 +2088,9 @@ class InstitutionalRecord(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     title: str = Field(max_length=200)
     origin: InstitutionalRecordOrigin = Field(index=True)
-    status: InstitutionalRecordStatus = Field(default=InstitutionalRecordStatus.active, index=True)
+    status: InstitutionalRecordStatus = Field(
+        default=InstitutionalRecordStatus.active, index=True
+    )
     visibility: InstitutionalRecordVisibility = Field(
         default=InstitutionalRecordVisibility.staff,
         index=True,
@@ -1935,8 +2108,12 @@ class InstitutionalRecord(SQLModel, table=True):
         unique=True,
         index=True,
     )
-    created_by_user_id: Optional[uuid.UUID] = Field(default=None, foreign_key="users.id")
-    updated_by_user_id: Optional[uuid.UUID] = Field(default=None, foreign_key="users.id")
+    created_by_user_id: Optional[uuid.UUID] = Field(
+        default=None, foreign_key="users.id"
+    )
+    updated_by_user_id: Optional[uuid.UUID] = Field(
+        default=None, foreign_key="users.id"
+    )
     created_by: Optional[str] = None
     updated_by: Optional[str] = None
     created_at: datetime = Field(default_factory=utc_now)
@@ -1944,8 +2121,12 @@ class InstitutionalRecord(SQLModel, table=True):
 
     links: List["InstitutionalRecordLink"] = Relationship(back_populates="record")
     reviews: List["InstitutionalRecordReview"] = Relationship(back_populates="record")
-    revisions: List["InstitutionalRecordRevision"] = Relationship(back_populates="record")
-    series_links: List["InstitutionalRecordSeriesLink"] = Relationship(back_populates="record")
+    revisions: List["InstitutionalRecordRevision"] = Relationship(
+        back_populates="record"
+    )
+    series_links: List["InstitutionalRecordSeriesLink"] = Relationship(
+        back_populates="record"
+    )
 
 
 class InstitutionalRecordRevision(SQLModel, table=True):
@@ -1978,7 +2159,9 @@ class InstitutionalRecordRevision(SQLModel, table=True):
 class InstitutionalRecordLink(SQLModel, table=True):
     __tablename__ = "institutional_record_links"
     __table_args__ = (
-        UniqueConstraint("record_id", "target_type", "target_id", name="uq_record_link_target"),
+        UniqueConstraint(
+            "record_id", "target_type", "target_id", name="uq_record_link_target"
+        ),
         Index("ix_record_links_target", "target_type", "target_id"),
         CheckConstraint(
             "(target_type = 'external' AND target_id IS NULL "
@@ -1996,9 +2179,13 @@ class InstitutionalRecordLink(SQLModel, table=True):
     target_label: str = Field(max_length=255)
     target_deleted_at: Optional[datetime] = Field(default=None, index=True)
     removed_at: Optional[datetime] = Field(default=None, index=True)
-    created_by_user_id: Optional[uuid.UUID] = Field(default=None, foreign_key="users.id")
+    created_by_user_id: Optional[uuid.UUID] = Field(
+        default=None, foreign_key="users.id"
+    )
     created_by: Optional[str] = None
-    removed_by_user_id: Optional[uuid.UUID] = Field(default=None, foreign_key="users.id")
+    removed_by_user_id: Optional[uuid.UUID] = Field(
+        default=None, foreign_key="users.id"
+    )
     removed_by: Optional[str] = None
     created_at: datetime = Field(default_factory=utc_now)
 
@@ -2008,7 +2195,9 @@ class InstitutionalRecordLink(SQLModel, table=True):
 class InstitutionalRecordReview(SQLModel, table=True):
     __tablename__ = "institutional_record_reviews"
     __table_args__ = (
-        UniqueConstraint("record_id", "series_member_id", name="uq_record_series_member_review"),
+        UniqueConstraint(
+            "record_id", "series_member_id", name="uq_record_series_member_review"
+        ),
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
@@ -2026,7 +2215,9 @@ class InstitutionalRecordReview(SQLModel, table=True):
         default=None,
         foreign_key="institutional_record_revisions.id",
     )
-    reviewed_by_user_id: Optional[uuid.UUID] = Field(default=None, foreign_key="users.id")
+    reviewed_by_user_id: Optional[uuid.UUID] = Field(
+        default=None, foreign_key="users.id"
+    )
     reviewed_by: Optional[str] = None
     reviewed_at: datetime = Field(default_factory=utc_now)
 
@@ -2053,7 +2244,9 @@ class InstitutionalRecordSeriesLink(SQLModel, table=True):
         foreign_key="event_series_members.id",
         index=True,
     )
-    created_by_user_id: Optional[uuid.UUID] = Field(default=None, foreign_key="users.id")
+    created_by_user_id: Optional[uuid.UUID] = Field(
+        default=None, foreign_key="users.id"
+    )
     created_by: Optional[str] = None
     created_at: datetime = Field(default_factory=utc_now)
 
@@ -2064,7 +2257,9 @@ class RecordHighlight(SQLModel, table=True):
     __tablename__ = "record_highlights"
     __table_args__ = (
         Index("ix_record_highlights_source", "source_type", "source_id"),
-        CheckConstraint("trim(excerpt) <> ''", name="ck_record_highlight_excerpt_nonempty"),
+        CheckConstraint(
+            "trim(excerpt) <> ''", name="ck_record_highlight_excerpt_nonempty"
+        ),
         CheckConstraint(
             "(status = 'promoted' AND promoted_record_id IS NOT NULL) OR "
             "(status <> 'promoted' AND promoted_record_id IS NULL)",
@@ -2082,14 +2277,18 @@ class RecordHighlight(SQLModel, table=True):
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
-    source_type: HighlightSourceType = Field(default=HighlightSourceType.meeting_note, index=True)
+    source_type: HighlightSourceType = Field(
+        default=HighlightSourceType.meeting_note, index=True
+    )
     source_id: str = Field(index=True)
     excerpt: str = Field(max_length=4000)
     origin: InstitutionalRecordOrigin = Field(
         default=InstitutionalRecordOrigin.retrospective,
         index=True,
     )
-    series_id: Optional[int] = Field(default=None, foreign_key="event_series.id", index=True)
+    series_id: Optional[int] = Field(
+        default=None, foreign_key="event_series.id", index=True
+    )
     fiscal_year: Optional[int] = Field(default=None, index=True)
     status: HighlightStatus = Field(default=HighlightStatus.active, index=True)
     created_via: HighlightCreatedVia = Field(default=HighlightCreatedVia.manual)
@@ -2097,8 +2296,12 @@ class RecordHighlight(SQLModel, table=True):
         default=None,
         foreign_key="institutional_records.id",
     )
-    created_by_user_id: Optional[uuid.UUID] = Field(default=None, foreign_key="users.id")
-    updated_by_user_id: Optional[uuid.UUID] = Field(default=None, foreign_key="users.id")
+    created_by_user_id: Optional[uuid.UUID] = Field(
+        default=None, foreign_key="users.id"
+    )
+    updated_by_user_id: Optional[uuid.UUID] = Field(
+        default=None, foreign_key="users.id"
+    )
     created_by: Optional[str] = None
     updated_by: Optional[str] = None
     created_at: datetime = Field(default_factory=utc_now)
@@ -2142,7 +2345,9 @@ class User(SQLModel, table=True):
     display_name: str = Field(max_length=100)
     timezone: str = Field(default="Asia/Tokyo", max_length=64)
     locale: str = Field(default="ja-JP", max_length=16)
-    default_calendar_id: Optional[uuid.UUID] = Field(default=None, foreign_key="calendars.id")
+    default_calendar_id: Optional[uuid.UUID] = Field(
+        default=None, foreign_key="calendars.id"
+    )
     staff_role: str = Field(default="can_edit", max_length=32)
     staff_sort_order: int = Field(default=100, index=True)
     is_calendar_admin: bool = Field(default=False)
@@ -2150,7 +2355,9 @@ class User(SQLModel, table=True):
     can_manage_billing_accounts: bool = Field(default=False)
     can_export_documents: bool = Field(default=False)
     can_export_zengin: bool = Field(default=False)
-    provisioning_source: str = Field(default=USER_SOURCE_MANUAL, max_length=32, index=True)
+    provisioning_source: str = Field(
+        default=USER_SOURCE_MANUAL, max_length=32, index=True
+    )
     is_active: bool = Field(default=True)
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
@@ -2213,7 +2420,9 @@ class PasswordCredential(SQLModel, table=True):
             name="uq_password_credential_principal_login",
         ),
         UniqueConstraint("staff_user_id", name="uq_password_credential_staff_user"),
-        UniqueConstraint("parent_account_id", name="uq_password_credential_parent_account"),
+        UniqueConstraint(
+            "parent_account_id", name="uq_password_credential_parent_account"
+        ),
         CheckConstraint(
             "(principal_type = 'staff' AND staff_user_id IS NOT NULL "
             "AND parent_account_id IS NULL) OR "
@@ -2383,10 +2592,13 @@ class ParentMfaPending(SQLModel, table=True):
 
 class StaffSessionTimeout(SQLModel, table=True):
     """Only new staff sessions get a timeout snapshot; legacy sessions use the environment."""
+
     __tablename__ = "staff_session_timeouts"
     __table_args__ = (CheckConstraint("idle_minutes BETWEEN 5 AND 1440"),)
 
-    token_hash: str = Field(primary_key=True, foreign_key="auth_sessions.token_hash", ondelete="CASCADE")
+    token_hash: str = Field(
+        primary_key=True, foreign_key="auth_sessions.token_hash", ondelete="CASCADE"
+    )
     idle_minutes: int
 
 
@@ -2542,7 +2754,11 @@ class StaffClassroomAssignment(SQLModel, table=True):
 
 class NotificationJob(SQLModel, table=True):
     __tablename__ = "notification_jobs"
-    __table_args__ = (UniqueConstraint("reminder_id", "original_start_at", name="uq_notification_job"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "reminder_id", "original_start_at", name="uq_notification_job"
+        ),
+    )
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     reminder_id: uuid.UUID = Field(foreign_key="reminders.id", index=True)
@@ -2570,7 +2786,9 @@ class DataTransferLog(SQLModel, table=True):
     updated_count: int = Field(default=0)
     skipped_count: int = Field(default=0)
     error_count: int = Field(default=0)
-    change_metadata: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
+    change_metadata: list[dict[str, Any]] = Field(
+        default_factory=list, sa_column=Column(JSON)
+    )
     actor_id: Optional[str] = None
     created_at: datetime = Field(default_factory=utc_now, index=True)
 

@@ -1,7 +1,9 @@
 """保護者登録QRコード管理画面のアクセス認可テスト。"""
+
 from __future__ import annotations
 
 from uuid import uuid4
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session

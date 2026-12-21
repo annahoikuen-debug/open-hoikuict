@@ -11,22 +11,34 @@ from sqlmodel import select
 
 from child_records.access import can_create_progress_record, can_view_progress_records
 from child_records.settings import effective_config
-from models import Child, User
-from time_utils import ensure_utc_from_local, local_naive_now, parse_local_datetime_input
-
 from database import commit_with_retry
-from ..auth_adapter import CurrentUser, StaffUser, require_actor, require_admin, require_can_edit
+from models import Child, User
+from time_utils import (
+    ensure_utc_from_local,
+    local_naive_now,
+    parse_local_datetime_input,
+)
+
+from ..auth_adapter import (
+    CurrentUser,
+    StaffUser,
+    require_actor,
+    require_admin,
+    require_can_edit,
+)
 from ..contracts import DocumentStatus, DocumentType, normalize_status
 from ..db_models import PlanDocumentAttachmentRow
 from ..serializers import document_to_dict
+from ..services import daily_plan_revisions, reflection_reviews
 from ..services.daily_reflections import (
     reflection_for_document,
     reflection_state,
     reflection_state_label,
     reminder_time,
 )
-from ..services import daily_plan_revisions, reflection_reviews
-from .reflections import router as reflection_router
+from ..services.monthly_access import EDIT_REASON, can_edit_monthly_document
+from ..services.monthly_review import MonthlyReviewIncompleteError
+from ..services.weekly_review import WeeklyReviewIncompleteError
 from ..store import (
     ConcurrentUpdateError,
     DocumentRepositoryDep,
@@ -37,10 +49,7 @@ from ..store import (
     SqlModelDocumentRepository,
 )
 from ..templating import render_template
-from ..services.monthly_review import MonthlyReviewIncompleteError
-from ..services.weekly_review import WeeklyReviewIncompleteError
-from ..services.monthly_access import can_edit_monthly_document, EDIT_REASON
-
+from .reflections import router as reflection_router
 
 router = APIRouter(tags=["documents"])
 
@@ -97,14 +106,23 @@ def _can_view_document(
     user: StaffUser,
     repository: SqlModelDocumentRepository,
 ) -> bool:
-    if (document.monthly_sheet is not None or document.annual_sheet is not None or document.weekly_sheet is not None) and not user.actor_ref:
+    if (
+        document.monthly_sheet is not None
+        or document.annual_sheet is not None
+        or document.weekly_sheet is not None
+    ) and not user.actor_ref:
         return False
     if document.nursery_ref != user.nursery_ref:
         return False
     if document.annual_sheet:
         from models import Classroom
-        classroom = repository.session.get(Classroom, document.annual_sheet["classroom_id"])
-        return user.can_access_classroom(classroom.name if classroom else document.classroom_ref)
+
+        classroom = repository.session.get(
+            Classroom, document.annual_sheet["classroom_id"]
+        )
+        return user.can_access_classroom(
+            classroom.name if classroom else document.classroom_ref
+        )
     if document.document_type == DocumentType.CHILD_PROGRESS_RECORD:
         child = _progress_child(document, repository)
         if child is None:
@@ -141,11 +159,19 @@ def _require_document_edit_access(
 ) -> None:
     require_can_edit(user, request)
     if not _can_edit_document(document, user, repository):
-        raise HTTPException(status_code=403, detail=EDIT_REASON if document.document_type == DocumentType.MONTHLY_PLAN else "この園児の児童票を編集できません")
+        raise HTTPException(
+            status_code=403,
+            detail=EDIT_REASON
+            if document.document_type == DocumentType.MONTHLY_PLAN
+            else "この園児の児童票を編集できません",
+        )
 
 
 def _can_write_daily_plan(document, user: StaffUser) -> bool:
-    if document.document_type == DocumentType.DAILY_PLAN and document.daily_revision_phase in {"editing", "pending"}:
+    if (
+        document.document_type == DocumentType.DAILY_PLAN
+        and document.daily_revision_phase in {"editing", "pending"}
+    ):
         return user.can_edit and user.actor_ref == document.actor_ref
     return user.can_edit
 
@@ -153,13 +179,19 @@ def _can_write_daily_plan(document, user: StaffUser) -> bool:
 def _require_plan_write_access(document, user, repository, request) -> None:
     _require_document_edit_access(document, user, repository, request)
     if not _can_write_daily_plan(document, user):
-        raise HTTPException(403, "修正に戻した日案の編集・再依頼・取り下げは、日案の作成者が行ってください")
+        raise HTTPException(
+            403,
+            "修正に戻した日案の編集・再依頼・取り下げは、日案の作成者が行ってください",
+        )
 
 
 def _document_write_response(updated, request, repository):
     if updated is None:
         raise HTTPException(404, "文書が見つかりません")
-    if updated.document_type == DocumentType.DAILY_PLAN and "application/json" in request.headers.get("accept", ""):
+    if (
+        updated.document_type == DocumentType.DAILY_PLAN
+        and "application/json" in request.headers.get("accept", "")
+    ):
         return {
             "document_id": updated.id,
             "status": updated.status.value,
@@ -208,7 +240,9 @@ def _lock_version(raw_value: str | int | None) -> int:
     try:
         value = int(raw_value or 0)
     except (TypeError, ValueError) as exc:
-        raise HTTPException(status_code=409, detail="画面を再読み込みしてください") from exc
+        raise HTTPException(
+            status_code=409, detail="画面を再読み込みしてください"
+        ) from exc
     if value < 1:
         raise HTTPException(status_code=409, detail="画面を再読み込みしてください")
     return value
@@ -241,7 +275,9 @@ def _change_to_dict(change) -> dict[str, object]:
         "recorded_at": change.recorded_at.isoformat(),
         "confirmation_status": change.confirmation_status,
         "confirmed_by": change.confirmed_by,
-        "confirmed_at": change.confirmed_at.isoformat() if change.confirmed_at else None,
+        "confirmed_at": change.confirmed_at.isoformat()
+        if change.confirmed_at
+        else None,
         "confirmation_comment": change.confirmation_comment,
         "corrects_change_id": change.corrects_change_id,
     }
@@ -255,7 +291,9 @@ def _reflection_status_html(reflection) -> str:
     )
 
 
-def _review_details(repository: DocumentRepositoryDep, document_id: int, status: DocumentStatus) -> dict | None:
+def _review_details(
+    repository: DocumentRepositoryDep, document_id: int, status: DocumentStatus
+) -> dict | None:
     action = repository.latest_action(document_id, status.value)
     if action is None:
         return None
@@ -279,19 +317,31 @@ def _review_details(repository: DocumentRepositoryDep, document_id: int, status:
 
 
 @router.get("/legacy/")
-def legacy_plans(request: Request, user: CurrentUser, repository: DocumentRepositoryDep):
+def legacy_plans(
+    request: Request, user: CurrentUser, repository: DocumentRepositoryDep
+):
     require_actor(user, request)
     classroom_refs = None if user.is_admin else user.classroom_refs
-    documents = repository.list(nursery_ref=user.nursery_ref, classroom_refs=classroom_refs)
-    legacy = [document for document in documents
-              if document.plan_format_label == "旧式" and _can_view_document(document, user, repository)]
+    documents = repository.list(
+        nursery_ref=user.nursery_ref, classroom_refs=classroom_refs
+    )
+    legacy = [
+        document
+        for document in documents
+        if document.plan_format_label == "旧式"
+        and _can_view_document(document, user, repository)
+    ]
     return render_template(request, "legacy.html", user=user, documents=legacy)
 
 
 @router.get("/documents/")
-def list_documents(request: Request, user: CurrentUser, repository: DocumentRepositoryDep):
+def list_documents(
+    request: Request, user: CurrentUser, repository: DocumentRepositoryDep
+):
     classroom_refs = None if user.is_admin else user.classroom_refs
-    documents = repository.list(nursery_ref=user.nursery_ref, classroom_refs=classroom_refs)
+    documents = repository.list(
+        nursery_ref=user.nursery_ref, classroom_refs=classroom_refs
+    )
     documents = [
         document
         for document in documents
@@ -315,20 +365,42 @@ def document_detail(
     return _document_detail_response(document_id, request, user, repository)
 
 
-def _document_detail_response(document_id, request, user, repository, *, review_missing=None,
-                              weekly_review_error=None):
-    document, lock_version = _visible_document_with_version(document_id, user, repository)
+def _document_detail_response(
+    document_id,
+    request,
+    user,
+    repository,
+    *,
+    review_missing=None,
+    weekly_review_error=None,
+):
+    document, lock_version = _visible_document_with_version(
+        document_id, user, repository
+    )
     monthly_boot = None
     annual_boot = None
     if document.annual_sheet is not None:
         from .annual_library import _context as annual_context
-        annual_boot = annual_context(user, repository, document.annual_sheet["classroom_id"],
-                                     document.school_year, document.id)
+
+        annual_boot = annual_context(
+            user,
+            repository,
+            document.annual_sheet["classroom_id"],
+            document.school_year,
+            document.id,
+        )
         annual_boot["editable"] = False
     if document.monthly_sheet is not None:
         from .monthly_library import _context
-        monthly_boot = _context(user, repository, document.monthly_sheet["classroom_id"],
-                                document.target_month, document.monthly_sheet["age"], document.id)
+
+        monthly_boot = _context(
+            user,
+            repository,
+            document.monthly_sheet["classroom_id"],
+            document.target_month,
+            document.monthly_sheet["age"],
+            document.id,
+        )
         monthly_boot["editable"] = False
         monthly_boot["edit_reason"] = "閲覧中です。修正は月案の編集画面から行います。"
         monthly_boot["base_token"] = None
@@ -354,18 +426,25 @@ def _document_detail_response(document_id, request, user, repository, *, review_
         annual_boot=annual_boot,
         status_options=list(DocumentStatus),
         lock_version=lock_version,
-        revisions=repository.revisions(document_id) if document.document_type != DocumentType.DAILY_PLAN else [],
+        revisions=repository.revisions(document_id)
+        if document.document_type != DocumentType.DAILY_PLAN
+        else [],
         execution_changes=repository.list_execution_changes(document_id),
-        approval_details=_review_details(repository, document_id, DocumentStatus.APPROVED),
+        approval_details=_review_details(
+            repository, document_id, DocumentStatus.APPROVED
+        ),
         rejection_details=(
             _review_details(repository, document_id, DocumentStatus.REJECTED)
-            if document.status == DocumentStatus.REJECTED else None
+            if document.status == DocumentStatus.REJECTED
+            else None
         ),
         reason_labels=REASON_LABELS,
         impact_labels=IMPACT_LABELS,
         changed_at_default=local_naive_now().strftime("%Y-%m-%dT%H:%M"),
         reflection=reflection,
-        reflection_review=reflection_reviews.state(repository.session, document, -1) if document.document_type == DocumentType.DAILY_PLAN else None,
+        reflection_review=reflection_reviews.state(repository.session, document, -1)
+        if document.document_type == DocumentType.DAILY_PLAN
+        else None,
         reflection_state=reflection_state(reflection),
         reflection_state_label=reflection_state_label(reflection),
         reflection_reminder_time=reminder_time().strftime("%H:%M"),
@@ -373,7 +452,8 @@ def _document_detail_response(document_id, request, user, repository, *, review_
         daily_plan_can_edit=_can_write_daily_plan(document, user),
         daily_revision=(
             daily_plan_revisions.review_context(repository.session, document)
-            if document.document_type == DocumentType.DAILY_PLAN else None
+            if document.document_type == DocumentType.DAILY_PLAN
+            else None
         ),
     )
 
@@ -392,7 +472,14 @@ def save_reflection_draft(
     if document.document_type != DocumentType.DAILY_PLAN:
         raise HTTPException(status_code=404, detail="日案が見つかりません")
     reflection_reviews.begin(repository.session)
-    reflection_reviews.save_draft(repository.session, document, -1, [reflection_body], reflection_version, user.actor_ref)
+    reflection_reviews.save_draft(
+        repository.session,
+        document,
+        -1,
+        [reflection_body],
+        reflection_version,
+        user.actor_ref,
+    )
     commit_with_retry(repository.session)
     reflection = reflection_for_document(repository.session, document_id)
     return HTMLResponse(_reflection_status_html(reflection))
@@ -415,9 +502,20 @@ def submit_daily_reflection(
     if action == "submit" and not reflection_body.strip():
         raise HTTPException(422, "振り返りを入力してください")
     reflection_reviews.begin(repository.session)
-    reflection_reviews.save_draft(repository.session, document, -1, [reflection_body], reflection_version, user.actor_ref)
+    reflection_reviews.save_draft(
+        repository.session,
+        document,
+        -1,
+        [reflection_body],
+        reflection_version,
+        user.actor_ref,
+    )
     commit_with_retry(repository.session)
-    target = f"/plans/documents/{document_id}/reflections/-1/confirm" if action == "submit" else reflection_reviews.input_url(document_id, -1)
+    target = (
+        f"/plans/documents/{document_id}/reflections/-1/confirm"
+        if action == "submit"
+        else reflection_reviews.input_url(document_id, -1)
+    )
     return RedirectResponse(url=target, status_code=303)
 
 
@@ -428,20 +526,29 @@ def edit_document_form(
     user: CurrentUser,
     repository: DocumentRepositoryDep,
 ):
-    document, lock_version = _visible_document_with_version(document_id, user, repository)
+    document, lock_version = _visible_document_with_version(
+        document_id, user, repository
+    )
     _require_plan_write_access(document, user, repository, request)
     if not document.can_edit_body:
         raise HTTPException(status_code=409, detail="この状態の文書は修正できません")
     if document.document_type == DocumentType.CHILD_PROGRESS_RECORD:
         return RedirectResponse(
-            f"/children/{document.child_id}/progress-records/new?document_id={document.id}", status_code=303
+            f"/children/{document.child_id}/progress-records/new?document_id={document.id}",
+            status_code=303,
         )
     if document.monthly_sheet is not None:
-        return RedirectResponse(f"/plans/monthly-library?document_id={document.id}", status_code=303)
+        return RedirectResponse(
+            f"/plans/monthly-library?document_id={document.id}", status_code=303
+        )
     if document.weekly_sheet is not None:
-        return RedirectResponse(f"/plans/weekly-library?document_id={document.id}", status_code=303)
+        return RedirectResponse(
+            f"/plans/weekly-library?document_id={document.id}", status_code=303
+        )
     if document.annual_sheet is not None:
-        return RedirectResponse(f"/plans/annual-library?document_id={document.id}", status_code=303)
+        return RedirectResponse(
+            f"/plans/annual-library?document_id={document.id}", status_code=303
+        )
     return render_template(
         request,
         "documents/edit.html",
@@ -451,7 +558,8 @@ def edit_document_form(
         confirmation_items_text="\n".join(document.confirmation_items),
         daily_revision=(
             daily_plan_revisions.review_context(repository.session, document)
-            if document.document_type == DocumentType.DAILY_PLAN else None
+            if document.document_type == DocumentType.DAILY_PLAN
+            else None
         ),
     )
 
@@ -465,11 +573,17 @@ async def update_document(
 ):
     document = _visible_document(document_id, user, repository)
     if document.monthly_sheet is not None:
-        raise HTTPException(status_code=409, detail="帳票の月案編集画面から保存してください")
+        raise HTTPException(
+            status_code=409, detail="帳票の月案編集画面から保存してください"
+        )
     if document.weekly_sheet is not None:
-        raise HTTPException(status_code=409, detail="帳票の週案編集画面から保存してください")
+        raise HTTPException(
+            status_code=409, detail="帳票の週案編集画面から保存してください"
+        )
     if document.annual_sheet is not None:
-        raise HTTPException(status_code=409, detail="帳票の年案編集画面から保存してください")
+        raise HTTPException(
+            status_code=409, detail="帳票の年案編集画面から保存してください"
+        )
     _require_plan_write_access(document, user, repository, request)
     if not document.can_edit_body:
         raise HTTPException(status_code=409, detail="この状態の文書は修正できません")
@@ -477,7 +591,10 @@ async def update_document(
     form = await request.form()
     form_values = {str(key): str(value) for key, value in form.multi_items()}
     title = str(form.get("title") or document.title).strip() or document.title
-    owner_name = str(form.get("owner_name") or document.owner_name).strip() or document.owner_name
+    owner_name = (
+        str(form.get("owner_name") or document.owner_name).strip()
+        or document.owner_name
+    )
     if "confirmation_items" in form:
         confirmation_items = [
             item.strip()
@@ -492,9 +609,13 @@ async def update_document(
         editor_note_field = f"editor_note_{section.section_key}"
         confirmed = form.get(f"confirmed_{section.section_key}") == "yes"
         section_updates[section.section_key] = {
-            "body": str(form.get(body_field) if body_field in form else section.body).strip(),
+            "body": str(
+                form.get(body_field) if body_field in form else section.body
+            ).strip(),
             "editor_note": str(
-                form.get(editor_note_field) if editor_note_field in form else section.editor_note or ""
+                form.get(editor_note_field)
+                if editor_note_field in form
+                else section.editor_note or ""
             ).strip(),
             "needs_confirmation": section.needs_confirmation and not confirmed,
         }
@@ -507,7 +628,9 @@ async def update_document(
             confirmation_items=confirmation_items,
             section_updates=section_updates,
             schedule_form=form_values,
-            daily_row_keys=[str(key) for key in form.getlist("daily_row_key")] if "daily_row_key" in form else None,
+            daily_row_keys=[str(key) for key in form.getlist("daily_row_key")]
+            if "daily_row_key" in form
+            else None,
             expected_lock_version=_lock_version(form.get("lock_version")),
             actor_ref=user.actor_ref or "unknown",
             actor_name=user.name,
@@ -563,7 +686,11 @@ def update_document_status(
         target_status = normalize_status(status)
     except ValueError as exc:
         raise HTTPException(422, "文書の状態が不正です") from exc
-    if target_status in {DocumentStatus.APPROVED, DocumentStatus.REJECTED, DocumentStatus.ARCHIVED}:
+    if target_status in {
+        DocumentStatus.APPROVED,
+        DocumentStatus.REJECTED,
+        DocumentStatus.ARCHIVED,
+    }:
         require_admin(user, request)
     else:
         _require_plan_write_access(document, user, repository, request)
@@ -579,34 +706,62 @@ def update_document_status(
     except MonthlyReviewIncompleteError as exc:
         if "application/json" in request.headers.get("accept", ""):
             from .monthly_library import _context
-            latest = _context(user, repository, document.monthly_sheet["classroom_id"],
-                              document.target_month, document.monthly_sheet["age"], document.id)
-            raise HTTPException(422, {"kind": "monthly_review_incomplete",
-                                      "missing": exc.missing, "latest": latest}) from exc
-        response = _document_detail_response(document_id, request, user, repository,
-                                             review_missing=exc.missing)
+
+            latest = _context(
+                user,
+                repository,
+                document.monthly_sheet["classroom_id"],
+                document.target_month,
+                document.monthly_sheet["age"],
+                document.id,
+            )
+            raise HTTPException(
+                422,
+                {
+                    "kind": "monthly_review_incomplete",
+                    "missing": exc.missing,
+                    "latest": latest,
+                },
+            ) from exc
+        response = _document_detail_response(
+            document_id, request, user, repository, review_missing=exc.missing
+        )
         response.status_code = 422
         return response
     except WeeklyReviewIncompleteError as exc:
         if "application/json" in request.headers.get("accept", ""):
             raise HTTPException(422, str(exc)) from exc
-        response = _document_detail_response(document_id, request, user, repository,
-                                             weekly_review_error=str(exc))
+        response = _document_detail_response(
+            document_id, request, user, repository, weekly_review_error=str(exc)
+        )
         response.status_code = 422
         return response
     except NoReviewRecipientsError:
-        if document.document_type == DocumentType.DAILY_PLAN and "application/json" in request.headers.get("accept", ""):
+        if (
+            document.document_type == DocumentType.DAILY_PLAN
+            and "application/json" in request.headers.get("accept", "")
+        ):
             raise HTTPException(409, "承認を依頼できる職員がいません")
-        return RedirectResponse(f"/plans/documents/{document_id}?review_error=no_recipient#review-status", status_code=303)
+        return RedirectResponse(
+            f"/plans/documents/{document_id}?review_error=no_recipient#review-status",
+            status_code=303,
+        )
     except (ConcurrentUpdateError, InvalidStatusTransitionError) as exc:
         _raise_repository_error(exc)
     if updated is None:
         raise HTTPException(status_code=404, detail="文書が見つかりません")
-    if document.monthly_sheet is not None and "application/json" in request.headers.get("accept", ""):
+    if document.monthly_sheet is not None and "application/json" in request.headers.get(
+        "accept", ""
+    ):
         return {"document_id": updated.id, "status": updated.status.value}
-    if document.weekly_sheet is not None and "application/json" in request.headers.get("accept", ""):
-        return {"document_id": updated.id, "status": updated.status.value,
-                "lock_version": repository.lock_version(updated.id)}
+    if document.weekly_sheet is not None and "application/json" in request.headers.get(
+        "accept", ""
+    ):
+        return {
+            "document_id": updated.id,
+            "status": updated.status.value,
+            "lock_version": repository.lock_version(updated.id),
+        }
     return _document_write_response(updated, request, repository)
 
 
@@ -629,7 +784,9 @@ def create_execution_change(
     _require_document_edit_access(document, user, repository, request)
     if document.document_type != DocumentType.DAILY_PLAN:
         raise HTTPException(status_code=409, detail="日案だけ実施変更を登録できます")
-    parsed_changed_at = ensure_utc_from_local(parse_local_datetime_input(changed_at) or local_naive_now())
+    parsed_changed_at = ensure_utc_from_local(
+        parse_local_datetime_input(changed_at) or local_naive_now()
+    )
     try:
         repository.create_execution_change(
             document_id,
@@ -700,7 +857,9 @@ def correct_execution_change(
         raise HTTPException(status_code=404, detail="実施変更が見つかりません")
     if not correction_note.strip():
         raise HTTPException(status_code=422, detail="訂正理由を入力してください")
-    parsed_changed_at = ensure_utc_from_local(parse_local_datetime_input(changed_at) or local_naive_now())
+    parsed_changed_at = ensure_utc_from_local(
+        parse_local_datetime_input(changed_at) or local_naive_now()
+    )
     try:
         repository.create_execution_change(
             document_id,
@@ -812,7 +971,10 @@ def confirm_execution_change_json(
     return _change_to_dict(change)
 
 
-@router.post("/api/daily/{document_ref}/execution-changes/{change_id}/corrections", status_code=201)
+@router.post(
+    "/api/daily/{document_ref}/execution-changes/{change_id}/corrections",
+    status_code=201,
+)
 def correct_execution_change_json(
     document_ref: str,
     change_id: int,
@@ -855,12 +1017,14 @@ def correct_execution_change_json(
         _raise_repository_error(exc)
     return _change_to_dict(change)
 
+
 router.include_router(reflection_router)
 
 
 # ==========================================
 # P2-2: 指導案（日案・月案）図表・画像添付機能
 # ==========================================
+
 
 @router.get("/documents/{document_id}/attachments")
 def list_document_attachments(
@@ -902,24 +1066,34 @@ async def upload_document_attachment(
     """指導案に参考図表・環境構成画像を添付する (P2-2)。"""
     document = _visible_document(document_id, user, repository)
     if not _can_edit_document(document, user, repository):
-        raise HTTPException(status_code=403, detail="この文書を編集する権限がありません")
+        raise HTTPException(
+            status_code=403, detail="この文書を編集する権限がありません"
+        )
 
     content_type = file.content_type or "image/png"
     if content_type not in {"image/png", "image/jpeg", "image/webp", "image/gif"}:
-        raise HTTPException(status_code=400, detail="JPEG, PNG, WebP 形式の画像を選択してください")
+        raise HTTPException(
+            status_code=400, detail="JPEG, PNG, WebP 形式の画像を選択してください"
+        )
 
     content = await file.read()
     if len(content) > 5 * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="ファイルサイズは 5MB 以内にしてください")
+        raise HTTPException(
+            status_code=400, detail="ファイルサイズは 5MB 以内にしてください"
+        )
     if len(content) == 0:
-        raise HTTPException(status_code=400, detail="空のファイルはアップロードできません")
+        raise HTTPException(
+            status_code=400, detail="空のファイルはアップロードできません"
+        )
 
     attachment = PlanDocumentAttachmentRow(
         plan_document_id=document_id,
         file_name=file.filename or "attachment.png",
         content_type=content_type,
         caption=caption.strip() if caption else None,
-        layout_position=layout_position if layout_position in {"appendix", "inline"} else "appendix",
+        layout_position=layout_position
+        if layout_position in {"appendix", "inline"}
+        else "appendix",
         file_size=len(content),
         content=content,
     )
@@ -968,7 +1142,9 @@ def delete_document_attachment(
     """指導案の添付画像を削除する (P2-2)。"""
     document = _visible_document(document_id, user, repository)
     if not _can_edit_document(document, user, repository):
-        raise HTTPException(status_code=403, detail="この文書を編集する権限がありません")
+        raise HTTPException(
+            status_code=403, detail="この文書を編集する権限がありません"
+        )
 
     att = repository.session.get(PlanDocumentAttachmentRow, attachment_id)
     if not att or att.plan_document_id != document_id:

@@ -31,7 +31,9 @@ def plans_edit_cell(
     repo: ShiftRepository = Depends(ShiftRepositoryDep),
 ):
     from sqlmodel import col, select
+
     from time_utils import utc_now
+
     from ..contracts import SolveJobStatus
     from ..db_models import ShiftDutyPatterns, ShiftSolveJobs
     from ..services.solve_inputs import resolve_slot_to_time_window
@@ -55,11 +57,15 @@ def plans_edit_cell(
     active_job = session.exec(
         select(ShiftSolveJobs).where(
             ShiftSolveJobs.plan_id == plan_id,
-            col(ShiftSolveJobs.status).in_([SolveJobStatus.QUEUED, SolveJobStatus.RUNNING]),
+            col(ShiftSolveJobs.status).in_(
+                [SolveJobStatus.QUEUED, SolveJobStatus.RUNNING]
+            ),
         )
     ).first()
     if active_job is not None:
-        raise HTTPException(status_code=409, detail="求解ジョブ実行中はセルを編集できません")
+        raise HTTPException(
+            status_code=409, detail="求解ジョブ実行中はセルを編集できません"
+        )
 
     # スロットラベル検証（ステップ12）: 勤務パターンまたはスロット形式、OFFのいずれかに解決可能か
     cleaned_label = (slot_label or "").strip()
@@ -68,7 +74,9 @@ def plans_edit_cell(
     if not is_off:
         duty_patterns = session.exec(select(ShiftDutyPatterns)).all()
         fs = repo.facility_settings()
-        windows = resolve_slot_to_time_window(cleaned_label, settings=fs, duty_patterns=duty_patterns)
+        windows = resolve_slot_to_time_window(
+            cleaned_label, settings=fs, duty_patterns=duty_patterns
+        )
         # 形式チェック: "HH:MM-HH:MM" 形式か、あるいは既知パターン
         valid = False
         if windows and any("-" in w and ":" in w for w in windows):

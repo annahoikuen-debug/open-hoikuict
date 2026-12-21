@@ -16,11 +16,10 @@ from models import (
     ParentPushDeliveryTarget,
     ParentPushSubscription,
 )
-from parent_push_service import PUSH_SCHEMA_VERSION, SAFE_PUSH_BODY, SAFE_PUSH_TITLE
 from parent_push_operations import build_parent_push_daily_metrics
+from parent_push_service import PUSH_SCHEMA_VERSION, SAFE_PUSH_BODY, SAFE_PUSH_TITLE
 from security_config import deployment_environment, parent_push_transport
 from template_utils import create_templates
-
 
 router = APIRouter(prefix="/dev/push-notifications", tags=["dev_parent_push"])
 templates = create_templates()
@@ -65,12 +64,16 @@ def _dashboard_item(
         .where(ParentPushDeliveryTarget.delivery_id == delivery.id)
         .order_by(ParentPushDeliveryTarget.id)
     ).all()
-    target_items = [_target_item(session, notification, delivery, target) for target in targets]
+    target_items = [
+        _target_item(session, notification, delivery, target) for target in targets
+    ]
     return {
         "delivery": delivery,
         "notification": notification,
         "parent_label": (
-            f"保護者 #{notification.parent_account_id}" if notification else "保護者不明"
+            f"保護者 #{notification.parent_account_id}"
+            if notification
+            else "保護者不明"
         ),
         "targets": target_items,
     }
@@ -98,7 +101,9 @@ def _target_item(
             "title": SAFE_PUSH_TITLE,
             "body": SAFE_PUSH_BODY,
             "action_url": f"/parent-portal/notifications/{notification.id}",
-            "expires_at": delivery.expires_at.isoformat() if delivery.expires_at else None,
+            "expires_at": delivery.expires_at.isoformat()
+            if delivery.expires_at
+            else None,
         }
     return {
         "target": target,

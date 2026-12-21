@@ -9,14 +9,18 @@ from sqlalchemy.orm import selectinload
 from sqlmodel import Session, select
 
 from auth import get_current_staff_user, require_child_record_manager
-from profile_photos import PhotoUploads, photo_uploads, apply_family_photo_edits
-from database import get_session
 from csrf import verify_csrf
+from database import get_session
 from family_deletion import (
-    NOTICE_COOKIE, FamilyDeletionError, delete_unused_family, dependency_counts,
-    issue_notice, issue_review, read_notice, require_family_deletion_manager,
+    NOTICE_COOKIE,
+    FamilyDeletionError,
+    delete_unused_family,
+    dependency_counts,
+    issue_notice,
+    issue_review,
+    read_notice,
+    require_family_deletion_manager,
 )
-from security_config import secure_cookie_enabled
 from family_support import (
     apply_family_shared_data,
     build_family_payload,
@@ -27,12 +31,16 @@ from family_support import (
     sync_parent_child_links,
 )
 from models import Child, Family, FamilyArchiveLog, ParentAccount
+from profile_photos import PhotoUploads, apply_family_photo_edits, photo_uploads
+from security_config import secure_cookie_enabled
 from time_utils import utc_now
 
 router = APIRouter(prefix="/families", tags=["families"])
 from template_utils import create_templates
 
 templates = create_templates()
+
+
 def _parse_ids(raw_values: list[str]) -> list[int]:
     values: list[int] = []
     for raw in raw_values:
@@ -96,7 +104,16 @@ def _render_form(
     parent_accounts = _all_parent_accounts(session)
     account_fields = {}
     for account in parent_accounts:
-        fields = {key: getattr(account, key) or "" for key in ("email", "phone", "workplace", "workplace_address", "workplace_phone")}
+        fields = {
+            key: getattr(account, key) or ""
+            for key in (
+                "email",
+                "phone",
+                "workplace",
+                "workplace_address",
+                "workplace_phone",
+            )
+        }
         name = account.display_name.split(maxsplit=1)
         if len(name) == 2:
             fields.update(last_name=name[0], first_name=name[1])
@@ -129,7 +146,11 @@ def _render_form(
             "selected_parent_account_ids": (
                 selected_parent_account_ids
                 if selected_parent_account_ids is not None
-                else ({account.id for account in family.parent_accounts} if family else set())
+                else (
+                    {account.id for account in family.parent_accounts}
+                    if family
+                    else set()
+                )
             ),
         },
     )
@@ -220,7 +241,9 @@ def _fill_linked_guardian_emails(
         ).all()
     }
     if set(accounts_by_id) != linked_ids:
-        raise HTTPException(status_code=400, detail="紐づける保護者アカウントが見つかりません")
+        raise HTTPException(
+            status_code=400, detail="紐づける保護者アカウントが見つかりません"
+        )
     for guardian in guardians_data:
         account_id = guardian.get("parent_account_id")
         if account_id is not None and not str(guardian.get("email") or "").strip():
@@ -241,21 +264,39 @@ def family_list(
         .order_by(Family.family_name, Family.id)
     ).all()
     scope = scope if scope in {"active", "archived", "all"} else "active"
-    counts = {"active": sum(not f.is_archived for f in families), "archived": sum(f.is_archived for f in families), "all": len(families)}
-    families = [f for f in families if scope == "all" or f.is_archived == (scope == "archived")]
+    counts = {
+        "active": sum(not f.is_archived for f in families),
+        "archived": sum(f.is_archived for f in families),
+        "all": len(families),
+    }
+    families = [
+        f for f in families if scope == "all" or f.is_archived == (scope == "archived")
+    ]
     history = session.exec(select(FamilyArchiveLog).order_by(FamilyArchiveLog.id)).all()
     archive_latest = {item.family_id: item for item in history}
     query = q.strip().casefold()
     if query:
-        families = [family for family in families if query in " ".join([
-            family.family_name,
-            family.display_code,
-            *(child.full_name for child in family.children),
-            *(f"{child.last_name_kana} {child.first_name_kana}" for child in family.children),
-            *(account.display_name for account in family.parent_accounts),
-            *(f"{profile.get('last_name', '')} {profile.get('first_name', '')}"
-              for profile in family.guardian_profiles()),
-        ]).casefold()]
+        families = [
+            family
+            for family in families
+            if query
+            in " ".join(
+                [
+                    family.family_name,
+                    family.display_code,
+                    *(child.full_name for child in family.children),
+                    *(
+                        f"{child.last_name_kana} {child.first_name_kana}"
+                        for child in family.children
+                    ),
+                    *(account.display_name for account in family.parent_accounts),
+                    *(
+                        f"{profile.get('last_name', '')} {profile.get('first_name', '')}"
+                        for profile in family.guardian_profiles()
+                    ),
+                ]
+            ).casefold()
+        ]
     response = templates.TemplateResponse(
         request,
         "families/list.html",
@@ -265,12 +306,15 @@ def family_list(
             "families": families,
             "q": q,
             "delete_notice": read_notice(request, current_user),
-            "scope": scope, "counts": counts, "archive_latest": archive_latest,
-            "archive_notice": {"archive": "家族をアーカイブしました。紐づけと利用状態はそのままです。", "restore": "家庭を通常の一覧に戻しました。"}.get(request.query_params.get("archive_notice"), ""),
+            "scope": scope,
+            "counts": counts,
+            "archive_latest": archive_latest,
+            "archive_notice": {
+                "archive": "家族をアーカイブしました。紐づけと利用状態はそのままです。",
+                "restore": "家庭を通常の一覧に戻しました。",
+            }.get(request.query_params.get("archive_notice"), ""),
             "family_parent_accounts_by_id": {
-                family.id: {
-                    account.id: account for account in family.parent_accounts
-                }
+                family.id: {account.id: account for account in family.parent_accounts}
                 for family in families
             },
         },
@@ -373,7 +417,11 @@ def create_family(
     selected_child_ids = _parse_ids(child_ids)
     touched_family_ids: set[int] = {family.id}
 
-    for child in session.exec(select(Child).where(Child.id.in_(selected_child_ids) if selected_child_ids else False)).all():
+    for child in session.exec(
+        select(Child).where(
+            Child.id.in_(selected_child_ids) if selected_child_ids else False
+        )
+    ).all():
         if child.family_id and child.family_id != family.id:
             touched_family_ids.add(child.family_id)
         child.family_id = family.id
@@ -381,7 +429,11 @@ def create_family(
         session.add(child)
 
     for account in session.exec(
-        select(ParentAccount).where(ParentAccount.id.in_(selected_parent_account_ids) if selected_parent_account_ids else False)
+        select(ParentAccount).where(
+            ParentAccount.id.in_(selected_parent_account_ids)
+            if selected_parent_account_ids
+            else False
+        )
     ).all():
         if account.family_id and account.family_id != family.id:
             touched_family_ids.add(account.family_id)
@@ -408,12 +460,18 @@ def create_family(
     return RedirectResponse(url="/families/", status_code=303)
 
 
-def _render_delete(request, session, current_user, family_id, *, q="", error="", status=200):
+def _render_delete(
+    request, session, current_user, family_id, *, q="", error="", status=200
+):
     family, dependencies, review_token = None, [], ""
     try:
-        family = session.exec(select(Family).options(
-            selectinload(Family.children), selectinload(Family.parent_accounts)
-        ).where(Family.id == family_id)).first()
+        family = session.exec(
+            select(Family)
+            .options(
+                selectinload(Family.children), selectinload(Family.parent_accounts)
+            )
+            .where(Family.id == family_id)
+        ).first()
         if family:
             dependencies = dependency_counts(session, family)
             if not any(row.count for row in dependencies):
@@ -423,35 +481,85 @@ def _render_delete(request, session, current_user, family_id, *, q="", error="",
     except SQLAlchemyError:
         session.rollback()
         family = None
-        error, status = "家族情報を確認できませんでした。時間をおいて再度お試しください。", 503
-    return templates.TemplateResponse(request, "families/delete.html", {
-        "current_user": current_user, "family": family, "dependencies": dependencies,
-        "review_token": review_token, "q": q, "error": error,
-        "list_url": "/families/" + ("?" + urlencode({"q": q}) if q else ""),
-        "blocked": any(row.count for row in dependencies),
-    }, status_code=status, headers={"Cache-Control": "private, no-store", "Referrer-Policy": "same-origin"})
+        error, status = (
+            "家族情報を確認できませんでした。時間をおいて再度お試しください。",
+            503,
+        )
+    return templates.TemplateResponse(
+        request,
+        "families/delete.html",
+        {
+            "current_user": current_user,
+            "family": family,
+            "dependencies": dependencies,
+            "review_token": review_token,
+            "q": q,
+            "error": error,
+            "list_url": "/families/" + ("?" + urlencode({"q": q}) if q else ""),
+            "blocked": any(row.count for row in dependencies),
+        },
+        status_code=status,
+        headers={
+            "Cache-Control": "private, no-store",
+            "Referrer-Policy": "same-origin",
+        },
+    )
 
 
 @router.get("/{family_id}/delete", response_class=HTMLResponse)
-def review_family_deletion(request: Request, family_id: int, q: str = "",
-                           session: Session = Depends(get_session), current_user=Depends(get_current_staff_user)):
+def review_family_deletion(
+    request: Request,
+    family_id: int,
+    q: str = "",
+    session: Session = Depends(get_session),
+    current_user=Depends(get_current_staff_user),
+):
     require_family_deletion_manager(session, current_user)
     return _render_delete(request, session, current_user, family_id, q=q)
 
 
 @router.post("/{family_id}/delete", dependencies=[Depends(verify_csrf)])
-def delete_family(request: Request, family_id: int, q: str = Form(""),
-                  review_token: str = Form(""), confirmed: str = Form(""),
-                  session: Session = Depends(get_session), current_user=Depends(get_current_staff_user)):
+def delete_family(
+    request: Request,
+    family_id: int,
+    q: str = Form(""),
+    review_token: str = Form(""),
+    confirmed: str = Form(""),
+    session: Session = Depends(get_session),
+    current_user=Depends(get_current_staff_user),
+):
     require_family_deletion_manager(session, current_user)
     try:
-        name, code = delete_unused_family(session, request=request, current_user=current_user,
-                                         family_id=family_id, review_token=review_token, confirmed=confirmed)
+        name, code = delete_unused_family(
+            session,
+            request=request,
+            current_user=current_user,
+            family_id=family_id,
+            review_token=review_token,
+            confirmed=confirmed,
+        )
     except FamilyDeletionError as exc:
-        return _render_delete(request, session, current_user, family_id, q=q, error=str(exc), status=exc.status)
-    response = RedirectResponse("/families/" + ("?" + urlencode({"q": q}) if q else ""), status_code=303)
-    response.set_cookie(NOTICE_COOKIE, issue_notice(request, current_user, name, code),
-                        max_age=120, httponly=True, secure=secure_cookie_enabled(), samesite="lax", path="/families/")
+        return _render_delete(
+            request,
+            session,
+            current_user,
+            family_id,
+            q=q,
+            error=str(exc),
+            status=exc.status,
+        )
+    response = RedirectResponse(
+        "/families/" + ("?" + urlencode({"q": q}) if q else ""), status_code=303
+    )
+    response.set_cookie(
+        NOTICE_COOKIE,
+        issue_notice(request, current_user, name, code),
+        max_age=120,
+        httponly=True,
+        secure=secure_cookie_enabled(),
+        samesite="lax",
+        path="/families/",
+    )
     return response
 
 
@@ -549,7 +657,9 @@ def update_family(
     touched_family_ids: set[int] = {family.id}
 
     current_child_ids = {child.id for child in family.children if child.id is not None}
-    current_parent_account_ids = {account.id for account in family.parent_accounts if account.id is not None}
+    current_parent_account_ids = {
+        account.id for account in family.parent_accounts if account.id is not None
+    }
 
     for child in list(family.children):
         if child.id not in selected_child_ids:
@@ -557,7 +667,9 @@ def update_family(
             child.updated_at = utc_now()
             session.add(child)
             session.flush()
-            new_family = create_family_for_child(session, child, family_name=f"{child.last_name}家")
+            new_family = create_family_for_child(
+                session, child, family_name=f"{child.last_name}家"
+            )
             touched_family_ids.add(new_family.id)
 
     for account in list(family.parent_accounts):
@@ -568,7 +680,9 @@ def update_family(
 
     newly_selected_children = selected_child_ids - current_child_ids
     if newly_selected_children:
-        for child in session.exec(select(Child).where(Child.id.in_(newly_selected_children))).all():
+        for child in session.exec(
+            select(Child).where(Child.id.in_(newly_selected_children))
+        ).all():
             if child.family_id and child.family_id != family.id:
                 touched_family_ids.add(child.family_id)
             child.family_id = family.id
@@ -577,7 +691,9 @@ def update_family(
 
     newly_selected_accounts = selected_parent_account_ids - current_parent_account_ids
     if newly_selected_accounts:
-        for account in session.exec(select(ParentAccount).where(ParentAccount.id.in_(newly_selected_accounts))).all():
+        for account in session.exec(
+            select(ParentAccount).where(ParentAccount.id.in_(newly_selected_accounts))
+        ).all():
             if account.family_id and account.family_id != family.id:
                 touched_family_ids.add(account.family_id)
             account.family_id = family.id
@@ -607,4 +723,5 @@ def update_family(
 
 
 from routers.family_archive import router as archive_router
+
 router.include_router(archive_router)

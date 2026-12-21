@@ -1,5 +1,7 @@
 """Unit and integration tests for Parent Billing & Extended Care Portal (改善案3)."""
+
 from datetime import date, datetime, timezone
+
 import pytest
 from sqlmodel import Session, SQLModel, create_engine, select
 from sqlmodel.pool import StaticPool
@@ -274,8 +276,12 @@ def test_billing_claims_list_and_detail_security(db_session: Session):
     )
     db_session.add(profile)
 
-    fee_item_ext = FeeItem(code="EXT", name="延長保育料", category="extension", charge_unit="month")
-    fee_item_meal = FeeItem(code="MEAL", name="給食費", category="meal", charge_unit="month")
+    fee_item_ext = FeeItem(
+        code="EXT", name="延長保育料", category="extension", charge_unit="month"
+    )
+    fee_item_meal = FeeItem(
+        code="MEAL", name="給食費", category="meal", charge_unit="month"
+    )
     db_session.add(fee_item_ext)
     db_session.add(fee_item_meal)
     db_session.commit()
@@ -372,7 +378,9 @@ def test_billing_claims_list_and_detail_security(db_session: Session):
     assert claims_list[0]["status_label"] == "確定"
 
     # 検証2: 請求詳細取得（正常系・園児別内訳と口座マスキング）
-    detail = get_parent_claim_detail(db_session, family_id=family1.id, claim_id=claim_confirmed.id)
+    detail = get_parent_claim_detail(
+        db_session, family_id=family1.id, claim_id=claim_confirmed.id
+    )
     assert detail is not None
     assert detail["claim_id"] == claim_confirmed.id
     assert detail["total_amount"] == 5500
@@ -381,33 +389,43 @@ def test_billing_claims_list_and_detail_security(db_session: Session):
     assert len(detail["child_sections"]) == 2
 
     # 太郎セクション: 4500円
-    taro_section = next(s for s in detail["child_sections"] if s["child_name"] == "山田 太郎")
+    taro_section = next(
+        s for s in detail["child_sections"] if s["child_name"] == "山田 太郎"
+    )
     assert taro_section["subtotal"] == 4500
     assert len(taro_section["lines"]) == 1
     assert taro_section["lines"][0]["description"] == "給食・副食費 (10月分)"
 
     # 花子セクション: 1000円
-    hanako_section = next(s for s in detail["child_sections"] if s["child_name"] == "山田 花子")
+    hanako_section = next(
+        s for s in detail["child_sections"] if s["child_name"] == "山田 花子"
+    )
     assert hanako_section["subtotal"] == 1000
     assert len(hanako_section["lines"]) == 1
 
     # 検証3: IDOR防御 - 山田家(family1)が鈴木家の claim_id を要求しても None
-    detail_idor = get_parent_claim_detail(db_session, family_id=family1.id, claim_id=claim_suzuki.id)
+    detail_idor = get_parent_claim_detail(
+        db_session, family_id=family1.id, claim_id=claim_suzuki.id
+    )
     assert detail_idor is None
 
     # 検証4: ドラフト保護 - 山田家が自分自身のドラフト請求 claim_draft を要求しても None
-    detail_draft = get_parent_claim_detail(db_session, family_id=family1.id, claim_id=claim_draft.id)
+    detail_draft = get_parent_claim_detail(
+        db_session, family_id=family1.id, claim_id=claim_draft.id
+    )
     assert detail_draft is None
 
 
 def test_parent_billing_portal_endpoints_integration(db_session: Session):
     """保護者ポータルの請求エンドポイント結合テスト（OFF時404、ON時表示、IDOR防御）"""
     import os
+
     from fastapi.testclient import TestClient
-    from main import app
-    from database import get_session
+
     from auth import MOCK_PARENT_ACCOUNT_COOKIE
-    from csrf import generate_csrf_token, CSRF_COOKIE_NAME
+    from csrf import CSRF_COOKIE_NAME, generate_csrf_token
+    from database import get_session
+    from main import app
 
     # 1. 家族・保護者・園児のセットアップ
     family = Family(family_name="山田家")
@@ -460,7 +478,9 @@ def test_parent_billing_portal_endpoints_integration(db_session: Session):
     )
     db_session.add(claim)
 
-    fee_item = FeeItem(code="TEST_FEE", name="教材費", category="other", charge_unit="month")
+    fee_item = FeeItem(
+        code="TEST_FEE", name="教材費", category="other", charge_unit="month"
+    )
     db_session.add(fee_item)
     db_session.commit()
     db_session.refresh(claim)
@@ -570,11 +590,13 @@ def test_parent_billing_portal_endpoints_integration(db_session: Session):
 def test_staff_facility_settings_toggle_update(db_session: Session):
     """職員管理画面から施設設定（請求表示トグル）を更新・履歴保存できることの検証"""
     from uuid import uuid4
+
     from fastapi.testclient import TestClient
-    from main import app
-    from database import get_session
+
     from auth import Role, StaffUser, get_current_staff_user
-    from csrf import generate_csrf_token, CSRF_COOKIE_NAME
+    from csrf import CSRF_COOKIE_NAME, generate_csrf_token
+    from database import get_session
+    from main import app
     from models import FacilitySettingsHistory
 
     admin_user = StaffUser(role=Role.ADMIN, name="園長テスト", user_id=uuid4())
@@ -621,7 +643,9 @@ def test_staff_facility_settings_toggle_update(db_session: Session):
 
         # 履歴記録の検証
         history_entry = db_session.exec(
-            select(FacilitySettingsHistory).where(FacilitySettingsHistory.field_name == "parent_billing_portal_enabled")
+            select(FacilitySettingsHistory).where(
+                FacilitySettingsHistory.field_name == "parent_billing_portal_enabled"
+            )
         ).first()
         assert history_entry is not None
         assert history_entry.old_value == "False"
@@ -649,4 +673,3 @@ def test_staff_facility_settings_toggle_update(db_session: Session):
     finally:
         app.dependency_overrides.pop(get_session, None)
         app.dependency_overrides.pop(get_current_staff_user, None)
-

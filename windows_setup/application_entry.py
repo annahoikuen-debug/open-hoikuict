@@ -1,7 +1,8 @@
 """Gracefully stoppable application process used by the restore gateway."""
-from pathlib import Path
+
 import os
 import sys
+from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root))

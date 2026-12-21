@@ -25,12 +25,16 @@ def deduplicate_staff_users(users: list[User]) -> list[User]:
     for user in users:
         key = staff_user_identity_key(user)
         current = selected.get(key)
-        if current is None or _staff_user_order_key(user) < _staff_user_order_key(current):
+        if current is None or _staff_user_order_key(user) < _staff_user_order_key(
+            current
+        ):
             selected[key] = user
     return sorted(selected.values(), key=_staff_user_order_key)
 
 
-def list_active_staff_users(session: Session, *, deduplicate: bool = True) -> list[User]:
+def list_active_staff_users(
+    session: Session, *, deduplicate: bool = True
+) -> list[User]:
     users = session.exec(
         select(User)
         .where(User.is_active.is_(True))
@@ -39,7 +43,9 @@ def list_active_staff_users(session: Session, *, deduplicate: bool = True) -> li
     return deduplicate_staff_users(users) if deduplicate else users
 
 
-def equivalent_staff_user_ids(session: Session, staff_user_id: uuid.UUID) -> set[uuid.UUID]:
+def equivalent_staff_user_ids(
+    session: Session, staff_user_id: uuid.UUID
+) -> set[uuid.UUID]:
     user = session.get(User, staff_user_id)
     if user is None:
         return {staff_user_id}

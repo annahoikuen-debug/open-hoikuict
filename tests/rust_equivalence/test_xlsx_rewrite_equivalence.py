@@ -27,7 +27,8 @@ except ImportError:  # pragma: no cover
     HAS_RUST = False
 
 requires_rust = pytest.mark.skipif(
-    not HAS_RUST, reason="hoikuict_core (Rust) に tabular_rewrite_xlsx_cells がありません"
+    not HAS_RUST,
+    reason="hoikuict_core (Rust) に tabular_rewrite_xlsx_cells がありません",
 )
 
 
@@ -90,7 +91,9 @@ def _build_multi_sheet_template() -> bytes:
     return buf.getvalue()
 
 
-def _extract_cell_snapshot(xlsx_bytes: bytes, sheet_path: str) -> dict[str, tuple[str | None, str | None, str | None]]:
+def _extract_cell_snapshot(
+    xlsx_bytes: bytes, sheet_path: str
+) -> dict[str, tuple[str | None, str | None, str | None]]:
     """Return {cell_ref: (style_s, formula_text, value_or_inline_text)}."""
     with zipfile.ZipFile(io.BytesIO(xlsx_bytes), "r") as zf:
         root = ET.fromstring(zf.read(sheet_path))
@@ -102,12 +105,18 @@ def _extract_cell_snapshot(xlsx_bytes: bytes, sheet_path: str) -> dict[str, tupl
         f_node = cell.find("m:f", ns)
         v_node = cell.find("m:v", ns)
         is_node = cell.find("m:is/m:t", ns)
-        val = is_node.text if is_node is not None else (v_node.text if v_node is not None else None)
+        val = (
+            is_node.text
+            if is_node is not None
+            else (v_node.text if v_node is not None else None)
+        )
         out[ref] = (style, f_node.text if f_node is not None else None, val)
     return out
 
 
-def _python_rewrite_xlsx(template_bytes: bytes, updates: dict[str, dict[str, object]]) -> bytes:
+def _python_rewrite_xlsx(
+    template_bytes: bytes, updates: dict[str, dict[str, object]]
+) -> bytes:
     orig = ninka_transfer_service._get_rust_core
     ninka_transfer_service._get_rust_core = lambda: None
     try:
@@ -126,15 +135,17 @@ class TestXlsxRewriteEquivalence:
         }
         py_bytes = _python_rewrite_xlsx(template, updates)
         rs_bytes = bytes(
-            rust_core.tabular_rewrite_xlsx_cells(template, json.dumps(updates, ensure_ascii=False))
+            rust_core.tabular_rewrite_xlsx_cells(
+                template, json.dumps(updates, ensure_ascii=False)
+            )
         )
 
-        assert _extract_cell_snapshot(py_bytes, "xl/worksheets/sheet1.xml") == _extract_cell_snapshot(
-            rs_bytes, "xl/worksheets/sheet1.xml"
-        )
-        assert _extract_cell_snapshot(py_bytes, "xl/worksheets/sheet2.xml") == _extract_cell_snapshot(
-            rs_bytes, "xl/worksheets/sheet2.xml"
-        )
+        assert _extract_cell_snapshot(
+            py_bytes, "xl/worksheets/sheet1.xml"
+        ) == _extract_cell_snapshot(rs_bytes, "xl/worksheets/sheet1.xml")
+        assert _extract_cell_snapshot(
+            py_bytes, "xl/worksheets/sheet2.xml"
+        ) == _extract_cell_snapshot(rs_bytes, "xl/worksheets/sheet2.xml")
 
         s1 = _extract_cell_snapshot(rs_bytes, "xl/worksheets/sheet1.xml")
         assert s1["C2"] == ("5", None, "2026-12-19 13:00:00")
@@ -150,4 +161,6 @@ class TestXlsxRewriteEquivalence:
         with pytest.raises(ValueError):
             _python_rewrite_xlsx(template, updates)
         with pytest.raises(ValueError):
-            rust_core.tabular_rewrite_xlsx_cells(template, json.dumps(updates, ensure_ascii=False))
+            rust_core.tabular_rewrite_xlsx_cells(
+                template, json.dumps(updates, ensure_ascii=False)
+            )

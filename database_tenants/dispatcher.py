@@ -73,7 +73,9 @@ def get_tenant_session() -> Generator[Session, None, None]:
     if not db_path.exists():
         from database_tenants.migration import provision_tenant_from_template
 
-        provision_tenant_from_template(facility_id, target_dir=tenant_engine_registry.base_dir)
+        provision_tenant_from_template(
+            facility_id, target_dir=tenant_engine_registry.base_dir
+        )
 
     engine = tenant_engine_registry.get_engine(facility_id)
     with Session(engine) as session:

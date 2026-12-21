@@ -1,8 +1,7 @@
 import asyncio
 import logging
 import os
-from contextlib import asynccontextmanager
-from contextlib import suppress
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -19,92 +18,8 @@ if (os.getenv("HOIKUICT_ENV") or "").strip().lower() != "production":
 from fastapi import Depends, FastAPI
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from database import (
-    create_db_and_tables,
-    sqlite_wal_checkpoint,
-)
-from routers.attendance import router as attendance_router
-from routers.monitoring import router as monitoring_router
-from routers.attendance_checks import router as attendance_checks_router
-from routers.nap_checks import router as nap_checks_router
-from routers.pims_attendance import router as pims_attendance_router
-from routers.billing import router as billing_router
-from routers.backups import router as backups_router
-from routers.restores import router as restores_router
-from routers.calendar import mock_login_router as calendar_mock_login_router
-from routers.calendar import router as calendar_router
-from calendar_import import router as calendar_import_router
-from routers.child_change_requests import router as child_change_requests_router
-from routers.care_certifications import router as care_certifications_router
-from routers.children import router as children_router
-from routers.child_health import router as child_health_router
-from routers.classrooms import router as classrooms_router
-from routers.data_transfers import router as data_transfers_router
-from routers.data_transfers import _cleanup_stale_previews
-from routers.initial_ledger import router as initial_ledger_router
-from routers.daily_contacts import router as daily_contacts_router
-from routers.dev_parent_push import router as dev_parent_push_router
-from routers.extended_care_fees import router as extended_care_fees_router
-from routers.families import router as families_router
-from routers.guardian import router as guardian_router
-from routers.institutional_records import event_series_router
-from routers.institutional_records import highlights_router
-from routers.institutional_records import router as institutional_records_router
-from routers.meeting_notes import router as meeting_notes_router
-from routers.notices import router as notices_router
-from routers.parent_accounts import router as parent_accounts_router
-from routers.parent_portal import mock_login_router as parent_portal_mock_login_router
-from routers.parent_portal import router as parent_portal_router
-from routers.parent_auth import router as parent_local_auth_router
-from routers.parent_push import router as parent_push_router
-from routers.parent_push import settings_router as parent_push_settings_router
-from routers.staff_auth import mock_login_router as staff_mock_login_router
-from routers.staff_auth import local_login_router as staff_local_login_router
-from routers.staff_auth import router as staff_auth_router
-from routers.staff_portal import router as staff_portal_router
-from routers.search import router as search_router
-from routers.message_templates import router as message_templates_router
-from routers.staff_rooms import router as staff_rooms_router
-from routers.document_reviews import router as document_reviews_router
-from routers.terminal_monitor import router as terminal_monitor_router
-from routers.settings import router as settings_router
-from routers.facility_settings import router as facility_settings_router
-from routers.paid_leave import router as paid_leave_router
-from routers.staff_surveys import router as staff_surveys_router
-from routers.surveys import router as surveys_router
-from routers.zengin import router as zengin_router
-from routers.videos import router as videos_router
-from routers.parent_medical import router as parent_medical_router
-from routers.document_exports import router as document_exports_router
-from child_records.router import router as child_records_router
-from child_records.router import settings_router as child_record_settings_router
-from child_records.router import progress_router as child_progress_router
-from plan_docs.runtime import ensure_runtime_files
-from plan_docs.routers.bunrei import router as plan_docs_bunrei_router
-from plan_docs.routers.documents import router as plan_docs_documents_router
-from plan_docs.routers.home import router as plan_docs_home_router
-from plan_docs.routers.plans import router as plan_docs_plans_router
-from plan_docs.routers.monthly_library import router as monthly_library_router
-from plan_docs.routers.annual_library import router as annual_library_router
-from plan_docs.routers.weekly_library import router as weekly_library_router
-from plan_docs.routers.reflections import router as reflections_router
-from shift_schedule.routers.contracts import router as shift_contracts_router
-from shift_schedule.routers.exports import router as shift_exports_router
-from shift_schedule.routers.facility import router as shift_facility_router
-from shift_schedule.routers.home import router as shift_home_router
-from shift_schedule.routers.plans import router as shift_plans_router
-from shift_schedule.routers.plans_edit import router as shift_plans_edit_router
-from shift_schedule.routers.staff_master import router as shift_staff_master_router
-from shift_schedule.routers.staff_portal_requests import router as shift_portal_requests_router
-from shift_schedule.routers.staff_requests_admin import router as shift_requests_admin_router
-from shift_schedule.routers.nushift_export import router as shift_nushift_export_router
-from shift_schedule.services.solve_jobs import solver_available as solver_available_check, solve_worker_loop
-from parent_push_runtime import parent_push_worker_enabled, parent_push_worker_loop
-from parent_push_operations import apply_parent_push_retention
-from parent_auth import parent_mail_worker_loop
-from staff_recovery import staff_mail_worker_loop
-from url_utils import safe_internal_redirect
 from auth import (
     configure_auth_backends_from_environment,
     get_current_staff_user,
@@ -114,14 +29,114 @@ from auth import (
     require_mock_staff_auth,
     staff_auth_http_exception_handler,
 )
+from calendar_import import router as calendar_import_router
+from child_records.router import progress_router as child_progress_router
+from child_records.router import router as child_records_router
+from child_records.router import settings_router as child_record_settings_router
+from class_kiosk.push import enabled as class_kiosk_worker_enabled
+from class_kiosk.push import (
+    validate_configuration as validate_class_kiosk_push_configuration,
+)
+from class_kiosk.push import worker_loop as class_kiosk_worker_loop
+from class_kiosk.router import KioskResponseHeaders
+from class_kiosk.router import admin_router as class_kiosk_admin_router
+from class_kiosk.router import router as class_kiosk_router
 from csrf import CsrfTokenMiddleware, verify_csrf
-from class_kiosk.router import router as class_kiosk_router, admin_router as class_kiosk_admin_router, KioskResponseHeaders
-from class_kiosk.push import enabled as class_kiosk_worker_enabled, worker_loop as class_kiosk_worker_loop
-from class_kiosk.push import validate_configuration as validate_class_kiosk_push_configuration
-from security_config import deployment_environment, is_production, parent_auth_mode, staff_auth_mode, validate_runtime_security
+from database import (
+    create_db_and_tables,
+    sqlite_wal_checkpoint,
+)
+from parent_auth import parent_mail_worker_loop
+from parent_push_operations import apply_parent_push_retention
+from parent_push_runtime import parent_push_worker_enabled, parent_push_worker_loop
+from plan_docs.routers.annual_library import router as annual_library_router
+from plan_docs.routers.bunrei import router as plan_docs_bunrei_router
+from plan_docs.routers.documents import router as plan_docs_documents_router
+from plan_docs.routers.home import router as plan_docs_home_router
+from plan_docs.routers.monthly_library import router as monthly_library_router
+from plan_docs.routers.plans import router as plan_docs_plans_router
+from plan_docs.routers.reflections import router as reflections_router
+from plan_docs.routers.weekly_library import router as weekly_library_router
+from plan_docs.runtime import ensure_runtime_files
+from routers.attendance import router as attendance_router
+from routers.attendance_checks import router as attendance_checks_router
+from routers.backups import router as backups_router
+from routers.billing import router as billing_router
+from routers.calendar import mock_login_router as calendar_mock_login_router
+from routers.calendar import router as calendar_router
+from routers.care_certifications import router as care_certifications_router
+from routers.child_change_requests import router as child_change_requests_router
+from routers.child_health import router as child_health_router
+from routers.children import router as children_router
+from routers.classrooms import router as classrooms_router
+from routers.daily_contacts import router as daily_contacts_router
+from routers.data_transfers import _cleanup_stale_previews
+from routers.data_transfers import router as data_transfers_router
+from routers.dev_parent_push import router as dev_parent_push_router
+from routers.document_exports import router as document_exports_router
+from routers.document_reviews import router as document_reviews_router
+from routers.extended_care_fees import router as extended_care_fees_router
+from routers.facility_settings import router as facility_settings_router
+from routers.families import router as families_router
+from routers.guardian import router as guardian_router
+from routers.initial_ledger import router as initial_ledger_router
+from routers.institutional_records import event_series_router, highlights_router
+from routers.institutional_records import router as institutional_records_router
+from routers.meeting_notes import router as meeting_notes_router
+from routers.message_templates import router as message_templates_router
+from routers.monitoring import router as monitoring_router
+from routers.nap_checks import router as nap_checks_router
+from routers.notices import router as notices_router
+from routers.paid_leave import router as paid_leave_router
+from routers.parent_accounts import router as parent_accounts_router
+from routers.parent_auth import router as parent_local_auth_router
+from routers.parent_medical import router as parent_medical_router
+from routers.parent_portal import mock_login_router as parent_portal_mock_login_router
+from routers.parent_portal import router as parent_portal_router
+from routers.parent_push import router as parent_push_router
+from routers.parent_push import settings_router as parent_push_settings_router
+from routers.pims_attendance import router as pims_attendance_router
+from routers.restores import router as restores_router
+from routers.search import router as search_router
+from routers.settings import router as settings_router
+from routers.staff_auth import local_login_router as staff_local_login_router
+from routers.staff_auth import mock_login_router as staff_mock_login_router
+from routers.staff_auth import router as staff_auth_router
+from routers.staff_portal import router as staff_portal_router
+from routers.staff_rooms import router as staff_rooms_router
+from routers.staff_surveys import router as staff_surveys_router
+from routers.surveys import router as surveys_router
+from routers.terminal_monitor import router as terminal_monitor_router
+from routers.videos import router as videos_router
+from routers.zengin import router as zengin_router
+from security_config import (
+    deployment_environment,
+    is_production,
+    parent_auth_mode,
+    staff_auth_mode,
+    validate_runtime_security,
+)
 from security_headers import SecurityHeadersMiddleware
-from starlette.exceptions import HTTPException as StarletteHTTPException
-
+from shift_schedule.routers.contracts import router as shift_contracts_router
+from shift_schedule.routers.exports import router as shift_exports_router
+from shift_schedule.routers.facility import router as shift_facility_router
+from shift_schedule.routers.home import router as shift_home_router
+from shift_schedule.routers.nushift_export import router as shift_nushift_export_router
+from shift_schedule.routers.plans import router as shift_plans_router
+from shift_schedule.routers.plans_edit import router as shift_plans_edit_router
+from shift_schedule.routers.staff_master import router as shift_staff_master_router
+from shift_schedule.routers.staff_portal_requests import (
+    router as shift_portal_requests_router,
+)
+from shift_schedule.routers.staff_requests_admin import (
+    router as shift_requests_admin_router,
+)
+from shift_schedule.services.solve_jobs import solve_worker_loop
+from shift_schedule.services.solve_jobs import (
+    solver_available as solver_available_check,
+)
+from staff_recovery import staff_mail_worker_loop
+from url_utils import safe_internal_redirect
 
 logger = logging.getLogger(__name__)
 
@@ -147,10 +162,12 @@ def initialize_application() -> None:
             ensure_tenant_template_initialized,
             migrate_all_tenants_parallel,
         )
+
         ensure_tenant_template_initialized()
         migrate_all_tenants_parallel()
     apply_parent_push_retention()
     from shift_schedule.services.solve_jobs import recover_stale_jobs
+
     recover_stale_jobs()
 
 
@@ -158,17 +175,35 @@ def initialize_application() -> None:
 async def lifespan(app: FastAPI):
     initialize_application()
     restore_probe = os.getenv("HOIKUICT_RESTORE_PROBE") == "1"
-    background_tasks = [] if restore_probe else [asyncio.create_task(_after_restore_release(_preview_cleanup_loop))]
+    background_tasks = (
+        []
+        if restore_probe
+        else [asyncio.create_task(_after_restore_release(_preview_cleanup_loop))]
+    )
     if not restore_probe and parent_push_worker_enabled():
-        background_tasks.append(asyncio.create_task(_after_restore_release(parent_push_worker_loop)))
+        background_tasks.append(
+            asyncio.create_task(_after_restore_release(parent_push_worker_loop))
+        )
     if not restore_probe and class_kiosk_worker_enabled():
-        background_tasks.append(asyncio.create_task(_after_restore_release(class_kiosk_worker_loop)))
-    if not restore_probe and parent_auth_mode() == "local_password" and os.getenv("HOIKUICT_PARENT_MAIL_TRANSPORT", "capture") != "disabled":
-        background_tasks.append(asyncio.create_task(_after_restore_release(parent_mail_worker_loop)))
+        background_tasks.append(
+            asyncio.create_task(_after_restore_release(class_kiosk_worker_loop))
+        )
+    if (
+        not restore_probe
+        and parent_auth_mode() == "local_password"
+        and os.getenv("HOIKUICT_PARENT_MAIL_TRANSPORT", "capture") != "disabled"
+    ):
+        background_tasks.append(
+            asyncio.create_task(_after_restore_release(parent_mail_worker_loop))
+        )
     if not restore_probe and staff_auth_mode() == "local_password":
-        background_tasks.append(asyncio.create_task(_after_restore_release(staff_mail_worker_loop)))
+        background_tasks.append(
+            asyncio.create_task(_after_restore_release(staff_mail_worker_loop))
+        )
     if solver_available_check():
-        background_tasks.append(asyncio.create_task(_after_restore_release(solve_worker_loop)))
+        background_tasks.append(
+            asyncio.create_task(_after_restore_release(solve_worker_loop))
+        )
     try:
         yield
     finally:
@@ -183,6 +218,7 @@ async def lifespan(app: FastAPI):
 async def _after_restore_release(factory) -> None:
     if os.getenv("HOIKUICT_RESTORE_ENABLED") == "1":
         from restore_control import maintenance
+
         while maintenance() is not None:
             await asyncio.sleep(0.5)
     await factory()
@@ -195,7 +231,9 @@ async def _preview_cleanup_loop() -> None:
             await asyncio.to_thread(_cleanup_stale_previews)
             await asyncio.to_thread(sqlite_wal_checkpoint, "PASSIVE")
         except Exception:
-            logger.exception("プレビュークリーンアップループでエラーが発生しました。続行します。")
+            logger.exception(
+                "プレビュークリーンアップループでエラーが発生しました。続行します。"
+            )
             await asyncio.sleep(60)
 
 
@@ -210,9 +248,13 @@ async def global_exception_handler(request, exc: Exception):
     """
     from uuid import uuid4
 
-
     error_id = str(uuid4())
-    logger.exception("Unhandled exception (error_id=%s) on %s %s", error_id, request.method, request.url.path)
+    logger.exception(
+        "Unhandled exception (error_id=%s) on %s %s",
+        error_id,
+        request.method,
+        request.url.path,
+    )
     request_id = getattr(request.state, "request_id", None) or str(uuid4())
     security_headers = {
         "X-Request-ID": request_id,
@@ -240,6 +282,7 @@ async def global_exception_handler(request, exc: Exception):
         headers=security_headers,
     )
 
+
 # 本番環境では API 設計図 (/docs, /redoc) と OpenAPI スキーマ (/openapi.json) を非公開にする (SEC01)。
 _production_docs_hidden = is_production()
 app = FastAPI(
@@ -264,7 +307,9 @@ async def request_id_middleware(request, call_next):
 
     raw_id = request.headers.get("X-Request-ID") or str(uuid4())
     # ヘッダーインジェクション対策：制御文字・改行を除去し、長さを制限する。
-    request_id = "".join(ch for ch in raw_id if ch.isprintable() and ch not in "\r\n\t")[:128] or str(uuid4())
+    request_id = "".join(
+        ch for ch in raw_id if ch.isprintable() and ch not in "\r\n\t"
+    )[:128] or str(uuid4())
     request.state.request_id = request_id
     token = request_id_var.set(request_id)
     try:
@@ -278,17 +323,23 @@ async def request_id_middleware(request, call_next):
 app.add_middleware(CsrfTokenMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(KioskResponseHeaders)
-app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
+app.mount(
+    "/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static"
+)
 
 
 @app.get("/favicon.ico", include_in_schema=False)
 def favicon():
     return FileResponse(Path(__file__).parent / "static" / "favicon.ico")
+
+
 # 操作マニュアルのプレビューは開発環境・ステージング限定で公開する (SEC01)。
 if not is_production():
     app.mount(
         "/manual-guide-preview",
-        StaticFiles(directory=Path(__file__).parent / "docs" / "manual-guide-preview", html=True),
+        StaticFiles(
+            directory=Path(__file__).parent / "docs" / "manual-guide-preview", html=True
+        ),
         name="manual_guide",
     )
 app.include_router(staff_portal_router)
@@ -361,21 +412,45 @@ app.include_router(annual_library_router, prefix="/plans")
 app.include_router(weekly_library_router, prefix="/plans")
 app.include_router(reflections_router, prefix="/plans")
 app.include_router(shift_home_router, dependencies=[Depends(get_current_staff_user)])
-app.include_router(shift_facility_router, dependencies=[Depends(get_current_staff_user), Depends(require_admin)])
-app.include_router(shift_contracts_router, dependencies=[Depends(get_current_staff_user), Depends(require_admin)])
+app.include_router(
+    shift_facility_router,
+    dependencies=[Depends(get_current_staff_user), Depends(require_admin)],
+)
+app.include_router(
+    shift_contracts_router,
+    dependencies=[Depends(get_current_staff_user), Depends(require_admin)],
+)
 app.include_router(shift_plans_router, dependencies=[Depends(get_current_staff_user)])
-app.include_router(shift_plans_edit_router, dependencies=[Depends(get_current_staff_user), Depends(require_can_edit)])
-app.include_router(shift_staff_master_router, dependencies=[Depends(get_current_staff_user), Depends(require_can_edit)])
-app.include_router(shift_portal_requests_router, dependencies=[Depends(get_current_staff_user), Depends(require_can_edit)])
-app.include_router(shift_requests_admin_router, dependencies=[Depends(get_current_staff_user), Depends(require_admin)])
-app.include_router(shift_nushift_export_router, dependencies=[Depends(get_current_staff_user), Depends(require_admin)])
+app.include_router(
+    shift_plans_edit_router,
+    dependencies=[Depends(get_current_staff_user), Depends(require_can_edit)],
+)
+app.include_router(
+    shift_staff_master_router,
+    dependencies=[Depends(get_current_staff_user), Depends(require_can_edit)],
+)
+app.include_router(
+    shift_portal_requests_router,
+    dependencies=[Depends(get_current_staff_user), Depends(require_can_edit)],
+)
+app.include_router(
+    shift_requests_admin_router,
+    dependencies=[Depends(get_current_staff_user), Depends(require_admin)],
+)
+app.include_router(
+    shift_nushift_export_router,
+    dependencies=[Depends(get_current_staff_user), Depends(require_admin)],
+)
 app.include_router(shift_exports_router, dependencies=[Depends(get_current_staff_user)])
 app.include_router(monitoring_router)
+
 
 @app.get("/switch-role", dependencies=[Depends(require_mock_staff_auth)])
 def switch_role(redirect: str = "/"):
     target = safe_internal_redirect(redirect, "/")
-    return RedirectResponse(url=f"/staff/login?{urlencode({'redirect': target})}", status_code=303)
+    return RedirectResponse(
+        url=f"/staff/login?{urlencode({'redirect': target})}", status_code=303
+    )
 
 
 @app.get("/healthz")

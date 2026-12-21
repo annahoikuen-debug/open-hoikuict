@@ -1,5 +1,7 @@
 from datetime import date
+
 from shiftai.domain import AgeClass
+
 from shift_schedule.bridge import age_class_on
 
 

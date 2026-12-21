@@ -31,7 +31,6 @@ from models import (
 )
 from time_utils import local_today
 
-
 DEMO_EVENT_MARKER = "[デモ自動生成]"
 DEFAULT_RANDOM_SEED = 20260727
 
@@ -187,9 +186,7 @@ def _seed_attendance(
     if reference_date not in service_days:
         service_days.append(reference_date)
     children = session.exec(
-        select(Child)
-        .where(Child.status == ChildStatus.enrolled)
-        .order_by(Child.id)
+        select(Child).where(Child.status == ChildStatus.enrolled).order_by(Child.id)
     ).all()
 
     existing_record_keys = {
@@ -319,7 +316,10 @@ def _seed_attendance(
                     )
                     counts["attendance_alarm_histories"] += 1
 
-            if status != AttendanceVerificationStatus.present or key in existing_record_keys:
+            if (
+                status != AttendanceVerificationStatus.present
+                or key in existing_record_keys
+            ):
                 continue
 
             check_in_minutes = rng.randint(7 * 60 + 20, 9 * 60 + 15)
@@ -412,7 +412,11 @@ def _seed_daily_contacts(
     )
     sick_symptoms = ("発熱", "咳・鼻水", "嘔吐", "腹痛", "倦怠感")
     diagnoses = (None, None, "風邪", "胃腸炎", "受診予定")
-    private_notes = ("家庭の都合でお休みします。", "通院のためお休みします。", "家族行事のため欠席します。")
+    private_notes = (
+        "家庭の都合でお休みします。",
+        "通院のためお休みします。",
+        "家族行事のため欠席します。",
+    )
 
     created = 0
     for verification in verifications:
@@ -445,9 +449,9 @@ def _seed_daily_contacts(
         if existing_entry is not None:
             continue
 
-        submitted_at = datetime.combine(verification.target_date, time(6, 0)) + timedelta(
-            minutes=rng.randint(0, 165)
-        )
+        submitted_at = datetime.combine(
+            verification.target_date, time(6, 0)
+        ) + timedelta(minutes=rng.randint(0, 165))
         common_values = {
             "child_id": verification.child_id,
             "parent_account_id": parent_account_id,
@@ -492,7 +496,9 @@ def _seed_daily_contacts(
                     breakfast_status=rng.choice(breakfast_statuses),
                     bowel_movement_status=rng.choice(bowel_statuses),
                     mood=rng.choice(moods),
-                    cough="少し" if has_minor_symptom and rng.random() < 0.5 else "なし",
+                    cough="少し"
+                    if has_minor_symptom and rng.random() < 0.5
+                    else "なし",
                     runny_nose="少し" if has_minor_symptom else "なし",
                     medication="なし",
                     condition_note=rng.choice(condition_notes),

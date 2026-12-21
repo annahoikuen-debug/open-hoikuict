@@ -9,16 +9,37 @@ from sqlmodel import Session, SQLModel, create_engine, select
 from starlette.requests import Request
 
 import database
-from auth import (LOCAL_STAFF_SESSION_COOKIE, Role, StaffUser,
-                  configure_auth_backends_from_environment, get_current_staff_user, reset_auth_backends)
+from auth import (
+    LOCAL_STAFF_SESSION_COOKIE,
+    Role,
+    StaffUser,
+    configure_auth_backends_from_environment,
+    get_current_staff_user,
+    reset_auth_backends,
+)
 from csrf import CSRF_COOKIE_NAME, CsrfTokenMiddleware, verify_csrf
-from local_auth import (activate_staff_password, authenticate_staff, create_staff_credential,
-                        resolve_staff_session, revoke_session_token)
-from models import (AuthSession, PasswordCredential, StaffSessionPolicy, StaffSessionPolicyAudit,
-                    StaffSessionTimeout, User)
+from local_auth import (
+    activate_staff_password,
+    authenticate_staff,
+    create_staff_credential,
+    resolve_staff_session,
+    revoke_session_token,
+)
+from models import (
+    AuthSession,
+    PasswordCredential,
+    StaffSessionPolicy,
+    StaffSessionPolicyAudit,
+    StaffSessionTimeout,
+    User,
+)
 from routers.settings import router
 from routers.staff_auth import local_login_router
-from staff_session_settings import SessionPolicy, get_staff_session_policy, save_staff_session_policy
+from staff_session_settings import (
+    SessionPolicy,
+    get_staff_session_policy,
+    save_staff_session_policy,
+)
 from time_utils import ensure_utc, utc_now
 
 PASSWORD = "Correct horse battery staple 2026!"
@@ -27,23 +48,33 @@ PASSWORD = "Correct horse battery staple 2026!"
 @pytest.fixture
 def setup(monkeypatch):
     for name, value in {
-        "HOIKUICT_ENV": "test", "HOIKUICT_STAFF_AUTH_MODE": "local_password",
-        "HOIKUICT_PARENT_AUTH_MODE": "local_password", "HOIKUICT_COOKIE_SECURE": "0",
-        "HOIKUICT_ENABLE_MOCK_AUTH": "0", "HOIKUICT_CSRF_ENFORCE": "1",
+        "HOIKUICT_ENV": "test",
+        "HOIKUICT_STAFF_AUTH_MODE": "local_password",
+        "HOIKUICT_PARENT_AUTH_MODE": "local_password",
+        "HOIKUICT_COOKIE_SECURE": "0",
+        "HOIKUICT_ENABLE_MOCK_AUTH": "0",
+        "HOIKUICT_CSRF_ENFORCE": "1",
         "HOIKUICT_LOGIN_THROTTLE_HMAC_KEY": "s" * 40,
-        "HOIKUICT_STAFF_SESSION_IDLE_MINUTES": "30", "HOIKUICT_STAFF_SESSION_ABSOLUTE_HOURS": "12",
+        "HOIKUICT_STAFF_SESSION_IDLE_MINUTES": "30",
+        "HOIKUICT_STAFF_SESSION_ABSOLUTE_HOURS": "12",
     }.items():
         monkeypatch.setenv(name, value)
     configure_auth_backends_from_environment()
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
     SQLModel.metadata.create_all(engine)
     monkeypatch.setattr(database, "engine", engine)
     with Session(engine) as session:
-        actor = User(email="settings@example.com", display_name="設定担当", staff_role="admin")
+        actor = User(
+            email="settings@example.com", display_name="設定担当", staff_role="admin"
+        )
         session.add(actor)
         session.commit()
         session.refresh(actor)
-        principal = StaffUser(role=Role.ADMIN, name=actor.display_name, user_id=actor.id)
+        principal = StaffUser(
+            role=Role.ADMIN, name=actor.display_name, user_id=actor.id
+        )
         app = FastAPI(dependencies=[Depends(verify_csrf)])
         app.add_middleware(CsrfTokenMiddleware)
         app.include_router(router)
@@ -73,13 +104,29 @@ def login(session, actor):
     if credential is None:
         _, code = create_staff_credential(session, user=actor, login_id="settings")
         session.commit()
-        activate_staff_password(session, activation_code=code, password=PASSWORD, password_confirmation=PASSWORD)
-    request = Request({"type": "http", "method": "POST", "path": "/staff/login",
-                       "headers": [], "client": ("127.0.0.1", 1234)})
-    return authenticate_staff(session, login_id="settings", password=PASSWORD, request=request)
+        activate_staff_password(
+            session,
+            activation_code=code,
+            password=PASSWORD,
+            password_confirmation=PASSWORD,
+        )
+    request = Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "path": "/staff/login",
+            "headers": [],
+            "client": ("127.0.0.1", 1234),
+        }
+    )
+    return authenticate_staff(
+        session, login_id="settings", password=PASSWORD, request=request
+    )
 
 
-@pytest.mark.parametrize("role,count", [(Role.ADMIN, 16), (Role.CAN_EDIT, 4), (Role.VIEW_ONLY, 4)])
+@pytest.mark.parametrize(
+    "role,count", [(Role.ADMIN, 16), (Role.CAN_EDIT, 4), (Role.VIEW_ONLY, 4)]
+)
 def test_hub_respects_roles_and_opening_does_not_save(setup, role, count):
     app, client, session, actor, principal = setup
     principal.role = role
@@ -101,7 +148,9 @@ def test_disabled_parent_registration_link_hidden(setup, monkeypatch):
     assert 'href="/parent-accounts/registration-qr"' not in response.text
 
 
-@pytest.mark.parametrize("role,active", [("can_edit", True), ("view_only", True), ("admin", False)])
+@pytest.mark.parametrize(
+    "role,active", [("can_edit", True), ("view_only", True), ("admin", False)]
+)
 def test_direct_settings_access_requires_live_admin(setup, role, active):
     app, client, session, actor, principal = setup
     actor.staff_role, actor.is_active = role, active
@@ -136,13 +185,24 @@ def test_save_persists_policy_and_audit_but_not_on_get(setup):
     assert response.headers["cache-control"] == "private, no-store"
 
 
-@pytest.mark.parametrize("idle,unit,absolute", [
-    ("", "minutes", "12"), ("4", "minutes", "12"), ("1441", "minutes", "24"),
-    ("12.01", "hours", "24"), ("12", "days", "12"), ("12", "hours", "11"),
-    ("30", "minutes", "0"), ("30", "minutes", "25"), ("30", "minutes", "abc"),
-])
+@pytest.mark.parametrize(
+    "idle,unit,absolute",
+    [
+        ("", "minutes", "12"),
+        ("4", "minutes", "12"),
+        ("1441", "minutes", "24"),
+        ("12.01", "hours", "24"),
+        ("12", "days", "12"),
+        ("12", "hours", "11"),
+        ("30", "minutes", "0"),
+        ("30", "minutes", "25"),
+        ("30", "minutes", "abc"),
+    ],
+)
 def test_invalid_values_preserved_without_writes(setup, idle, unit, absolute):
-    response = post(setup[1], {"idle_value": idle, "idle_unit": unit, "absolute_hours": absolute})
+    response = post(
+        setup[1], {"idle_value": idle, "idle_unit": unit, "absolute_hours": absolute}
+    )
     assert response.status_code == 400
     assert 'role="alert"' in response.text
     assert f'value="{idle}"' in response.text
@@ -155,12 +215,19 @@ def test_missing_csrf_cannot_change_setting(setup):
     assert setup[2].get(StaffSessionPolicy, 1) is None
 
 
-@pytest.mark.parametrize("value,unit,hours,expected", [
-    ("0.5", "hours", "12", 30), ("720", "minutes", "12", 720),
-    ("0.0833333333", "hours", "1", 5), ("24", "hours", "24", 1440),
-])
+@pytest.mark.parametrize(
+    "value,unit,hours,expected",
+    [
+        ("0.5", "hours", "12", 30),
+        ("720", "minutes", "12", 720),
+        ("0.0833333333", "hours", "1", 5),
+        ("24", "hours", "24", 1440),
+    ],
+)
 def test_unit_conversion_and_limits(setup, value, unit, hours, expected):
-    response = post(setup[1], {"idle_value": value, "idle_unit": unit, "absolute_hours": hours})
+    response = post(
+        setup[1], {"idle_value": value, "idle_unit": unit, "absolute_hours": hours}
+    )
     assert response.status_code == 303
     assert get_staff_session_policy(setup[2]) == SessionPolicy(expected, int(hours))
 
@@ -175,20 +242,37 @@ def test_new_login_uses_policy_for_both_deadlines_and_cookie(setup):
     assert result.cookie_max_age == 43200
     save_staff_session_policy(session, SessionPolicy(60, 2), actor)
     # Cookie creation must use the result snapshot, even if the policy changed meanwhile.
-    from auth import set_local_staff_session_cookie
     from fastapi import Response
+
+    from auth import set_local_staff_session_cookie
+
     response = Response()
-    set_local_staff_session_cookie(response, result.session_token, max_age=result.cookie_max_age)
+    set_local_staff_session_cookie(
+        response, result.session_token, max_age=result.cookie_max_age
+    )
     assert "Max-Age=43200" in response.headers.getlist("set-cookie")[0]
     # 再ログイン（MFA は別テストで検証するため authenticate_staff を直接利用）
-    request = Request({"type": "http", "method": "POST", "path": "/staff/login",
-                       "headers": [], "client": ("127.0.0.1", 1234)})
-    result2 = authenticate_staff(session, login_id="settings", password=PASSWORD, request=request)
+    request = Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "path": "/staff/login",
+            "headers": [],
+            "client": ("127.0.0.1", 1234),
+        }
+    )
+    result2 = authenticate_staff(
+        session, login_id="settings", password=PASSWORD, request=request
+    )
     assert result2.cookie_max_age == 7200
     response = Response()
-    set_local_staff_session_cookie(response, result2.session_token, max_age=result2.cookie_max_age)
-    assert any("Max-Age=7200" in value and LOCAL_STAFF_SESSION_COOKIE in value
-               for value in response.headers.getlist("set-cookie"))
+    set_local_staff_session_cookie(
+        response, result2.session_token, max_age=result2.cookie_max_age
+    )
+    assert any(
+        "Max-Age=7200" in value and LOCAL_STAFF_SESSION_COOKIE in value
+        for value in response.headers.getlist("set-cookie")
+    )
 
 
 @pytest.mark.parametrize("legacy", [False, True])
@@ -209,7 +293,9 @@ def test_settings_changes_do_not_change_existing_session_policy(setup, legacy):
     assert record.absolute_expires_at == deadline
 
 
-@pytest.mark.parametrize("reason", ["idle", "absolute", "logout", "disabled", "credential_version"])
+@pytest.mark.parametrize(
+    "reason", ["idle", "absolute", "logout", "disabled", "credential_version"]
+)
 def test_longer_policy_cannot_restore_invalid_sessions(setup, reason):
     app, client, session, actor, principal = setup
     result = login(session, actor)
@@ -241,7 +327,9 @@ def test_minimum_idle_timeout_refreshes_during_active_use(setup):
     record = session.exec(select(AuthSession)).one()
     start = ensure_utc(record.created_at)
     for minute in (3, 6, 9):
-        with patch("local_auth.utc_now", return_value=start + timedelta(minutes=minute)):
+        with patch(
+            "local_auth.utc_now", return_value=start + timedelta(minutes=minute)
+        ):
             assert resolve_staff_session(session, result.session_token) is not None
     with patch("local_auth.utc_now", return_value=start + timedelta(hours=1)):
         assert resolve_staff_session(session, result.session_token) is None

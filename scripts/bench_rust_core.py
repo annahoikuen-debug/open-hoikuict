@@ -57,7 +57,9 @@ def _bench_calendar_series() -> tuple[str, object, object]:
 
     def run_py():
         with patch.object(calendar_service, "_get_rust_core", return_value=None):
-            return calendar_service.generate_series_instances(event, rule, r_start, r_end)
+            return calendar_service.generate_series_instances(
+                event, rule, r_start, r_end
+            )
 
     return "繰り返し予定展開 (weekly x100)", run_rust, run_py
 
@@ -77,17 +79,28 @@ def _bench_zengin() -> tuple[str, object, object]:
 
 def _bench_extended_care() -> tuple[str, object, object]:
     def run_rust():
-        return [extended_care_fee_service.parse_month(f"2026-{(i % 12) + 1:02d}") for i in range(60)]
+        return [
+            extended_care_fee_service.parse_month(f"2026-{(i % 12) + 1:02d}")
+            for i in range(60)
+        ]
 
     def run_py():
-        with patch.object(extended_care_fee_service, "_get_rust_core", return_value=None):
-            return [extended_care_fee_service.parse_month(f"2026-{(i % 12) + 1:02d}") for i in range(60)]
+        with patch.object(
+            extended_care_fee_service, "_get_rust_core", return_value=None
+        ):
+            return [
+                extended_care_fee_service.parse_month(f"2026-{(i % 12) + 1:02d}")
+                for i in range(60)
+            ]
 
     return "延長保育対象月解析 (60件)", run_rust, run_py
 
 
 def _bench_csv_xlsx() -> tuple[str, object, object]:
-    rows = [["園児名", "年齢", "クラス"], *[[f"園児{i}", str(i % 6), "ひまわり"] for i in range(100)]]
+    rows = [
+        ["園児名", "年齢", "クラス"],
+        *[[f"園児{i}", str(i % 6), "ひまわり"] for i in range(100)],
+    ]
     xlsx_bytes = bunrei._build_xlsx(rows)
 
     def run_rust():
@@ -102,7 +115,10 @@ def _bench_csv_xlsx() -> tuple[str, object, object]:
 
 def _bench_nushift_standards() -> tuple[str, object, object]:
     try:
-        from vendor.nushift.shiftai.rust_bridge import RUST_CORE_AVAILABLE, get_rust_core
+        from vendor.nushift.shiftai.rust_bridge import (
+            RUST_CORE_AVAILABLE,
+            get_rust_core,
+        )
         from vendor.nushift.shiftai.standards import required_for_slot_counts
     except Exception:
         return "配置基準算出 (nushift_core)", (lambda: None), (lambda: None)
@@ -122,7 +138,9 @@ def _bench_nushift_standards() -> tuple[str, object, object]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Python vs Rust 主要処理ベンチマーク")
-    parser.add_argument("--repeat", type=int, default=10, help="各処理の計測回数 (既定: 10)")
+    parser.add_argument(
+        "--repeat", type=int, default=10, help="各処理の計測回数 (既定: 10)"
+    )
     args = parser.parse_args()
 
     print("=== Python vs Rust 主要処理ベンチマーク ===")

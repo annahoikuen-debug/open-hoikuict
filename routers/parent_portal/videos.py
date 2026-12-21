@@ -41,7 +41,10 @@ def parent_videos_list(
             continue
         if video.target_type == VideoTargetType.all:
             accessible_videos.append(video)
-        elif video.target_type == VideoTargetType.classroom and video.target_classroom_id in classroom_ids:
+        elif (
+            video.target_type == VideoTargetType.classroom
+            and video.target_classroom_id in classroom_ids
+        ):
             accessible_videos.append(video)
 
     total_count = len(accessible_videos)
@@ -83,11 +86,19 @@ def parent_video_detail(
 
     now = utc_now()
     if not video.is_currently_active(now):
-        raise HTTPException(status_code=404, detail="この動画は現在公開されていません。")
+        raise HTTPException(
+            status_code=404, detail="この動画は現在公開されていません。"
+        )
 
     classroom_ids = _classroom_ids(current_parent_user)
-    if video.target_type == VideoTargetType.classroom and video.target_classroom_id not in classroom_ids:
-        raise HTTPException(status_code=403, detail="この動画はお子様のクラス向けに限定公開されています。")
+    if (
+        video.target_type == VideoTargetType.classroom
+        and video.target_classroom_id not in classroom_ids
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="この動画はお子様のクラス向けに限定公開されています。",
+        )
 
     return templates.TemplateResponse(
         request,

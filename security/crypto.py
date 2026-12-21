@@ -1,4 +1,5 @@
 """Security and cryptographic helpers for open-hoikuict."""
+
 from __future__ import annotations
 
 import base64

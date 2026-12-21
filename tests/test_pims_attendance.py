@@ -3,20 +3,22 @@ from __future__ import annotations
 import codecs
 import csv
 import io
+import uuid
 from datetime import date, datetime, time, timedelta
 from urllib.parse import quote
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
-from csrf import CSRF_COOKIE_NAME, generate_csrf_token
-from database import engine as app_engine, create_db_and_tables
-from main import app
-import uuid
+import pims_service
 from auth import Role
+from csrf import CSRF_COOKIE_NAME, generate_csrf_token
+from database import create_db_and_tables
+from database import engine as app_engine
+from main import app
 from models import User
 from models.pims import PunchChild, PunchLog
-import pims_service
 from testing_helpers import authenticate_mock_staff
 
 PIMS_TEST_ADMIN_ID = uuid.uuid4()
@@ -60,7 +62,9 @@ def setup_db():
 @pytest.fixture
 def client():
     c = TestClient(app)
-    authenticate_mock_staff(c, role=Role.ADMIN, user_id=PIMS_TEST_ADMIN_ID, can_manage_child_records=True)
+    authenticate_mock_staff(
+        c, role=Role.ADMIN, user_id=PIMS_TEST_ADMIN_ID, can_manage_child_records=True
+    )
     # まずGETを呼んでCSRFミドルウェアにクッキーを生成させる
     c.get("/toukouen")
     token = c.cookies.get(CSRF_COOKIE_NAME)
@@ -227,8 +231,18 @@ def test_f05_f06_punch_and_daily_status(client: TestClient, db_session: Session)
 
 def test_f08_sibling_punch_api(client: TestClient, db_session: Session):
     """F-08: 兄弟同時打刻APIの検証"""
-    c1 = PunchChild(child_id="BRO1", name="兄弟 兄", parent_email="parent@example.com", is_active=True)
-    c2 = PunchChild(child_id="BRO2", name="兄弟 弟", parent_email="parent@example.com", is_active=True)
+    c1 = PunchChild(
+        child_id="BRO1",
+        name="兄弟 兄",
+        parent_email="parent@example.com",
+        is_active=True,
+    )
+    c2 = PunchChild(
+        child_id="BRO2",
+        name="兄弟 弟",
+        parent_email="parent@example.com",
+        is_active=True,
+    )
     db_session.add_all([c1, c2])
     db_session.commit()
 
@@ -281,7 +295,9 @@ def test_f09_codmon_csv_import(db_session: Session):
     assert updated_c.birth_date == date(2025, 7, 20)
 
     # 新規児童が登録されたか確認
-    new_c = db_session.exec(select(PunchChild).where(PunchChild.name == "新規 太郎")).first()
+    new_c = db_session.exec(
+        select(PunchChild).where(PunchChild.name == "新規 太郎")
+    ).first()
     assert new_c is not None
     assert new_c.kana == "シンキ タロウ"
     assert new_c.birth_date == date(2024, 1, 15)
@@ -353,7 +369,10 @@ def test_f10_f11_pims_csv_export(db_session: Session):
     lines = text.split("\r\n")
 
     # ヘッダー検証 (固定9列)
-    assert lines[0] == "氏名,氏名カナ,生年月日,未使用,未使用,日付,欠席理由,登園時刻,降園時刻"
+    assert (
+        lines[0]
+        == "氏名,氏名カナ,生年月日,未使用,未使用,日付,欠席理由,登園時刻,降園時刻"
+    )
 
     # F-11: 降園抜けが1件検知され、18:00が補完されていること
     assert len(missing_checkouts) >= 1
@@ -433,12 +452,16 @@ def test_f09_codmon_shift_jis_and_reasons(db_session: Session):
     assert result["new_logs"] == 2
 
     # 欠席理由の確認
-    log_tsugo = db_session.exec(select(PunchLog).where(PunchLog.child_id == "SJIS01")).first()
+    log_tsugo = db_session.exec(
+        select(PunchLog).where(PunchLog.child_id == "SJIS01")
+    ).first()
     assert log_tsugo is not None
     assert log_tsugo.punch_type == "欠席"
     assert log_tsugo.absence_reason == "都合"
 
-    log_saigai = db_session.exec(select(PunchLog).where(PunchLog.child_id == "SJIS02")).first()
+    log_saigai = db_session.exec(
+        select(PunchLog).where(PunchLog.child_id == "SJIS02")
+    ).first()
     assert log_saigai is not None
     assert log_saigai.punch_type == "欠席"
     assert log_saigai.absence_reason == "災害"
@@ -453,8 +476,18 @@ def test_f08_email_notification_mock(monkeypatch, db_session: Session):
 
     monkeypatch.setattr("pims_service.send_auth_mail", mock_send_mail)
 
-    c1 = PunchChild(child_id="MAIL01", name="中村 陽葵", parent_email="parent@sample.jp", is_active=True)
-    c2 = PunchChild(child_id="MAIL02", name="中村 葵", parent_email="parent@sample.jp", is_active=True)
+    c1 = PunchChild(
+        child_id="MAIL01",
+        name="中村 陽葵",
+        parent_email="parent@sample.jp",
+        is_active=True,
+    )
+    c2 = PunchChild(
+        child_id="MAIL02",
+        name="中村 葵",
+        parent_email="parent@sample.jp",
+        is_active=True,
+    )
     db_session.add_all([c1, c2])
     db_session.commit()
 
@@ -501,14 +534,19 @@ def test_download_endpoints(client: TestClient, db_session: Session):
     resp = client.get("/toukouen/export/pims/download?year=2026&month=10")
     assert resp.status_code == 200
     assert resp.headers["content-type"].startswith("text/csv")
-    assert "月次報告_児童表_202610.csv" in quote("月次報告_児童表_202610.csv") or "attachment" in resp.headers["content-disposition"]
+    assert (
+        "月次報告_児童表_202610.csv" in quote("月次報告_児童表_202610.csv")
+        or "attachment" in resp.headers["content-disposition"]
+    )
     assert resp.content.startswith(codecs.BOM_UTF8)
     csv_text = resp.content.decode("utf-8-sig")
     assert "伊藤結菜" in csv_text
     assert "18:00" in csv_text  # 補完されていること
 
     # 降園打刻忘れ一覧CSVダウンロード
-    resp_missing = client.get("/toukouen/export/missing-checkout/download?year=2026&month=10")
+    resp_missing = client.get(
+        "/toukouen/export/missing-checkout/download?year=2026&month=10"
+    )
     assert resp_missing.status_code == 200
     assert resp_missing.headers["content-type"].startswith("text/csv")
     missing_text = resp_missing.content.decode("utf-8-sig")
@@ -529,7 +567,9 @@ def test_children_management_and_sync(client: TestClient, db_session: Session):
     assert "打刻トランザクションログ" in resp_logs.text
 
 
-def test_proposal_1_time_auto_mode_and_switcher(client: TestClient, db_session: Session):
+def test_proposal_1_time_auto_mode_and_switcher(
+    client: TestClient, db_session: Session
+):
     """提案1: 時間帯連動モード自動判定 ＆ 大型モード切替スイッチャーの検証"""
     child = PunchChild(
         child_id="TIME01",
@@ -553,7 +593,9 @@ def test_proposal_1_time_auto_mode_and_switcher(client: TestClient, db_session: 
     assert "btn-toast-skip" in resp.text
 
 
-def test_proposal_2_punch_response_and_undo_api(client: TestClient, db_session: Session):
+def test_proposal_2_punch_response_and_undo_api(
+    client: TestClient, db_session: Session
+):
     """提案2: 打刻レスポンスの拡張 (log_ids, updated_states) ＆ 即時Undo (取り消し) の検証"""
     child = PunchChild(
         child_id="UNDO01",
@@ -610,8 +652,12 @@ def test_proposal_2_punch_response_and_undo_api(client: TestClient, db_session: 
 
 def test_proposal_2_sibling_undo(client: TestClient, db_session: Session):
     """提案2: 兄弟同時打刻のUndo検証（複数log_ids一括取り消し）"""
-    c1 = PunchChild(child_id="SIB_U1", name="兄弟 兄太", family_id="FAM_U", is_active=True)
-    c2 = PunchChild(child_id="SIB_U2", name="兄弟 妹子", family_id="FAM_U", is_active=True)
+    c1 = PunchChild(
+        child_id="SIB_U1", name="兄弟 兄太", family_id="FAM_U", is_active=True
+    )
+    c2 = PunchChild(
+        child_id="SIB_U2", name="兄弟 妹子", family_id="FAM_U", is_active=True
+    )
     db_session.add_all([c1, c2])
     db_session.commit()
 
@@ -667,7 +713,9 @@ def test_toukouen_kiosk_routes_require_staff_or_kiosk_access_and_csrf():
     """登降園打刻キオスク画面・POST APIが認証・端末トークン・CSRF・エラー秘匿を強制すること。"""
     import os
     from unittest.mock import patch
+
     from fastapi import Response
+
     from kiosk_security import KIOSK_DEVICE_COOKIE, issue_kiosk_device_cookie
 
     unauth_client = TestClient(app)
@@ -709,7 +757,9 @@ def test_toukouen_kiosk_routes_require_staff_or_kiosk_access_and_csrf():
         probe_resp = Response()
         issue_kiosk_device_cookie(probe_resp)
         raw_set_cookie = probe_resp.headers["set-cookie"]
-        cookie_val = raw_set_cookie.split(f"{KIOSK_DEVICE_COOKIE}=", 1)[1].split(";", 1)[0]
+        cookie_val = raw_set_cookie.split(f"{KIOSK_DEVICE_COOKIE}=", 1)[1].split(
+            ";", 1
+        )[0]
 
         kiosk_client = TestClient(app)
         kiosk_client.cookies.set(KIOSK_DEVICE_COOKIE, cookie_val)
@@ -724,11 +774,19 @@ def test_toukouen_kiosk_routes_require_staff_or_kiosk_access_and_csrf():
 
     # 3. /punch の例外時に生の str(exc) をレスポンスへ露出しない
     staff_client = TestClient(app)
-    authenticate_mock_staff(staff_client, role=Role.ADMIN, user_id=PIMS_TEST_ADMIN_ID, can_manage_child_records=True)
+    authenticate_mock_staff(
+        staff_client,
+        role=Role.ADMIN,
+        user_id=PIMS_TEST_ADMIN_ID,
+        can_manage_child_records=True,
+    )
     staff_client.get("/toukouen")
     token = staff_client.cookies.get(CSRF_COOKIE_NAME) or generate_csrf_token()
     staff_client.cookies.set(CSRF_COOKIE_NAME, token)
-    with patch("pims_service.record_punch", side_effect=RuntimeError("sensitive_internal_sqlite_error")):
+    with patch(
+        "pims_service.record_punch",
+        side_effect=RuntimeError("sensitive_internal_sqlite_error"),
+    ):
         err_resp = staff_client.post(
             "/toukouen/punch",
             data={"child_ids": ["X1"], "punch_type": "登園", "csrf_token": token},
@@ -736,5 +794,3 @@ def test_toukouen_kiosk_routes_require_staff_or_kiosk_access_and_csrf():
         )
     assert err_resp.status_code == 500
     assert "sensitive_internal_sqlite_error" not in err_resp.text
-
-

@@ -98,7 +98,7 @@ class TestCsvEquivalence:
 
     def test_read_csv_quoted_comma_quote_newline(self, rust_core):
         raw = 'a,"b,c","he said ""hi""","line1\nline2"\r\n"",,\r\n'.encode("utf-8")
-        expected = [['a', 'b,c', 'he said "hi"', 'line1\nline2'], ['', '', '']]
+        expected = [["a", "b,c", 'he said "hi"', "line1\nline2"], ["", "", ""]]
         assert _read_csv_matrix(raw) == expected
         assert _rust_read_csv(rust_core, raw) == expected
 
@@ -113,8 +113,8 @@ class TestCsvEquivalence:
     def test_csv_roundtrip_matrix(self, rust_core):
         rows = [
             ["ID", "名前", "備考"],
-            ["1", "山田 花子", "カンマ, 引用\" 改行\nあり"],
-            ["2", "", "=HYPERLINK(\"x\")"],
+            ["1", "山田 花子", 'カンマ, 引用" 改行\nあり'],
+            ["2", "", '=HYPERLINK("x")'],
             ["3", "0", "-42"],
         ]
         content = build_csv_content(rows)
@@ -137,7 +137,7 @@ class TestXlsxEquivalence:
     def test_xlsx_roundtrip_japanese_and_special(self, rust_core):
         rows = [
             ["氏名", "備考"],
-            ["田中 太郎", "<特殊> & \"引用\""],
+            ["田中 太郎", '<特殊> & "引用"'],
             ["", "multi\nline"],
         ]
         py_bytes = build_xlsx_content(rows, "台帳")
@@ -151,8 +151,16 @@ class TestXlsxEquivalence:
         long_name = "あ" * 40
         py_bytes = build_xlsx_content([["a"]], long_name)
         rs_bytes = _rust_xlsx_bytes(rust_core, [["a"]], long_name)
-        py_wb = zipfile.ZipFile(io.BytesIO(py_bytes)).read("xl/workbook.xml").decode("utf-8")
-        rs_wb = zipfile.ZipFile(io.BytesIO(rs_bytes)).read("xl/workbook.xml").decode("utf-8")
+        py_wb = (
+            zipfile.ZipFile(io.BytesIO(py_bytes))
+            .read("xl/workbook.xml")
+            .decode("utf-8")
+        )
+        rs_wb = (
+            zipfile.ZipFile(io.BytesIO(rs_bytes))
+            .read("xl/workbook.xml")
+            .decode("utf-8")
+        )
         assert 'name="' + "あ" * 31 + '"' in py_wb
         assert 'name="' + "あ" * 31 + '"' in rs_wb
 
@@ -231,10 +239,10 @@ class TestXlsxGuardEquivalence:
             _rust_read_xlsx(rust_core, content)
 
 
-
 # ----------------------------------------------------------------------------
 # 疎な列参照によるメモリ枯渇（OOM DoS）ガード（REL02 / REL02b）
 # ----------------------------------------------------------------------------
+
 
 def _xlsx_with_sheet_data(sheet_data: str) -> bytes:
     sheet = (
@@ -265,7 +273,9 @@ def _guard_cases() -> list[tuple[str, str, str]]:
 class TestXlsxSparseColumnGuard:
     """Python フォールバック（REL02b）が Rust と同じ上限・同じ文言で拒否することを検証する。"""
 
-    @pytest.mark.parametrize("name,sheet_data,message", _guard_cases(), ids=[c[0] for c in _guard_cases()])
+    @pytest.mark.parametrize(
+        "name,sheet_data,message", _guard_cases(), ids=[c[0] for c in _guard_cases()]
+    )
     def test_python_fallback_rejects(self, monkeypatch, name, sheet_data, message):
         import data_transfer_service
 
@@ -276,7 +286,9 @@ class TestXlsxSparseColumnGuard:
             data_transfer_service._read_xlsx_matrix(content)
 
     @requires_rust
-    @pytest.mark.parametrize("name,sheet_data,message", _guard_cases(), ids=[c[0] for c in _guard_cases()])
+    @pytest.mark.parametrize(
+        "name,sheet_data,message", _guard_cases(), ids=[c[0] for c in _guard_cases()]
+    )
     def test_rust_rejects_with_same_message(self, rust_core, name, sheet_data, message):
         content = _xlsx_with_sheet_data(sheet_data)
         with pytest.raises(ValueError, match=message):

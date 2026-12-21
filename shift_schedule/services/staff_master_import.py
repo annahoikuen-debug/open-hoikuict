@@ -9,10 +9,12 @@ import csv
 import io
 from datetime import date
 from typing import Optional
+
+from shiftai.domain import EmploymentType, Role
 from sqlmodel import Session, col, select
 
 from models import User
-from shiftai.domain import EmploymentType, Role
+
 from ..db_models import StaffContracts, StaffQualifications
 
 
@@ -54,17 +56,34 @@ def import_staff_master_csv(session: Session, content_bytes: bytes) -> str:
     today = date.today()
 
     for idx, row in enumerate(reader, start=2):
-        staff_key = find_val(row, "職員メール", "メールアドレス", "メール", "email", "職員id", "staff_id", "id")
+        staff_key = find_val(
+            row,
+            "職員メール",
+            "メールアドレス",
+            "メール",
+            "email",
+            "職員id",
+            "staff_id",
+            "id",
+        )
         if not staff_key:
             errors.append(f"{idx}行目: 職員を特定するメールアドレスまたはIDが空です")
             continue
 
-        target_user = user_by_email.get(staff_key.lower()) or user_by_id.get(staff_key) or user_by_str.get(staff_key)
+        target_user = (
+            user_by_email.get(staff_key.lower())
+            or user_by_id.get(staff_key)
+            or user_by_str.get(staff_key)
+        )
         if not target_user:
             errors.append(f"{idx}行目: 該当する職員が見つかりません ({staff_key})")
             continue
 
-        uid_hex = target_user.id.hex if hasattr(target_user.id, "hex") else str(target_user.id)
+        uid_hex = (
+            target_user.id.hex
+            if hasattr(target_user.id, "hex")
+            else str(target_user.id)
+        )
 
         # 資格
         role_val = find_val(row, "資格", "資格（主）", "role")
@@ -114,16 +133,27 @@ def import_staff_master_csv(session: Session, content_bytes: bytes) -> str:
             latest = find_val(row, "最遅終業", "latest_end")
 
             has_36_str = find_val(row, "36協定", "36協定締結", "has_36_agreement")
-            has_36 = has_36_str.lower() in ("1", "true", "yes", "あり", "締結") if has_36_str else True
+            has_36 = (
+                has_36_str.lower() in ("1", "true", "yes", "あり", "締結")
+                if has_36_str
+                else True
+            )
 
-            variable_str = find_val(row, "変形労働制", "変形労働時間制", "variable_working_hours")
-            variable = variable_str.lower() in ("1", "true", "yes", "あり", "対象") if variable_str else False
+            variable_str = find_val(
+                row, "変形労働制", "変形労働時間制", "variable_working_hours"
+            )
+            variable = (
+                variable_str.lower() in ("1", "true", "yes", "あり", "対象")
+                if variable_str
+                else False
+            )
 
             # 既存契約のクローズ & 新規追加
             existing_contracts = session.exec(
                 select(StaffContracts).where(
                     StaffContracts.staff_user_id == uid_hex,
-                    (col(StaffContracts.effective_to).is_(None)) | (col(StaffContracts.effective_to) >= today),
+                    (col(StaffContracts.effective_to).is_(None))
+                    | (col(StaffContracts.effective_to) >= today),
                 )
             ).all()
             for ec in existing_contracts:

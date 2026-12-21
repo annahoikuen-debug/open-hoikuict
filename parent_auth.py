@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-import hashlib
-import logging
 import asyncio
+import hashlib
 import hmac
+import logging
 import os
 import re
 import secrets
@@ -11,8 +11,8 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any, cast
-from uuid import UUID
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from fastapi import Request
 from sqlalchemy import and_, or_, update
@@ -23,9 +23,9 @@ from auth_mail import send_auth_mail
 logger = logging.getLogger(__name__)
 
 from local_auth import (
+    PASSWORD_HASHER,
     AuthenticationFailed,
     LoginThrottled,
-    PASSWORD_HASHER,
     PasswordPolicyError,
     _bucket_hash,
     _dummy_hash,
@@ -48,20 +48,19 @@ from models import (
     ParentAccount,
     ParentAccountStatus,
     ParentChildLink,
-    ParentEnrollment,
     ParentCredentialProvisioningAudit,
+    ParentEnrollment,
     ParentMailDelivery,
     ParentMfaPending,
+    ParentPublicRegistration,
     ParentPushSubscription,
     ParentPushSubscriptionStatus,
-    ParentPublicRegistration,
     ParentRegistrationRequest,
     ParentRegistrationSession,
     PasswordCredential,
     User,
 )
 from time_utils import ensure_utc, format_jst_datetime, utc_now
-
 
 PRINCIPAL_PARENT = "parent"
 PARENT_LOGIN_FAILURE_MESSAGE = "ログインIDまたはパスワードを確認してください"
@@ -215,23 +214,37 @@ def _linked_children(session: Session, parent_account_id: int):
     ).all()
 
 
-def parent_invitation_requirements(session: Session, account: ParentAccount, *, allow_initial_restart: bool = False) -> list[str]:
+def parent_invitation_requirements(
+    session: Session, account: ParentAccount, *, allow_initial_restart: bool = False
+) -> list[str]:
     assert account.id is not None
     if account.email_removed:
         return ["メールアドレスが削除されているため招待できません"]
     from parent_enrollment import latest_enrollment, prepare_enrollment
+
     enrollment = latest_enrollment(session, account.id)
     if enrollment and not enrollment.applied_at:
         try:
-            prepare_enrollment(session, account, enrollment.child_name, enrollment.child_id,
-                               0 if (enrollment.source_snapshot or {}).get("adding_guardian") else enrollment.guardian_order,
-                               allow_stopped=allow_initial_restart)
+            prepare_enrollment(
+                session,
+                account,
+                enrollment.child_name,
+                enrollment.child_id,
+                0
+                if (enrollment.source_snapshot or {}).get("adding_guardian")
+                else enrollment.guardian_order,
+                allow_stopped=allow_initial_restart,
+            )
         except ValueError as exc:
             return [str(exc)]
         return []
     missing = []
-    credential = _credential_for_parent(session, account.id) if allow_initial_restart else None
-    if account.status != ParentAccountStatus.active and (not allow_initial_restart or (credential and credential.password_hash)):
+    credential = (
+        _credential_for_parent(session, account.id) if allow_initial_restart else None
+    )
+    if account.status != ParentAccountStatus.active and (
+        not allow_initial_restart or (credential and credential.password_hash)
+    ):
         missing.append("有効な保護者だけを招待できます")
     if (
         not account.registration_verification_name
@@ -278,10 +291,12 @@ def cancel_open_parent_registrations(
         item.completion_token_hash = None
         item.updated_at = cancelled_at
         session.add(item)
-        for delivery in session.exec(select(ParentMailDelivery).where(
-            ParentMailDelivery.registration_request_id == item.id,
-            ParentMailDelivery.status == "pending",
-        )).all():
+        for delivery in session.exec(
+            select(ParentMailDelivery).where(
+                ParentMailDelivery.registration_request_id == item.id,
+                ParentMailDelivery.status == "pending",
+            )
+        ).all():
             delivery.status = "cancelled"
             delivery.next_retry_at = None
             session.add(delivery)
@@ -305,6 +320,7 @@ def issue_parent_invitation(
         if credential.password_hash:
             raise ValueError("登録済みの保護者は「利用停止・再開」から操作してください")
         from parent_account_lifecycle import claim_parent_lifecycle
+
         now = claim_parent_lifecycle(session, account)
         account.status = ParentAccountStatus.active
         credential.disabled_at = None
@@ -313,12 +329,19 @@ def issue_parent_invitation(
         credential.updated_at = now
         session.add_all([account, credential])
     from parent_enrollment import latest_enrollment, prepare_enrollment
+
     assert account.id is not None
     previous_enrollment = enrollment or latest_enrollment(session, account.id)
     if previous_enrollment and not previous_enrollment.applied_at:
-        enrollment = prepare_enrollment(session, account, previous_enrollment.child_name,
-                                        previous_enrollment.child_id,
-                                        0 if (previous_enrollment.source_snapshot or {}).get("adding_guardian") else previous_enrollment.guardian_order)
+        enrollment = prepare_enrollment(
+            session,
+            account,
+            previous_enrollment.child_name,
+            previous_enrollment.child_id,
+            0
+            if (previous_enrollment.source_snapshot or {}).get("adding_guardian")
+            else previous_enrollment.guardian_order,
+        )
     else:
         _validate_invitation_ledger(session, account)
     now = utc_now()
@@ -331,9 +354,9 @@ def issue_parent_invitation(
         )
         .order_by(col(ParentMailDelivery.created_at).desc())
     ).all()
-    if recent_deliveries and cast(datetime, ensure_utc(
-        recent_deliveries[0].created_at
-    )) > now - timedelta(seconds=60):
+    if recent_deliveries and cast(
+        datetime, ensure_utc(recent_deliveries[0].created_at)
+    ) > now - timedelta(seconds=60):
         raise ValueError("招待の再送は60秒以上あけてください")
     if len(recent_deliveries) >= 10:
         raise ValueError("本日の招待送信上限に達しました")
@@ -359,7 +382,9 @@ def issue_parent_invitation(
         enrollment.registration_request_id = registration.id
         session.add(enrollment)
         if previous and session.get(ParentPublicRegistration, previous.id):
-            session.add(ParentPublicRegistration(registration_request_id=registration.id))
+            session.add(
+                ParentPublicRegistration(registration_request_id=registration.id)
+            )
     operation = "invitation_resend" if previous else "invitation_issue"
     session.add(
         ParentCredentialProvisioningAudit(
@@ -405,11 +430,11 @@ def registration_token_from_input(value: str, purpose: str) -> str:
             expected = urlsplit(
                 f"{_registration_base_url()}/parent-portal/register/{purpose}"
             )
-            if (
-                (link.scheme, link.netloc, link.path)
-                != (expected.scheme, expected.netloc, expected.path)
-                or link.query
-            ):
+            if (link.scheme, link.netloc, link.path) != (
+                expected.scheme,
+                expected.netloc,
+                expected.path,
+            ) or link.query:
                 raise ValueError("Not a registration link for this page.")
             value = link.fragment
         except ValueError:
@@ -431,10 +456,18 @@ def list_pending_parent_registrations(session: Session):
             ParentAccount.display_name,
             ParentAccount.email,
         )
-        .join(ParentAccount, ParentAccount.id == ParentRegistrationRequest.parent_account_id)
-        .outerjoin(ParentEnrollment, ParentEnrollment.registration_request_id == ParentRegistrationRequest.id)
+        .join(
+            ParentAccount,
+            ParentAccount.id == ParentRegistrationRequest.parent_account_id,
+        )
+        .outerjoin(
+            ParentEnrollment,
+            ParentEnrollment.registration_request_id == ParentRegistrationRequest.id,
+        )
         .where(ParentRegistrationRequest.status == "pending_review")
-        .order_by(ParentRegistrationRequest.submitted_at, ParentRegistrationRequest.created_at)
+        .order_by(
+            ParentRegistrationRequest.submitted_at, ParentRegistrationRequest.created_at
+        )
     ).all()
 
 
@@ -494,24 +527,40 @@ def _mail_claim_conditions(at: datetime) -> tuple:
     )
 
 
-def _action_code_mail_is_current(session: Session, delivery: ParentMailDelivery) -> bool:
-    token = session.get(CredentialActionToken, delivery.action_token_hash) if delivery.action_token_hash else None
+def _action_code_mail_is_current(
+    session: Session, delivery: ParentMailDelivery
+) -> bool:
+    token = (
+        session.get(CredentialActionToken, delivery.action_token_hash)
+        if delivery.action_token_hash
+        else None
+    )
     if (
-        token is None or token.action != delivery.message_type or token.consumed_at
-        or token.revoked_at or token.expires_at is None or cast(datetime, ensure_utc(token.expires_at)) <= utc_now()
+        token is None
+        or token.action != delivery.message_type
+        or token.consumed_at
+        or token.revoked_at
+        or token.expires_at is None
+        or cast(datetime, ensure_utc(token.expires_at)) <= utc_now()
     ):
         return False
     credential = session.get(PasswordCredential, token.credential_id)
     account = session.get(ParentAccount, delivery.parent_account_id)
     if (
-        credential is None or credential.principal_type != PRINCIPAL_PARENT
+        credential is None
+        or credential.principal_type != PRINCIPAL_PARENT
         or credential.parent_account_id != delivery.parent_account_id
-        or account is None or account.email_removed
+        or account is None
+        or account.email_removed
         or normalize_login_id(account.email) != normalize_login_id(delivery.recipient)
     ):
         return False
     if token.action == "parent_resume":
-        return bool(credential.password_hash and credential.disabled_at and account.status == ParentAccountStatus.inactive)
+        return bool(
+            credential.password_hash
+            and credential.disabled_at
+            and account.status == ParentAccountStatus.inactive
+        )
     if account.status != ParentAccountStatus.active:
         return False
     if token.action == "parent_reset":
@@ -559,6 +608,7 @@ def dispatch_pending_parent_mail(
             continue
         if delivery.message_type == "attendance_confirmation":
             from parent_notification_email_service import notification_mail_is_current
+
             if not notification_mail_is_current(session, delivery):
                 delivery.status = "cancelled"
                 delivery.failure_code = "notification_no_longer_valid"
@@ -567,7 +617,10 @@ def dispatch_pending_parent_mail(
                 session.add(delivery)
                 session.commit()
                 continue
-        if delivery.message_type in PARENT_CODE_MAIL_TYPES and not _action_code_mail_is_current(session, delivery):
+        if (
+            delivery.message_type in PARENT_CODE_MAIL_TYPES
+            and not _action_code_mail_is_current(session, delivery)
+        ):
             delivery.status = "cancelled"
             delivery.failure_code = "action_code_no_longer_valid"
             delivery.next_retry_at = None
@@ -612,12 +665,16 @@ async def parent_mail_worker_loop() -> None:
             await asyncio.sleep(5)
             await asyncio.to_thread(run_cycle)
         except Exception:
-            logger.exception("保護者メールワーカーループでエラーが発生しました。続行します。")
+            logger.exception(
+                "保護者メールワーカーループでエラーが発生しました。続行します。"
+            )
             await asyncio.sleep(5)
 
 
 def _send_smtp(delivery: ParentMailDelivery) -> None:
-    send_auth_mail(recipient=delivery.recipient, subject=delivery.subject, body=delivery.body)
+    send_auth_mail(
+        recipient=delivery.recipient, subject=delivery.subject, body=delivery.body
+    )
 
 
 def _issue_registration_session(
@@ -653,7 +710,11 @@ def exchange_invitation_token(session: Session, raw_token: str) -> str:
     if registration is None:
         raise AuthenticationFailed("招待リンクを確認してください")
     account = session.get(ParentAccount, registration.parent_account_id)
-    if registration.invitation_expires_at is None or cast(datetime, ensure_utc(registration.invitation_expires_at)) <= now or account is None:
+    if (
+        registration.invitation_expires_at is None
+        or cast(datetime, ensure_utc(registration.invitation_expires_at)) <= now
+        or account is None
+    ):
         registration.status = "expired"
         registration.invitation_token_hash = None
         registration.updated_at = now
@@ -668,11 +729,17 @@ def exchange_invitation_token(session: Session, raw_token: str) -> str:
         raise AuthenticationFailed("招待リンクを確認してください")
     if account.status != ParentAccountStatus.active:
         raise AuthenticationFailed("招待リンクを確認してください")
-    claimed = session.execute(update(ParentRegistrationRequest).where(
-        col(ParentRegistrationRequest.id) == registration.id,
-        col(ParentRegistrationRequest.invitation_token_hash) == token_hash(raw_token),
-        col(ParentRegistrationRequest.status) == "invited",
-    ).values(invitation_token_hash=None, updated_at=now).execution_options(synchronize_session=False))
+    claimed = session.execute(
+        update(ParentRegistrationRequest)
+        .where(
+            col(ParentRegistrationRequest.id) == registration.id,
+            col(ParentRegistrationRequest.invitation_token_hash)
+            == token_hash(raw_token),
+            col(ParentRegistrationRequest.status) == "invited",
+        )
+        .values(invitation_token_hash=None, updated_at=now)
+        .execution_options(synchronize_session=False)
+    )
     if cast(Any, claimed).rowcount != 1:
         session.rollback()
         raise AuthenticationFailed("招待リンクを確認してください")
@@ -833,7 +900,10 @@ def review_parent_registration(
                 raise ValueError("初回入力の内容と保護者・園児の対応を確認してください")
             from parent_enrollment import apply_enrollment
             from parent_public_registration import select_public_registration_target
-            select_public_registration_target(session, registration, public_child_target)
+
+            select_public_registration_target(
+                session, registration, public_child_target
+            )
             apply_enrollment(session, registration, account, actor_user)
         elif not (
             registration.guardian_name_matched
@@ -892,7 +962,10 @@ def exchange_completion_token(session: Session, raw_token: str) -> str:
     ).first()
     if registration is None:
         raise AuthenticationFailed("パスワード設定リンクを確認してください")
-    if registration.completion_expires_at is None or cast(datetime, ensure_utc(registration.completion_expires_at)) <= now:
+    if (
+        registration.completion_expires_at is None
+        or cast(datetime, ensure_utc(registration.completion_expires_at)) <= now
+    ):
         registration.status = "expired"
         registration.completion_token_hash = None
         registration.updated_at = now
@@ -1057,7 +1130,11 @@ def authenticate_parent(
     throttle = session.get(LoginThrottle, account_bucket)
     if throttle:
         session.delete(throttle)
-    assert account is not None and credential is not None and credential.password_hash is not None
+    assert (
+        account is not None
+        and credential is not None
+        and credential.password_hash is not None
+    )
     if PASSWORD_HASHER.check_needs_rehash(credential.password_hash):
         credential.password_hash = hash_password(password)
         credential.updated_at = now
@@ -1202,9 +1279,15 @@ def resolve_parent_session(session: Session, raw_token: str) -> ParentAccount | 
         else None
     )
     reason = None
-    if auth_session.idle_expires_at is None or cast(datetime, ensure_utc(auth_session.idle_expires_at)) <= now:
+    if (
+        auth_session.idle_expires_at is None
+        or cast(datetime, ensure_utc(auth_session.idle_expires_at)) <= now
+    ):
         reason = "idle_expired"
-    elif auth_session.absolute_expires_at is None or cast(datetime, ensure_utc(auth_session.absolute_expires_at)) <= now:
+    elif (
+        auth_session.absolute_expires_at is None
+        or cast(datetime, ensure_utc(auth_session.absolute_expires_at)) <= now
+    ):
         reason = "absolute_expired"
     elif not credential or credential.disabled_at:
         reason = "credential_disabled"
@@ -1218,11 +1301,14 @@ def resolve_parent_session(session: Session, raw_token: str) -> ParentAccount | 
         session.add(auth_session)
         session.commit()
         return None
-    if auth_session.last_seen_at is not None and cast(datetime, ensure_utc(auth_session.last_seen_at)) <= now - timedelta(minutes=5):
+    if auth_session.last_seen_at is not None and cast(
+        datetime, ensure_utc(auth_session.last_seen_at)
+    ) <= now - timedelta(minutes=5):
         assert auth_session.absolute_expires_at is not None
         auth_session.last_seen_at = now
         auth_session.idle_expires_at = min(
-            now + PARENT_SESSION_IDLE, cast(datetime, ensure_utc(auth_session.absolute_expires_at))
+            now + PARENT_SESSION_IDLE,
+            cast(datetime, ensure_utc(auth_session.absolute_expires_at)),
         )
         session.add(auth_session)
         session.commit()
@@ -1307,25 +1393,35 @@ def issue_parent_password_code(
         raise ValueError("メールアドレスが削除されているため設定できません")
     if action == "parent_activate":
         if credential.password_hash:
-            raise ValueError("登録済みの保護者は認証管理の「利用停止・再開」から操作してください")
+            raise ValueError(
+                "登録済みの保護者は認証管理の「利用停止・再開」から操作してください"
+            )
         from parent_enrollment import latest_enrollment
+
         enrollment = latest_enrollment(session, account.id)
         if enrollment and not enrollment.applied_at:
             raise ValueError("保護者の初回入力を確認して承認してください")
-        pending_review = session.exec(select(ParentRegistrationRequest.id).where(
-            ParentRegistrationRequest.parent_account_id == account.id,
-            ParentRegistrationRequest.status == "pending_review",
-        )).first()
+        pending_review = session.exec(
+            select(ParentRegistrationRequest.id).where(
+                ParentRegistrationRequest.parent_account_id == account.id,
+                ParentRegistrationRequest.status == "pending_review",
+            )
+        ).first()
         if pending_review:
             raise ValueError("登録申請を確認して承認してください")
         # Initial setup is also administered here, never by editing the ledger status.
         from parent_account_lifecycle import claim_parent_lifecycle
+
         claim_parent_lifecycle(session, account)
         account.status = ParentAccountStatus.active
         session.add(account)
         _validate_invitation_ledger(session, account)
     elif action == "parent_resume":
-        if not credential.password_hash or not credential.disabled_at or account.status != ParentAccountStatus.inactive:
+        if (
+            not credential.password_hash
+            or not credential.disabled_at
+            or account.status != ParentAccountStatus.inactive
+        ):
             raise ValueError("再設定を伴う利用再開の対象ではありません")
     elif action != "parent_reset":
         raise ValueError("未対応の保護者資格情報操作です")
@@ -1358,11 +1454,13 @@ def issue_parent_password_code(
         )
     )
     # Reissuing a code invalidates older queued messages, including manual reissues.
-    for delivery in session.exec(select(ParentMailDelivery).where(
-        ParentMailDelivery.parent_account_id == account.id,
-        ParentMailDelivery.message_type == action,
-        ParentMailDelivery.status == "pending",
-    )).all():
+    for delivery in session.exec(
+        select(ParentMailDelivery).where(
+            ParentMailDelivery.parent_account_id == account.id,
+            ParentMailDelivery.message_type == action,
+            ParentMailDelivery.status == "pending",
+        )
+    ).all():
         delivery.status = "cancelled"
         delivery.next_retry_at = None
         session.add(delivery)
@@ -1370,43 +1468,63 @@ def issue_parent_password_code(
         session.flush()
         token = session.get(CredentialActionToken, token_hash(raw_code))
         assert token is not None
-        action_path = {"parent_activate": "activate", "parent_reset": "reset", "parent_resume": "resume"}[action]
-        label = {"parent_activate": "初回パスワード設定", "parent_reset": "パスワード再設定", "parent_resume": "パスワード再設定を伴う利用再開"}[action]
+        action_path = {
+            "parent_activate": "activate",
+            "parent_reset": "reset",
+            "parent_resume": "resume",
+        }[action]
+        label = {
+            "parent_activate": "初回パスワード設定",
+            "parent_reset": "パスワード再設定",
+            "parent_resume": "パスワード再設定を伴う利用再開",
+        }[action]
         base_url = _registration_base_url()
-        session.add(ParentMailDelivery(
-            parent_account_id=account.id, action_token_hash=token.token_hash,
-            message_type=action, recipient=account.email,
-            subject=f"保護者ポータル {label}のご案内",
-            body=(
-                f"施設から{label}の案内が届いています。\n"
-                "次のURLを開き、認証コードを入力してパスワードを設定してください。\n\n"
-                f"コード入力URL：\n{base_url}/parent-portal/{action_path}\n\n"
-                f"認証コード：{raw_code}\n"
-                f"有効期限：{format_jst_datetime(token.expires_at)} JST（発行から24時間・1回限り）\n\n"
-                f"設定後のログインURL：\n{base_url}/parent-portal/login\n"
-                f"ログインID：{credential.login_id}\n\n"
-                "認証コードはログイン用のパスワードではありません。設定したパスワードでログインしてください。\n"
-                "Cloudflareの認証が表示された場合は、その認証を済ませてから上記のコードを入力してください。\n"
-                "心当たりがない場合や期限が切れた場合は施設へご連絡ください。"
-            ),
-        ))
+        session.add(
+            ParentMailDelivery(
+                parent_account_id=account.id,
+                action_token_hash=token.token_hash,
+                message_type=action,
+                recipient=account.email,
+                subject=f"保護者ポータル {label}のご案内",
+                body=(
+                    f"施設から{label}の案内が届いています。\n"
+                    "次のURLを開き、認証コードを入力してパスワードを設定してください。\n\n"
+                    f"コード入力URL：\n{base_url}/parent-portal/{action_path}\n\n"
+                    f"認証コード：{raw_code}\n"
+                    f"有効期限：{format_jst_datetime(token.expires_at)} JST（発行から24時間・1回限り）\n\n"
+                    f"設定後のログインURL：\n{base_url}/parent-portal/login\n"
+                    f"ログインID：{credential.login_id}\n\n"
+                    "認証コードはログイン用のパスワードではありません。設定したパスワードでログインしてください。\n"
+                    "Cloudflareの認証が表示された場合は、その認証を済ませてから上記のコードを入力してください。\n"
+                    "心当たりがない場合や期限が切れた場合は施設へご連絡ください。"
+                ),
+            )
+        )
     if commit:
         session.commit()
     return raw_code
 
 
-def _validate_action_code_mail_request(session: Session, account: ParentAccount) -> None:
+def _validate_action_code_mail_request(
+    session: Session, account: ParentAccount
+) -> None:
     from family_support import validate_parent_contact_email
 
     validate_parent_contact_email(session, account.email, account.id)
-    if (os.getenv("HOIKUICT_PARENT_MAIL_TRANSPORT") or "capture").strip().lower() not in {"capture", "smtp"}:
+    if (
+        os.getenv("HOIKUICT_PARENT_MAIL_TRANSPORT") or "capture"
+    ).strip().lower() not in {"capture", "smtp"}:
         raise ValueError("メール送信が無効です。送信設定を確認してください")
     now = utc_now()
-    recent = session.exec(select(ParentMailDelivery.created_at).where(
-        ParentMailDelivery.parent_account_id == account.id,
-        col(ParentMailDelivery.message_type).in_(PARENT_CODE_MAIL_TYPES),
-        ParentMailDelivery.created_at >= now - timedelta(days=1),
-    ).order_by(col(ParentMailDelivery.created_at).desc())).all()
+    recent = session.exec(
+        select(ParentMailDelivery.created_at)
+        .where(
+            ParentMailDelivery.parent_account_id == account.id,
+            col(ParentMailDelivery.message_type).in_(PARENT_CODE_MAIL_TYPES),
+            ParentMailDelivery.created_at >= now - timedelta(days=1),
+        )
+        .order_by(col(ParentMailDelivery.created_at).desc())
+    ).all()
     if recent and cast(datetime, ensure_utc(recent[0])) > now - timedelta(seconds=60):
         raise ValueError("コードの再発行・メール送信は60秒以上あけてください")
     if len(recent) >= 10:
@@ -1475,9 +1593,15 @@ def complete_parent_action_password(
         or credential.parent_account_id != account.id
     ):
         raise AuthenticationFailed("手続きを最初からやり直してください")
-    if account.email_removed or (purpose != "parent_resume" and account.status != ParentAccountStatus.active):
+    if account.email_removed or (
+        purpose != "parent_resume" and account.status != ParentAccountStatus.active
+    ):
         raise AuthenticationFailed("手続きを最初からやり直してください")
-    if purpose == "parent_resume" and not (credential.password_hash and credential.disabled_at and account.status == ParentAccountStatus.inactive):
+    if purpose == "parent_resume" and not (
+        credential.password_hash
+        and credential.disabled_at
+        and account.status == ParentAccountStatus.inactive
+    ):
         raise AuthenticationFailed("手続きを最初からやり直してください")
     if purpose == "parent_reset" and credential.disabled_at is not None:
         raise AuthenticationFailed("手続きを最初からやり直してください")
@@ -1494,6 +1618,7 @@ def complete_parent_action_password(
     ):
         raise PasswordPolicyError("確認用パスワードが一致しません")
     from parent_account_lifecycle import claim_parent_lifecycle
+
     now = claim_parent_lifecycle(session, account)
     credential.password_hash = hash_password(normalized)
     credential.password_changed_at = now
@@ -1647,7 +1772,10 @@ def change_parent_login_id_by_admin(
                     profile["email"] = requested_email
                     family_profile_changed = True
             if family_profile_changed:
-                family.shared_profile = {**(family.shared_profile or {}), "guardians": profiles}
+                family.shared_profile = {
+                    **(family.shared_profile or {}),
+                    "guardians": profiles,
+                }
                 family.updated_at = now
                 session.add(family)
     linked_guardians = session.exec(
@@ -1722,8 +1850,15 @@ def disable_parent_authentication(
     session: Session, account: ParentAccount, actor_user: User, reason: str
 ) -> None:
     from parent_account_lifecycle import change_parent_lifecycle, parent_lifecycle_state
-    change_parent_lifecycle(session, account, actor_user, action="stop", reason=reason,
-                            revision=parent_lifecycle_state(session, account)["revision"])
+
+    change_parent_lifecycle(
+        session,
+        account,
+        actor_user,
+        action="stop",
+        reason=reason,
+        revision=parent_lifecycle_state(session, account)["revision"],
+    )
 
 
 def suspend_parent_authentication(
@@ -1781,11 +1916,13 @@ def revoke_parent_recovery_artifacts(
         state.consumed_at = revoked_at
         session.add(state)
     cancel_open_parent_registrations(session, parent_account_id, revoked_at)
-    for delivery in session.exec(select(ParentMailDelivery).where(
-        ParentMailDelivery.parent_account_id == parent_account_id,
-        col(ParentMailDelivery.message_type).in_(PARENT_CODE_MAIL_TYPES),
-        col(ParentMailDelivery.status).in_(["pending", "processing"]),
-    )).all():
+    for delivery in session.exec(
+        select(ParentMailDelivery).where(
+            ParentMailDelivery.parent_account_id == parent_account_id,
+            col(ParentMailDelivery.message_type).in_(PARENT_CODE_MAIL_TYPES),
+            col(ParentMailDelivery.status).in_(["pending", "processing"]),
+        )
+    ).all():
         delivery.status = "cancelled"
         delivery.next_retry_at = None
         session.add(delivery)

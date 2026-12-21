@@ -16,7 +16,6 @@ from security_config import (
     parent_push_transport,
 )
 
-
 logger = logging.getLogger(__name__)
 DEFAULT_WORKER_INTERVAL_SECONDS = 2.0
 

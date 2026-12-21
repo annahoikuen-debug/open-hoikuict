@@ -278,7 +278,9 @@ def test_all_action_types_recorded() -> None:
             records = _read_log_lines(log_path)
 
             assert len(records) == 5
-            for i, action in enumerate(["VIEW", "EXPORT", "UPDATE", "DELETE", "VIEW_DENIED"]):
+            for i, action in enumerate(
+                ["VIEW", "EXPORT", "UPDATE", "DELETE", "VIEW_DENIED"]
+            ):
                 assert records[i]["action"] == action
         finally:
             _close_logger(logger)

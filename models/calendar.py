@@ -1,8 +1,8 @@
 """Domain models extracted from models/core.py."""
 
+import uuid
 from datetime import datetime
 from enum import Enum
-import uuid
 from typing import TYPE_CHECKING, Optional
 
 from sqlalchemy import JSON, CheckConstraint, Index, UniqueConstraint
@@ -106,7 +106,9 @@ class EventSeries(SQLModel, table=True):
     name: str = Field(max_length=100, index=True)
     description: Optional[str] = None
     is_active: bool = Field(default=True, index=True)
-    created_by_user_id: Optional[uuid.UUID] = Field(default=None, foreign_key="users.id")
+    created_by_user_id: Optional[uuid.UUID] = Field(
+        default=None, foreign_key="users.id"
+    )
     created_by: Optional[str] = None
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
@@ -128,7 +130,9 @@ class EventSeriesMember(SQLModel, table=True):
     target_type: EventSeriesMemberTargetType = Field(index=True)
     target_id: str = Field(index=True)
     fiscal_year: int = Field(index=True)
-    created_by_user_id: Optional[uuid.UUID] = Field(default=None, foreign_key="users.id")
+    created_by_user_id: Optional[uuid.UUID] = Field(
+        default=None, foreign_key="users.id"
+    )
     created_by: Optional[str] = None
     created_at: datetime = Field(default_factory=utc_now)
 
@@ -150,7 +154,9 @@ class Calendar(SQLModel, table=True):
 
 class CalendarMember(SQLModel, table=True):
     __tablename__ = "calendar_members"
-    __table_args__ = (UniqueConstraint("calendar_id", "user_id", name="uq_calendar_member"),)
+    __table_args__ = (
+        UniqueConstraint("calendar_id", "user_id", name="uq_calendar_member"),
+    )
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     calendar_id: uuid.UUID = Field(foreign_key="calendars.id", index=True)
@@ -162,7 +168,9 @@ class CalendarMember(SQLModel, table=True):
 
 class CalendarUserPreference(SQLModel, table=True):
     __tablename__ = "calendar_user_preferences"
-    __table_args__ = (UniqueConstraint("calendar_id", "user_id", name="uq_calendar_user_preference"),)
+    __table_args__ = (
+        UniqueConstraint("calendar_id", "user_id", name="uq_calendar_user_preference"),
+    )
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     calendar_id: uuid.UUID = Field(foreign_key="calendars.id", index=True)
@@ -216,8 +224,12 @@ class Event(SQLModel, table=True):
     is_all_day: bool = Field(default=False)
     visibility: EventVisibility = Field(default=EventVisibility.normal)
     status: EventLifecycleStatus = Field(default=EventLifecycleStatus.confirmed)
-    recurrence_rule_id: Optional[uuid.UUID] = Field(default=None, foreign_key="recurrence_rules.id")
-    split_from_event_id: Optional[uuid.UUID] = Field(default=None, foreign_key="events.id")
+    recurrence_rule_id: Optional[uuid.UUID] = Field(
+        default=None, foreign_key="recurrence_rules.id"
+    )
+    split_from_event_id: Optional[uuid.UUID] = Field(
+        default=None, foreign_key="events.id"
+    )
     split_from_original_start_at: Optional[datetime] = Field(default=None)
     is_deleted: bool = Field(default=False, index=True)
     created_at: datetime = Field(default_factory=utc_now)
@@ -226,7 +238,9 @@ class Event(SQLModel, table=True):
 
 class CalendarImportSource(SQLModel, table=True):
     __tablename__ = "calendar_import_sources"
-    __table_args__ = (UniqueConstraint("calendar_id", "source_key", name="uq_calendar_import_source"),)
+    __table_args__ = (
+        UniqueConstraint("calendar_id", "source_key", name="uq_calendar_import_source"),
+    )
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     calendar_id: uuid.UUID = Field(foreign_key="calendars.id", index=True)
@@ -241,14 +255,20 @@ class CalendarImportBatch(SQLModel, table=True):
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     user_id: uuid.UUID = Field(foreign_key="users.id", index=True)
     calendar_id: uuid.UUID = Field(foreign_key="calendars.id", index=True)
-    items: list[dict] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    items: list[dict] = Field(
+        default_factory=list, sa_column=Column(JSON, nullable=False)
+    )
     expires_at: datetime = Field(index=True)
     used_at: Optional[datetime] = None
 
 
 class EventOverride(SQLModel, table=True):
     __tablename__ = "event_overrides"
-    __table_args__ = (UniqueConstraint("series_event_id", "original_start_at", name="uq_event_override"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "series_event_id", "original_start_at", name="uq_event_override"
+        ),
+    )
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     series_event_id: uuid.UUID = Field(foreign_key="events.id", index=True)

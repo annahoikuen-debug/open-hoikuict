@@ -4,6 +4,7 @@ Guards the vendoring contract: importing shiftai must work from `vendor/nushift`
 without installing it and without streamlit, and the pieces `shift_schedule`
 depends on must keep their public shape.
 """
+
 from __future__ import annotations
 
 import subprocess
@@ -60,15 +61,25 @@ def test_core_exposes_what_shift_schedule_needs() -> None:
     from shiftai import config, domain, gap_analysis, local_rules, solver, standards
 
     # domain: the frozen dataclasses the bridge writes into
-    for name in ("ChildPlan", "StaffMember", "Contract", "FacilitySettings",
-                 "StaffPreferences", "Unavailability", "AgeClass", "Role",
-                 "EmploymentType"):
+    for name in (
+        "ChildPlan",
+        "StaffMember",
+        "Contract",
+        "FacilitySettings",
+        "StaffPreferences",
+        "Unavailability",
+        "AgeClass",
+        "Role",
+        "EmploymentType",
+    ):
         assert hasattr(domain, name), f"domain.{name} missing"
 
     # standards / local_rules: requirement + staffing-standard construction
     assert callable(standards.build_requirements)
     assert callable(local_rules.build_standard)
-    assert len(local_rules.MUNICIPAL_PRESETS) >= 14, "expected the 14 documented presets"
+    assert len(local_rules.MUNICIPAL_PRESETS) >= 14, (
+        "expected the 14 documented presets"
+    )
 
     # solver + gap_analysis: the solve entry point and the violation checks
     assert callable(solver.solve_shift)
@@ -90,8 +101,15 @@ def test_solve_shift_accepts_our_call_shape() -> None:
     from shiftai import solver
 
     params = inspect.signature(solver.solve_shift).parameters
-    for name in ("time_limit_sec", "settings", "standard", "fixed_assignments",
-                 "relaxation", "preferences", "weights"):
+    for name in (
+        "time_limit_sec",
+        "settings",
+        "standard",
+        "fixed_assignments",
+        "relaxation",
+        "preferences",
+        "weights",
+    ):
         assert name in params, f"solve_shift lost the {name!r} parameter"
 
 

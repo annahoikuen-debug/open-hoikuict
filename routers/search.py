@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Any, Optional
+
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from sqlmodel import Session, col, or_, select
@@ -54,13 +55,15 @@ def staff_search(
         children = session.exec(child_stmt).all()
         for c in children:
             classroom_name = c.classroom.name if c.classroom else "クラス未設定"
-            results["child"].append({
-                "type": "child",
-                "tag": "園児",
-                "title": f"{c.last_name} {c.first_name} ({c.last_name_kana} {c.first_name_kana})",
-                "subtitle": f"{classroom_name} / ステータス: {c.status.value}",
-                "url": f"/children/{c.id}",
-            })
+            results["child"].append(
+                {
+                    "type": "child",
+                    "tag": "園児",
+                    "title": f"{c.last_name} {c.first_name} ({c.last_name_kana} {c.first_name_kana})",
+                    "subtitle": f"{classroom_name} / ステータス: {c.status.value}",
+                    "url": f"/children/{c.id}",
+                }
+            )
 
         # 2. 保護者・家族検索 (ParentAccount, Family)
         parent_stmt = (
@@ -76,28 +79,30 @@ def staff_search(
         parents = session.exec(parent_stmt).all()
         for p in parents:
             fam_name = p.family.family_name if p.family else "家族未設定"
-            results["parent"].append({
-                "type": "parent",
-                "tag": "保護者",
-                "title": f"{p.display_name} ({p.email})",
-                "subtitle": f"家族名: {fam_name}",
-                "url": "/parent-accounts",
-            })
+            results["parent"].append(
+                {
+                    "type": "parent",
+                    "tag": "保護者",
+                    "title": f"{p.display_name} ({p.email})",
+                    "subtitle": f"家族名: {fam_name}",
+                    "url": "/parent-accounts",
+                }
+            )
 
         family_stmt = (
-            select(Family)
-            .where(col(Family.family_name).like(like_pattern))
-            .limit(10)
+            select(Family).where(col(Family.family_name).like(like_pattern)).limit(10)
         )
         families = session.exec(family_stmt).all()
         for f in families:
-            results["parent"].append({
-                "type": "parent",
-                "tag": "家族",
-                "title": f"{f.family_name}",
-                "subtitle": f"住所: {f.home_address or '未登録'}",
-                "url": "/families",
-            })
+            results["parent"].append(
+                {
+                    "type": "parent",
+                    "tag": "家族",
+                    "title": f"{f.family_name}",
+                    "subtitle": f"住所: {f.home_address or '未登録'}",
+                    "url": "/families",
+                }
+            )
 
         # 3. お知らせ検索 (Notice)
         notice_stmt = (
@@ -113,13 +118,15 @@ def staff_search(
         )
         notices = session.exec(notice_stmt).all()
         for n in notices:
-            results["notice"].append({
-                "type": "notice",
-                "tag": "お知らせ",
-                "title": n.title,
-                "subtitle": f"{n.status.label} / 優先度: {n.priority.label} / {n.created_at.strftime('%Y-%m-%d')}",
-                "url": f"/notices/{n.id}",
-            })
+            results["notice"].append(
+                {
+                    "type": "notice",
+                    "tag": "お知らせ",
+                    "title": n.title,
+                    "subtitle": f"{n.status.label} / 優先度: {n.priority.label} / {n.created_at.strftime('%Y-%m-%d')}",
+                    "url": f"/notices/{n.id}",
+                }
+            )
 
         # 4. 連絡帳検索 (DailyContactEntry)
         contact_stmt = (
@@ -136,29 +143,43 @@ def staff_search(
         )
         contacts = session.exec(contact_stmt).all()
         for entry in contacts:
-            c_name = entry.child.full_name if entry.child else f"園児ID:{entry.child_id}"
-            body_preview = entry.contact_note or entry.condition_note or entry.absence_note or "記入なし"
-            results["contact"].append({
-                "type": "contact",
-                "tag": "連絡帳",
-                "title": f"{c_name}（{entry.target_date.strftime('%Y-%m-%d')}）",
-                "subtitle": body_preview[:60] + ("..." if len(body_preview) > 60 else ""),
-                "url": f"/daily-contacts/{entry.child_id}?date={entry.target_date}",
-            })
+            c_name = (
+                entry.child.full_name if entry.child else f"園児ID:{entry.child_id}"
+            )
+            body_preview = (
+                entry.contact_note
+                or entry.condition_note
+                or entry.absence_note
+                or "記入なし"
+            )
+            results["contact"].append(
+                {
+                    "type": "contact",
+                    "tag": "連絡帳",
+                    "title": f"{c_name}（{entry.target_date.strftime('%Y-%m-%d')}）",
+                    "subtitle": body_preview[:60]
+                    + ("..." if len(body_preview) > 60 else ""),
+                    "url": f"/daily-contacts/{entry.child_id}?date={entry.target_date}",
+                }
+            )
 
         counts["child"] = len(results["child"])
         counts["parent"] = len(results["parent"])
         counts["notice"] = len(results["notice"])
         counts["contact"] = len(results["contact"])
-        counts["all"] = sum([counts["child"], counts["parent"], counts["notice"], counts["contact"]])
+        counts["all"] = sum(
+            [counts["child"], counts["parent"], counts["notice"], counts["contact"]]
+        )
 
     if request.headers.get("accept") == "application/json":
-        return JSONResponse({
-            "query": query_text,
-            "category": selected_category,
-            "counts": counts,
-            "results": results,
-        })
+        return JSONResponse(
+            {
+                "query": query_text,
+                "category": selected_category,
+                "counts": counts,
+                "results": results,
+            }
+        )
 
     return templates.TemplateResponse(
         request,

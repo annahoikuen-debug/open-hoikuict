@@ -86,9 +86,9 @@ class HealthRecordAttachment(SQLModel, table=True):
 
     id: Optional[int] = Field(default=None, primary_key=True)
     child_id: int = Field(foreign_key="children.id", index=True)
-    record_type: str                 # allergy / medication / health_profile など
+    record_type: str  # allergy / medication / health_profile など
     record_id: Optional[int] = None
-    document_type: str               # life_management_sheet / medication_request / care_plan
+    document_type: str  # life_management_sheet / medication_request / care_plan
     original_filename: str
     storage_path: str
     uploaded_by: Optional[str] = None

@@ -16,8 +16,15 @@ class DailyContactReplyField:
 DEFAULT_DAILY_CONTACT_REPLY_FIELDS: tuple[DailyContactReplyField, ...] = (
     DailyContactReplyField("nap_time", "お昼寝時間", placeholder="12:30-14:20"),
     DailyContactReplyField("temperature", "体温", placeholder="36.8"),
-    DailyContactReplyField("bowel_movement", "排便", input_type="select", options=("あり", "なし")),
-    DailyContactReplyField("appetite", "食欲", input_type="select", options=("完食", "ほぼ完食", "半分", "少なめ")),
+    DailyContactReplyField(
+        "bowel_movement", "排便", input_type="select", options=("あり", "なし")
+    ),
+    DailyContactReplyField(
+        "appetite",
+        "食欲",
+        input_type="select",
+        options=("完食", "ほぼ完食", "半分", "少なめ"),
+    ),
 )
 
 
@@ -41,8 +48,13 @@ def reply_values_from_mapping(form_data: Mapping[str, Any]) -> dict[str, str]:
 
 
 def reply_values_for_form(reply) -> dict[str, str]:
-    stored_values = (reply.pending_draft.get("field_values", {}) if reply and reply.pending_draft is not None
-                     else reply.field_values if reply and reply.field_values else {})
+    stored_values = (
+        reply.pending_draft.get("field_values", {})
+        if reply and reply.pending_draft is not None
+        else reply.field_values
+        if reply and reply.field_values
+        else {}
+    )
     return {
         field.key: _clean_value(stored_values.get(field.key))
         for field in DEFAULT_DAILY_CONTACT_REPLY_FIELDS

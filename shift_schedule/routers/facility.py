@@ -11,7 +11,13 @@ from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from auth import StaffUser, get_current_staff_user, require_admin
-from ..services.facility import add_closed_day, get_or_create_settings, list_closed_days, update_settings
+
+from ..services.facility import (
+    add_closed_day,
+    get_or_create_settings,
+    list_closed_days,
+    update_settings,
+)
 from ..store import ShiftRepository, ShiftRepositoryDep
 
 router = APIRouter(
@@ -115,4 +121,3 @@ async def update_constraint_weights_api(
         user_id=user_id,
     )
     return {"status": "ok", "weights": updated}
-

@@ -1,17 +1,19 @@
 """Tests for shift schedule export, solve error defense, pinning, and gap detector (Steps 12-16)."""
+
 from datetime import date
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
-from main import app
-from database import engine
 from auth import Role
-from testing_helpers import authenticate_mock_staff
+from database import engine
+from main import app
 from shift_schedule.contracts import PlanStatus
-from shift_schedule.db_models import ShiftPlans, ShiftPlanCells, ShiftViolations
-from shift_schedule.store import SqlModelShiftRepository
+from shift_schedule.db_models import ShiftPlanCells, ShiftPlans, ShiftViolations
 from shift_schedule.services.gap_detector import GapWarning
+from shift_schedule.store import SqlModelShiftRepository
+from testing_helpers import authenticate_mock_staff
 
 
 @pytest.fixture
@@ -23,7 +25,9 @@ def client():
 
 def _ensure_test_user():
     import uuid
+
     from sqlalchemy.exc import IntegrityError
+
     from models import User
 
     with Session(engine) as session:
@@ -49,13 +53,16 @@ def _ensure_test_user():
 def test_step12_solve_job_records_failure_on_solver_error():
     """Step 12: ソルバー例外時のステータス保護。"""
     from shift_schedule.services.solve_jobs import schedule_solve
+
     with Session(engine) as session:
         repo = SqlModelShiftRepository(session)
         plan = ShiftPlans(target_month="2026-11", status=PlanStatus.DRAFT)
         repo.create_plan(plan)
         plan_id = plan.id
 
-    job_id = schedule_solve(plan_id, "2026-11", "全国基準（厚労省）", None, time_limit_sec=1)
+    job_id = schedule_solve(
+        plan_id, "2026-11", "全国基準（厚労省）", None, time_limit_sec=1
+    )
     assert job_id > 0
 
 

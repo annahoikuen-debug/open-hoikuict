@@ -3,7 +3,7 @@ from datetime import date
 
 from sqlalchemy.orm import selectinload
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
 from child_profile_changes import build_child_profile_payload
 from family_support import (
@@ -156,7 +156,9 @@ class StructuredGuardianDataTests(unittest.TestCase):
         with Session(self.engine) as session:
             family = session.get(Family, family_id)
             child = session.exec(
-                select(Child).options(selectinload(Child.guardians)).where(Child.id == child_id)
+                select(Child)
+                .options(selectinload(Child.guardians))
+                .where(Child.id == child_id)
             ).first()
 
         self.assertIsNotNone(family)
@@ -218,12 +220,18 @@ class StructuredGuardianDataTests(unittest.TestCase):
         with Session(self.engine) as session:
             family = session.get(Family, family_id)
             child = session.exec(
-                select(Child).options(selectinload(Child.guardians)).where(Child.id == child_id)
+                select(Child)
+                .options(selectinload(Child.guardians))
+                .where(Child.id == child_id)
             ).first()
 
         self.assertEqual(changed, 1)
-        self.assertEqual(family.shared_profile["guardians"][0]["parent_account_id"], account_id)
-        self.assertEqual(family.shared_profile["guardians"][0]["email"], "hanako@example.com")
+        self.assertEqual(
+            family.shared_profile["guardians"][0]["parent_account_id"], account_id
+        )
+        self.assertEqual(
+            family.shared_profile["guardians"][0]["email"], "hanako@example.com"
+        )
         self.assertEqual(child.guardians[0].parent_account_id, account_id)
         self.assertEqual(child.guardians[0].email, "hanako@example.com")
 

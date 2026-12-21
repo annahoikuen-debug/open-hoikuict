@@ -12,6 +12,7 @@ from sqlalchemy.orm import selectinload
 from sqlmodel import Session, select
 
 from common.csv_utils import sanitize_csv_cell
+from extended_care_bands import evaluate_plan, rule_plan
 from models import (
     AttendanceRecord,
     CareTimeCategory,
@@ -22,10 +23,8 @@ from models import (
     ExtendedCareChargeStatus,
     ExtendedCareFeeRule,
 )
-from time_utils import local_today, utc_now
 from rust_core_bridge import get_core as _get_rust_core
-from extended_care_bands import evaluate_plan, rule_plan
-
+from time_utils import local_today, utc_now
 
 LOCKED_STATUSES = {
     ExtendedCareChargeStatus.confirmed,
@@ -181,14 +180,18 @@ def validate_fee_rule(
         payload = {
             "name": name,
             "effectiveFrom": effective_from.isoformat(),
-            "effectiveTo": effective_to.isoformat() if effective_to is not None else None,
+            "effectiveTo": effective_to.isoformat()
+            if effective_to is not None
+            else None,
             "startTime": start_time,
             "graceMinutes": grace_minutes,
             "roundingMinutes": rounding_minutes,
             "unitPrice": unit_price,
             "dailyCapAmount": daily_cap_amount,
             "isActive": is_active,
-            "careTimeCategory": care_time_category.value if care_time_category is not None else None,
+            "careTimeCategory": care_time_category.value
+            if care_time_category is not None
+            else None,
             "normalStartTime": normal_start_time,
             "normalEndTime": normal_end_time,
             "morningEnabled": morning_enabled,
@@ -209,7 +212,7 @@ def validate_fee_rule(
         except ValueError as exc:
             msg = str(exc)
             if msg.startswith("VALIDATION:"):
-                msg = msg[len("VALIDATION:"):]
+                msg = msg[len("VALIDATION:") :]
             rust_errors = [m for m in msg.split("\n") if m]
         if rust_errors:
             return rust_errors
@@ -249,9 +252,19 @@ def validate_fee_rule(
                 errors.append("朝丸め単位は 1 以上 120 以下で入力してください。")
             if morning_unit_price < 0:
                 errors.append("朝単価は 0 以上で入力してください。")
-            resolved_evening_grace = grace_minutes if evening_grace_minutes is None else evening_grace_minutes
-            resolved_evening_rounding = rounding_minutes if evening_rounding_minutes is None else evening_rounding_minutes
-            resolved_evening_price = unit_price if evening_unit_price is None else evening_unit_price
+            resolved_evening_grace = (
+                grace_minutes
+                if evening_grace_minutes is None
+                else evening_grace_minutes
+            )
+            resolved_evening_rounding = (
+                rounding_minutes
+                if evening_rounding_minutes is None
+                else evening_rounding_minutes
+            )
+            resolved_evening_price = (
+                unit_price if evening_unit_price is None else evening_unit_price
+            )
             if not 0 <= resolved_evening_grace <= 120:
                 errors.append("夕猶予時間は 0 以上 120 以下で入力してください。")
             if not 1 <= resolved_evening_rounding <= 120:
@@ -268,9 +281,20 @@ def validate_fee_rule(
                 continue
             if existing.care_time_category != care_time_category:
                 continue
-            if _periods_overlap(effective_from, effective_to, existing.effective_from, existing.effective_to):
-                category_label = care_time_category.label if care_time_category else "従来計算（区分なし）"
-                errors.append(f"既存の有効ルールと適用期間が重複しています。「{existing.name}」と同じ{category_label}です。標準時間と短時間を分ける場合は、ルール名ではなく保育必要量を選択してください。")
+            if _periods_overlap(
+                effective_from,
+                effective_to,
+                existing.effective_from,
+                existing.effective_to,
+            ):
+                category_label = (
+                    care_time_category.label
+                    if care_time_category
+                    else "従来計算（区分なし）"
+                )
+                errors.append(
+                    f"既存の有効ルールと適用期間が重複しています。「{existing.name}」と同じ{category_label}です。標準時間と短時間を分ける場合は、ルール名ではなく保育必要量を選択してください。"
+                )
                 break
 
     return errors
@@ -295,7 +319,9 @@ def get_active_rule_for_date(
     ]
     if not candidates:
         return None
-    return sorted(candidates, key=lambda rule: (rule.effective_from, rule.id or 0), reverse=True)[0]
+    return sorted(
+        candidates, key=lambda rule: (rule.effective_from, rule.id or 0), reverse=True
+    )[0]
 
 
 def _map_rust_charge_output(result: dict) -> ChargeComputation:
@@ -327,7 +353,9 @@ def _map_rust_charge_output(result: dict) -> ChargeComputation:
     )
 
 
-def calculate_charge(record: AttendanceRecord, rule: ExtendedCareFeeRule) -> ChargeComputation:
+def calculate_charge(
+    record: AttendanceRecord, rule: ExtendedCareFeeRule
+) -> ChargeComputation:
     # Rust 優先：hoikuict_core の compute_attendance_charge に委譲。
     # 利用できない場合や検証エラーの場合は既存の Python 実装をフォールバック。
     core = _get_rust_core()
@@ -341,7 +369,9 @@ def calculate_charge(record: AttendanceRecord, rule: ExtendedCareFeeRule) -> Cha
         payload = {
             "attendanceDate": record.attendance_date.isoformat(),
             "checkInAt": record.check_in_at.isoformat() if record.check_in_at else None,
-            "checkOutAt": record.check_out_at.isoformat() if record.check_out_at else None,
+            "checkOutAt": record.check_out_at.isoformat()
+            if record.check_out_at
+            else None,
             "startTime": rule.start_time,
             "graceMinutes": rule.grace_minutes,
             "roundingMinutes": rule.rounding_minutes,
@@ -379,9 +409,9 @@ def calculate_charge(record: AttendanceRecord, rule: ExtendedCareFeeRule) -> Cha
     if record.check_out_at is None:
         raise ValueError("降園打刻がないため計算できません。")
 
-    charge_start_at = datetime.combine(record.attendance_date, _parse_rule_time(rule.start_time)) + timedelta(
-        minutes=rule.grace_minutes
-    )
+    charge_start_at = datetime.combine(
+        record.attendance_date, _parse_rule_time(rule.start_time)
+    ) + timedelta(minutes=rule.grace_minutes)
     actual_check_out_at = _floor_to_minute(record.check_out_at)
 
     if actual_check_out_at <= charge_start_at:
@@ -413,64 +443,111 @@ def calculate_charge(record: AttendanceRecord, rule: ExtendedCareFeeRule) -> Cha
     )
 
 
-def _calculate_band_charge(record: AttendanceRecord, rule: ExtendedCareFeeRule) -> ChargeComputation:
+def _calculate_band_charge(
+    record: AttendanceRecord, rule: ExtendedCareFeeRule
+) -> ChargeComputation:
     if not record.check_in_at or not record.check_out_at:
         raise ValueError("登園・降園打刻がないため計算できません。")
-    if record.check_in_at.date() != record.attendance_date or record.check_out_at.date() != record.attendance_date:
+    if (
+        record.check_in_at.date() != record.attendance_date
+        or record.check_out_at.date() != record.attendance_date
+    ):
         raise ValueError("日付をまたぐ利用は時間帯設定の対象外です。確認してください。")
-    result = evaluate_plan(rule_plan(rule), record.attendance_date.isoformat(),
-                           record.check_in_at.strftime("%H:%M"), record.check_out_at.strftime("%H:%M"))
+    result = evaluate_plan(
+        rule_plan(rule),
+        record.attendance_date.isoformat(),
+        record.check_in_at.strftime("%H:%M"),
+        record.check_out_at.strftime("%H:%M"),
+    )
     if result["warnings"]:
         raise ValueError(" / ".join(result["warnings"]))
-    normal_start = datetime.combine(record.attendance_date, _parse_rule_time(rule.normal_start_time))
-    normal_end = datetime.combine(record.attendance_date, _parse_rule_time(rule.normal_end_time))
+    normal_start = datetime.combine(
+        record.attendance_date, _parse_rule_time(rule.normal_start_time)
+    )
+    normal_end = datetime.combine(
+        record.attendance_date, _parse_rule_time(rule.normal_end_time)
+    )
     values = {}
     for side in ("morning", "evening"):
         rows = [row for row in result["lines"] if row["side"] == side]
-        values.update({side + "_extended_minutes": sum(row["billableMinutes"] for row in rows),
-                       side + "_billable_units": sum(row["units"] for row in rows),
-                       side + "_amount": sum(row["amount"] for row in rows)})
+        values.update(
+            {
+                side + "_extended_minutes": sum(row["billableMinutes"] for row in rows),
+                side + "_billable_units": sum(row["units"] for row in rows),
+                side + "_amount": sum(row["amount"] for row in rows),
+            }
+        )
     return ChargeComputation(
         charge_start_at=normal_end + timedelta(minutes=rule.evening_grace_minutes or 0),
         actual_check_in_at=_floor_to_minute(record.check_in_at),
         actual_check_out_at=_floor_to_minute(record.check_out_at),
         normal_start_at=normal_start,
         normal_end_at=normal_end,
-        extended_minutes=values["morning_extended_minutes"] + values["evening_extended_minutes"],
-        billable_units=values["morning_billable_units"] + values["evening_billable_units"],
+        extended_minutes=values["morning_extended_minutes"]
+        + values["evening_extended_minutes"],
+        billable_units=values["morning_billable_units"]
+        + values["evening_billable_units"],
         auto_amount=result["total"],
         fee_breakdown_json=json.dumps(result, ensure_ascii=False),
         **values,
     )
 
 
-def _calculate_category_charge(record: AttendanceRecord, rule: ExtendedCareFeeRule) -> ChargeComputation:
+def _calculate_category_charge(
+    record: AttendanceRecord, rule: ExtendedCareFeeRule
+) -> ChargeComputation:
     if not rule.normal_start_time or not rule.normal_end_time:
         raise ValueError("区分別料金ルールの通常保育時間が未設定です。")
-    normal_start_at = datetime.combine(record.attendance_date, _parse_rule_time(rule.normal_start_time))
-    normal_end_at = datetime.combine(record.attendance_date, _parse_rule_time(rule.normal_end_time))
+    normal_start_at = datetime.combine(
+        record.attendance_date, _parse_rule_time(rule.normal_start_time)
+    )
+    normal_end_at = datetime.combine(
+        record.attendance_date, _parse_rule_time(rule.normal_end_time)
+    )
     morning_minutes = morning_units = morning_amount = 0
     evening_minutes = evening_units = evening_amount = 0
 
-    actual_check_in_at = _floor_to_minute(record.check_in_at) if record.check_in_at else None
-    actual_check_out_at = _floor_to_minute(record.check_out_at) if record.check_out_at else None
+    actual_check_in_at = (
+        _floor_to_minute(record.check_in_at) if record.check_in_at else None
+    )
+    actual_check_out_at = (
+        _floor_to_minute(record.check_out_at) if record.check_out_at else None
+    )
     if rule.morning_enabled:
         if actual_check_in_at is None:
             raise ValueError("登園打刻がないため朝延長を計算できません。")
-        morning_boundary = normal_start_at - timedelta(minutes=rule.morning_grace_minutes)
-        raw_morning = max(0, int((morning_boundary - actual_check_in_at).total_seconds() // 60))
-        morning_units = ceil(raw_morning / rule.morning_rounding_minutes) if raw_morning else 0
+        morning_boundary = normal_start_at - timedelta(
+            minutes=rule.morning_grace_minutes
+        )
+        raw_morning = max(
+            0, int((morning_boundary - actual_check_in_at).total_seconds() // 60)
+        )
+        morning_units = (
+            ceil(raw_morning / rule.morning_rounding_minutes) if raw_morning else 0
+        )
         morning_minutes = morning_units * rule.morning_rounding_minutes
         morning_amount = morning_units * rule.morning_unit_price
 
-    evening_grace = rule.grace_minutes if rule.evening_grace_minutes is None else rule.evening_grace_minutes
-    evening_rounding = rule.rounding_minutes if rule.evening_rounding_minutes is None else rule.evening_rounding_minutes
-    evening_price = rule.unit_price if rule.evening_unit_price is None else rule.evening_unit_price
+    evening_grace = (
+        rule.grace_minutes
+        if rule.evening_grace_minutes is None
+        else rule.evening_grace_minutes
+    )
+    evening_rounding = (
+        rule.rounding_minutes
+        if rule.evening_rounding_minutes is None
+        else rule.evening_rounding_minutes
+    )
+    evening_price = (
+        rule.unit_price if rule.evening_unit_price is None else rule.evening_unit_price
+    )
     charge_start_at = normal_end_at + timedelta(minutes=evening_grace)
     if rule.evening_enabled:
         if actual_check_out_at is None:
             raise ValueError("降園打刻がないため夕延長を計算できません。")
-        raw_evening = max(0, int((actual_check_out_at - charge_start_at).total_seconds() // 60))
+        raw_evening = max(
+            0, int((actual_check_out_at - charge_start_at).total_seconds() // 60)
+        )
         evening_units = ceil(raw_evening / evening_rounding) if raw_evening else 0
         evening_minutes = evening_units * evening_rounding
         evening_amount = evening_units * evening_price
@@ -506,7 +583,9 @@ def recalculate_attendance_charge(
         return None
 
     existing = session.exec(
-        select(ExtendedCareCharge).where(ExtendedCareCharge.attendance_record_id == record.id)
+        select(ExtendedCareCharge).where(
+            ExtendedCareCharge.attendance_record_id == record.id
+        )
     ).first()
     if existing and existing.billing_charge_line_id is not None:
         return existing
@@ -515,7 +594,11 @@ def recalculate_attendance_charge(
 
     rule, certification, issue = resolve_calculation_context(session, record)
     if rule is None or rule.id is None:
-        if existing and existing.status not in LOCKED_STATUSES and issue.startswith("時間帯設定："):
+        if (
+            existing
+            and existing.status not in LOCKED_STATUSES
+            and issue.startswith("時間帯設定：")
+        ):
             session.delete(existing)
             return None
         return existing
@@ -537,8 +620,16 @@ def recalculate_attendance_charge(
     charge.billable_units = computed.billable_units
     charge.auto_amount = computed.auto_amount
     charge.certification_id = certification.id if certification else None
-    charge.care_time_category_snapshot = certification.care_time_category if certification else None
-    charge.calculation_version = "bands_v1" if rule.fee_bands_json is not None else "category_v1" if certification else "legacy_v1"
+    charge.care_time_category_snapshot = (
+        certification.care_time_category if certification else None
+    )
+    charge.calculation_version = (
+        "bands_v1"
+        if rule.fee_bands_json is not None
+        else "category_v1"
+        if certification
+        else "legacy_v1"
+    )
     charge.fee_breakdown_json = computed.fee_breakdown_json
     charge.actual_check_in_at = computed.actual_check_in_at
     charge.normal_start_at = computed.normal_start_at
@@ -562,7 +653,9 @@ def recalculate_attendance_charge(
 
 def get_calculation_setting(session: Session) -> ExtendedCareCalculationSetting:
     setting = session.exec(
-        select(ExtendedCareCalculationSetting).order_by(ExtendedCareCalculationSetting.id)
+        select(ExtendedCareCalculationSetting).order_by(
+            ExtendedCareCalculationSetting.id
+        )
     ).first()
     if setting is not None:
         return setting
@@ -575,12 +668,25 @@ def resolve_calculation_context(
     *,
     lookup: Optional[tuple] = None,
 ) -> tuple[Optional[ExtendedCareFeeRule], Optional[ChildCareCertification], str]:
-    setting, rules, certification_rows = lookup if lookup is not None else _calculation_lookup(session, [record])
+    setting, rules, certification_rows = (
+        lookup if lookup is not None else _calculation_lookup(session, [record])
+    )
+
     def active_rule(category=None):
-        candidates = [rule for rule in rules if rule.care_time_category == category
-                      and rule.effective_from <= record.attendance_date
-                      and (rule.effective_to is None or rule.effective_to >= record.attendance_date)]
-        return max(candidates, key=lambda rule: (rule.effective_from, rule.id or 0), default=None)
+        candidates = [
+            rule
+            for rule in rules
+            if rule.care_time_category == category
+            and rule.effective_from <= record.attendance_date
+            and (
+                rule.effective_to is None or rule.effective_to >= record.attendance_date
+            )
+        ]
+        return max(
+            candidates,
+            key=lambda rule: (rule.effective_from, rule.id or 0),
+            default=None,
+        )
 
     category_mode = (
         setting.mode == "category_aware"
@@ -594,7 +700,8 @@ def resolve_calculation_context(
     certifications = [
         item
         for item in certification_rows
-        if item.child_id == record.child_id and item.effective_from <= record.attendance_date
+        if item.child_id == record.child_id
+        and item.effective_from <= record.attendance_date
         and (item.effective_to is None or item.effective_to >= record.attendance_date)
     ]
     if not certifications:
@@ -604,7 +711,11 @@ def resolve_calculation_context(
     certification = certifications[0]
     rule = active_rule(certification.care_time_category)
     if rule is None:
-        return None, certification, f"{certification.care_time_category.label}の料金ルールがありません"
+        return (
+            None,
+            certification,
+            f"{certification.care_time_category.label}の料金ルールがありません",
+        )
     if rule.morning_enabled and record.check_in_at is None:
         return None, certification, "登園打刻がないため朝延長を計算できません"
     if rule.evening_enabled and record.check_out_at is None:
@@ -619,22 +730,32 @@ def resolve_calculation_context(
 
 def _calculation_lookup(session: Session, records: list[AttendanceRecord]) -> tuple:
     setting = get_calculation_setting(session)
-    rules = session.exec(select(ExtendedCareFeeRule).where(ExtendedCareFeeRule.is_active == True)).all()  # noqa: E712
+    rules = session.exec(
+        select(ExtendedCareFeeRule).where(ExtendedCareFeeRule.is_active == True)
+    ).all()  # noqa: E712
     certifications = []
     if setting.mode == "category_aware":
         child_ids = {record.child_id for record in records}
-        certifications = session.exec(select(ChildCareCertification).where(
-            ChildCareCertification.child_id.in_(child_ids), ChildCareCertification.is_active == True,  # noqa: E712
-        )).all()
+        certifications = session.exec(
+            select(ChildCareCertification).where(
+                ChildCareCertification.child_id.in_(child_ids),
+                ChildCareCertification.is_active == True,  # noqa: E712
+            )
+        ).all()
     return setting, rules, certifications
 
 
-def calculation_issues_for_records(session: Session, records: list[AttendanceRecord]) -> dict[int, str]:
+def calculation_issues_for_records(
+    session: Session, records: list[AttendanceRecord]
+) -> dict[int, str]:
     if not records:
         return {}
     lookup = _calculation_lookup(session, records)
-    return {record.id: resolve_calculation_context(session, record, lookup=lookup)[2]
-            or "料金データが未作成です。対象月を再計算してください。" for record in records}
+    return {
+        record.id: resolve_calculation_context(session, record, lookup=lookup)[2]
+        or "料金データが未作成です。対象月を再計算してください。"
+        for record in records
+    }
 
 
 def recalculate_period(
@@ -654,16 +775,22 @@ def recalculate_period(
     updated = 0
     for record in records:
         before = session.exec(
-            select(ExtendedCareCharge).where(ExtendedCareCharge.attendance_record_id == record.id)
+            select(ExtendedCareCharge).where(
+                ExtendedCareCharge.attendance_record_id == record.id
+            )
         ).first()
         before_snapshot = _charge_recalculation_snapshot(before)
-        charge = recalculate_attendance_charge(session, record, include_locked=include_locked)
+        charge = recalculate_attendance_charge(
+            session, record, include_locked=include_locked
+        )
         if _charge_recalculation_snapshot(charge) != before_snapshot:
             updated += 1
     return updated
 
 
-def _charge_recalculation_snapshot(charge: Optional[ExtendedCareCharge]) -> tuple | None:
+def _charge_recalculation_snapshot(
+    charge: Optional[ExtendedCareCharge],
+) -> tuple | None:
     if charge is None:
         return None
     return (
@@ -699,7 +826,9 @@ def confirm_charge(charge: ExtendedCareCharge, staff_name: str) -> None:
     charge.updated_at = utc_now()
 
 
-def adjust_charge(charge: ExtendedCareCharge, adjustment_amount: int, reason: str, staff_name: str) -> None:
+def adjust_charge(
+    charge: ExtendedCareCharge, adjustment_amount: int, reason: str, staff_name: str
+) -> None:
     _ensure_not_transferred(charge)
     cleaned_reason = reason.strip()
     if adjustment_amount != 0 and not cleaned_reason:
@@ -752,11 +881,17 @@ def build_monthly_overview(
         records = session.exec(
             select(AttendanceRecord).where(AttendanceRecord.id.in_(record_ids))
         ).all()
-        records_by_id = {record.id: record for record in records if record.id is not None}
+        records_by_id = {
+            record.id: record for record in records if record.id is not None
+        }
 
-    for charge in sorted(charges, key=lambda item: (item.target_date, item.child_id, item.id or 0)):
+    for charge in sorted(
+        charges, key=lambda item: (item.target_date, item.child_id, item.id or 0)
+    ):
         child = children_by_id.get(charge.child_id)
-        if child is None or not _matches_child_filter(child, classroom_id, normalized_child_name):
+        if child is None or not _matches_child_filter(
+            child, classroom_id, normalized_child_name
+        ):
             continue
         if unconfirmed_only and not _is_unconfirmed(charge):
             continue
@@ -790,21 +925,33 @@ def build_monthly_overview(
     if charge_record_ids:
         # SQLiteの式深度制限を考慮し、極端に多い場合はスライシングまたはPython側スキップを併用
         if len(charge_record_ids) < 500:
-            unchecked_query = unchecked_query.where(AttendanceRecord.id.not_in(charge_record_ids))
+            unchecked_query = unchecked_query.where(
+                AttendanceRecord.id.not_in(charge_record_ids)
+            )
     unchecked_records = session.exec(unchecked_query).all()
     for record in unchecked_records:
         if record.id in charge_record_ids:
             continue
         child = children_by_id.get(record.child_id)
-        if child is None or not _matches_child_filter(child, classroom_id, normalized_child_name):
+        if child is None or not _matches_child_filter(
+            child, classroom_id, normalized_child_name
+        ):
             continue
         rule, _, issue = resolve_calculation_context(session, record)
-        reason = issue or ("有効な料金ルールがありません" if rule is None else "未計算です")
-        warnings.append(f"{record.attendance_date.isoformat()} {child.full_name}: {reason}")
+        reason = issue or (
+            "有効な料金ルールがありません" if rule is None else "未計算です"
+        )
+        warnings.append(
+            f"{record.attendance_date.isoformat()} {child.full_name}: {reason}"
+        )
 
     summary_list = sorted(
         summaries.values(),
-        key=lambda item: (item.classroom_sort_order, _normalize_text(item.child_name_kana), item.child_id),
+        key=lambda item: (
+            item.classroom_sort_order,
+            _normalize_text(item.child_name_kana),
+            item.child_id,
+        ),
     )
     return ExtendedCareMonthlyOverview(
         month=normalized_month,
@@ -813,9 +960,13 @@ def build_monthly_overview(
         summaries=summary_list,
         warnings=warnings,
         total_extended_days=sum(item.extended_days for item in summary_list),
-        total_extended_minutes=sum(item.extended_minutes_total for item in summary_list),
+        total_extended_minutes=sum(
+            item.extended_minutes_total for item in summary_list
+        ),
         total_auto_amount=sum(item.auto_amount_total for item in summary_list),
-        total_adjustment_amount=sum(item.adjustment_amount_total for item in summary_list),
+        total_adjustment_amount=sum(
+            item.adjustment_amount_total for item in summary_list
+        ),
         total_final_amount=sum(item.final_amount_total for item in summary_list),
         total_unconfirmed_count=sum(item.unconfirmed_count for item in summary_list),
     )
@@ -846,7 +997,9 @@ def _build_monthly_csv_rust(overview: ExtendedCareMonthlyOverview) -> bytes:
     ]
     core = _get_rust_core()
     if core is None or not hasattr(core, "extended_care_build_monthly_csv"):
-        raise RuntimeError("hoikuict_core or extended_care_build_monthly_csv is not available")
+        raise RuntimeError(
+            "hoikuict_core or extended_care_build_monthly_csv is not available"
+        )
     raw = core.extended_care_build_monthly_csv(
         json.dumps(rows, ensure_ascii=False, allow_nan=False)
     )
@@ -942,7 +1095,9 @@ def _normalize_text(value: str) -> str:
     return "".join((value or "").lower().split())
 
 
-def _matches_child_filter(child: Child, classroom_id: Optional[int], child_name: str) -> bool:
+def _matches_child_filter(
+    child: Child, classroom_id: Optional[int], child_name: str
+) -> bool:
     if classroom_id is not None and child.classroom_id != classroom_id:
         return False
     if not child_name:
@@ -970,10 +1125,14 @@ def _make_summary(child: Child) -> ExtendedCareMonthlySummary:
     )
 
 
-def _make_detail(charge: ExtendedCareCharge, record: Optional[AttendanceRecord]) -> ExtendedCareChargeDetail:
+def _make_detail(
+    charge: ExtendedCareCharge, record: Optional[AttendanceRecord]
+) -> ExtendedCareChargeDetail:
     warning = ""
     if record and record.check_out_at:
-        cutoff = datetime.combine(record.attendance_date + timedelta(days=1), time(3, 0))
+        cutoff = datetime.combine(
+            record.attendance_date + timedelta(days=1), time(3, 0)
+        )
         if record.check_out_at > cutoff:
             warning = "翌日03:00を超える降園打刻です"
     return ExtendedCareChargeDetail(
@@ -982,7 +1141,9 @@ def _make_detail(charge: ExtendedCareCharge, record: Optional[AttendanceRecord])
         target_date=charge.target_date,
         check_in_at=record.check_in_at if record else None,
         check_out_at=record.check_out_at if record else charge.actual_check_out_at,
-        planned_pickup_time=record.planned_pickup_time if record and record.planned_pickup_time else "",
+        planned_pickup_time=record.planned_pickup_time
+        if record and record.planned_pickup_time
+        else "",
         charge_start_at=charge.charge_start_at,
         extended_minutes=charge.extended_minutes,
         billable_units=charge.billable_units,
@@ -995,7 +1156,9 @@ def _make_detail(charge: ExtendedCareCharge, record: Optional[AttendanceRecord])
         is_transferred=charge.billing_charge_line_id is not None,
         transferred_amount=charge.transferred_amount,
         care_time_category_label=(
-            charge.care_time_category_snapshot.label if charge.care_time_category_snapshot else "レガシー"
+            charge.care_time_category_snapshot.label
+            if charge.care_time_category_snapshot
+            else "レガシー"
         ),
         normal_time_label=(
             f"{charge.normal_start_at.strftime('%H:%M')}〜{charge.normal_end_at.strftime('%H:%M')}"

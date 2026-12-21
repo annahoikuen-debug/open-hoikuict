@@ -9,8 +9,13 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import func
 from sqlmodel import Session, select
 
+from audit_logger import record_audit_event
 from auth import get_current_staff_user, require_admin, require_can_edit
-from billing_calculation_service import BillingCalculationError, recalculate_claim_total, validate_charge_amount
+from billing_calculation_service import (
+    BillingCalculationError,
+    recalculate_claim_total,
+    validate_charge_amount,
+)
 from billing_sibling_service import calculate_sibling_discount_for_child
 from database import commit_with_retry, get_session, run_db_async
 from models import (
@@ -43,7 +48,6 @@ from staff_permissions import (
     require_live_admin,
     require_zengin_exporter,
 )
-from audit_logger import record_audit_event
 from time_utils import utc_now
 from zengin_service import (
     ParsedResultRecord,
@@ -133,17 +137,27 @@ TABLE_CHARGE_GROUPS = [
     {
         "key": "monthly",
         "label": "毎月請求",
-        "columns": [column for column in TABLE_CHARGE_COLUMNS if column["category"] == "monthly"],
+        "columns": [
+            column for column in TABLE_CHARGE_COLUMNS if column["category"] == "monthly"
+        ],
     },
     {
         "key": "temporary",
         "label": "単発請求",
-        "columns": [column for column in TABLE_CHARGE_COLUMNS if column["category"] == "temporary"],
+        "columns": [
+            column
+            for column in TABLE_CHARGE_COLUMNS
+            if column["category"] == "temporary"
+        ],
     },
     {
         "key": "adjustment",
         "label": "調整",
-        "columns": [column for column in TABLE_CHARGE_COLUMNS if column["category"] == "adjustment"],
+        "columns": [
+            column
+            for column in TABLE_CHARGE_COLUMNS
+            if column["category"] == "adjustment"
+        ],
     },
 ]
 
@@ -195,19 +209,42 @@ def _dashboard_redirect(**params: str) -> RedirectResponse:
     return RedirectResponse(url=f"/billing/{suffix}", status_code=303)
 
 
-def _cycle_redirect(cycle_id: int, *, message: str = "", error: str = "") -> RedirectResponse:
-    query = urlencode({key: value for key, value in {"message": message, "error": error}.items() if value})
+def _cycle_redirect(
+    cycle_id: int, *, message: str = "", error: str = ""
+) -> RedirectResponse:
+    query = urlencode(
+        {
+            key: value
+            for key, value in {"message": message, "error": error}.items()
+            if value
+        }
+    )
     suffix = f"?{query}" if query else ""
-    return RedirectResponse(url=f"/billing/cycles/{cycle_id}/child-charges{suffix}", status_code=303)
+    return RedirectResponse(
+        url=f"/billing/cycles/{cycle_id}/child-charges{suffix}", status_code=303
+    )
 
 
-def _child_charge_redirect(cycle_id: int, child_id: int, *, message: str = "", error: str = "") -> RedirectResponse:
-    query = urlencode({key: value for key, value in {"message": message, "error": error}.items() if value})
+def _child_charge_redirect(
+    cycle_id: int, child_id: int, *, message: str = "", error: str = ""
+) -> RedirectResponse:
+    query = urlencode(
+        {
+            key: value
+            for key, value in {"message": message, "error": error}.items()
+            if value
+        }
+    )
     suffix = f"?{query}" if query else ""
-    return RedirectResponse(url=f"/billing/cycles/{cycle_id}/child-charges/{child_id}{suffix}", status_code=303)
+    return RedirectResponse(
+        url=f"/billing/cycles/{cycle_id}/child-charges/{child_id}{suffix}",
+        status_code=303,
+    )
 
 
-def _ensure_manual_fee_item(session: Session, *, code: str = "manual_child", name: str = "園児別手動費用") -> FeeItem:
+def _ensure_manual_fee_item(
+    session: Session, *, code: str = "manual_child", name: str = "園児別手動費用"
+) -> FeeItem:
     item = session.exec(select(FeeItem).where(FeeItem.code == code)).first()
     if item is None:
         item = FeeItem(
@@ -260,13 +297,19 @@ def _ensure_test_billing_setting(session: Session) -> BillingSetting:
     return setting
 
 
-def _ensure_test_billing_profile(session: Session, *, child: Child, setting: BillingSetting) -> FamilyBillingProfile:
+def _ensure_test_billing_profile(
+    session: Session, *, child: Child, setting: BillingSetting
+) -> FamilyBillingProfile:
     if child.family_id is None:
         raise BillingCalculationError("園児に家族が紐づいていません")
     profile = session.exec(
-        select(FamilyBillingProfile).where(FamilyBillingProfile.family_id == child.family_id)
+        select(FamilyBillingProfile).where(
+            FamilyBillingProfile.family_id == child.family_id
+        )
     ).first()
-    customer_number = create_customer_number(setting.customer_number_facility_code, child.family_id)
+    customer_number = create_customer_number(
+        setting.customer_number_facility_code, child.family_id
+    )
     if profile is None:
         profile = FamilyBillingProfile(
             family_id=child.family_id,
@@ -335,7 +378,9 @@ def _create_blank_input_cycle(session: Session, *, created_by: str) -> BillingCy
     return cycle
 
 
-def _ensure_claim_for_child(session: Session, *, cycle: BillingCycle, child: Child) -> BillingClaim:
+def _ensure_claim_for_child(
+    session: Session, *, cycle: BillingCycle, child: Child
+) -> BillingClaim:
     if child.family_id is None:
         raise HTTPException(status_code=400, detail="園児に家族が紐づいていません")
     claim = session.exec(
@@ -345,15 +390,21 @@ def _ensure_claim_for_child(session: Session, *, cycle: BillingCycle, child: Chi
     ).first()
     if claim is None:
         profile = session.exec(
-            select(FamilyBillingProfile).where(FamilyBillingProfile.family_id == child.family_id)
+            select(FamilyBillingProfile).where(
+                FamilyBillingProfile.family_id == child.family_id
+            )
         ).first()
-        payment_method = profile.payment_method if profile else BillingPaymentMethod.direct_debit
+        payment_method = (
+            profile.payment_method if profile else BillingPaymentMethod.direct_debit
+        )
         claim = BillingClaim(
             billing_cycle_id=cycle.id,
             family_id=child.family_id,
             payment_method=payment_method,
             total_amount=0,
-            status=BillingClaimStatus.confirmed if cycle.status == BillingCycleStatus.confirmed else BillingClaimStatus.draft,
+            status=BillingClaimStatus.confirmed
+            if cycle.status == BillingCycleStatus.confirmed
+            else BillingClaimStatus.draft,
         )
         session.add(claim)
         session.flush()
@@ -372,7 +423,11 @@ def _add_child_charge(
     source_date: date | None,
 ) -> BillingClaim:
     cycle = lock_billing_cycle(session, cycle.id) or cycle
-    if cycle.status not in {BillingCycleStatus.draft, BillingCycleStatus.generated, BillingCycleStatus.confirmed}:
+    if cycle.status not in {
+        BillingCycleStatus.draft,
+        BillingCycleStatus.generated,
+        BillingCycleStatus.confirmed,
+    }:
         raise BillingCalculationError("Zengin出力後の請求月には明細を追加できません")
     if not description.strip():
         raise BillingCalculationError("内容を入力してください")
@@ -381,7 +436,9 @@ def _add_child_charge(
     fee_item = _ensure_manual_fee_item(session)
     claim = _ensure_claim_for_child(session, cycle=cycle, child=child)
     if claim.status in {BillingClaimStatus.exported, BillingClaimStatus.paid}:
-        raise BillingCalculationError("出力済みまたは入金済みの請求には明細を追加できません")
+        raise BillingCalculationError(
+            "出力済みまたは入金済みの請求には明細を追加できません"
+        )
 
     line = BillingChargeLine(
         billing_claim_id=claim.id,
@@ -398,7 +455,9 @@ def _add_child_charge(
     )
     session.add(line)
     session.flush()
-    lines = session.exec(select(BillingChargeLine).where(BillingChargeLine.billing_claim_id == claim.id)).all()
+    lines = session.exec(
+        select(BillingChargeLine).where(BillingChargeLine.billing_claim_id == claim.id)
+    ).all()
     recalculate_claim_total(claim, lines)
     if cycle.status == BillingCycleStatus.confirmed:
         claim.status = BillingClaimStatus.confirmed
@@ -429,13 +488,23 @@ def _validate_account_number(value: str) -> str:
     return cleaned
 
 
-def _update_profile_new_code(profile: FamilyBillingProfile, *, previous: dict[str, str | None]) -> None:
+def _update_profile_new_code(
+    profile: FamilyBillingProfile, *, previous: dict[str, str | None]
+) -> None:
     watched_fields = ["bank_code", "branch_code", "account_type", "account_number"]
     if any(previous.get(field) != getattr(profile, field) for field in watched_fields):
-        profile.new_code = "2" if profile.direct_debit_status == DirectDebitStatus.active else profile.new_code
+        profile.new_code = (
+            "2"
+            if profile.direct_debit_status == DirectDebitStatus.active
+            else profile.new_code
+        )
         return
     if previous.get("account_holder_kana") != profile.account_holder_kana:
-        profile.new_code = "2" if profile.direct_debit_status == DirectDebitStatus.active else profile.new_code
+        profile.new_code = (
+            "2"
+            if profile.direct_debit_status == DirectDebitStatus.active
+            else profile.new_code
+        )
 
 
 def _parse_table_amount(raw_value: str, *, child: Child, column: dict) -> int:
@@ -445,9 +514,13 @@ def _parse_table_amount(raw_value: str, *, child: Child, column: dict) -> int:
     try:
         amount = int(cleaned)
     except ValueError as exc:
-        raise BillingCalculationError(f"{child.full_name} の {column['label']} は整数で入力してください") from exc
+        raise BillingCalculationError(
+            f"{child.full_name} の {column['label']} は整数で入力してください"
+        ) from exc
     if amount < 0 and column["category"] != "adjustment":
-        raise BillingCalculationError(f"{child.full_name} の {column['label']} は0円以上で入力してください")
+        raise BillingCalculationError(
+            f"{child.full_name} の {column['label']} は0円以上で入力してください"
+        )
     validate_charge_amount(column["source_type"], amount, allow_zero_note=True)
     return amount
 
@@ -463,7 +536,9 @@ def _upsert_table_charge(
     if child.family_id is None:
         raise BillingCalculationError(f"{child.full_name} に家族が紐づいていません")
 
-    fee_item = session.exec(select(FeeItem).where(FeeItem.code == column["code"])).first()
+    fee_item = session.exec(
+        select(FeeItem).where(FeeItem.code == column["code"])
+    ).first()
     claim = session.exec(
         select(BillingClaim)
         .where(BillingClaim.billing_cycle_id == cycle.id)
@@ -476,7 +551,9 @@ def _upsert_table_charge(
     if claim is None:
         claim = _ensure_claim_for_child(session, cycle=cycle, child=child)
     if claim.status in {BillingClaimStatus.exported, BillingClaimStatus.paid}:
-        raise BillingCalculationError(f"{child.full_name} の請求は出力済みまたは入金済みです")
+        raise BillingCalculationError(
+            f"{child.full_name} の請求は出力済みまたは入金済みです"
+        )
 
     if fee_item is None:
         fee_item = _ensure_table_fee_item(session, column)
@@ -489,7 +566,9 @@ def _upsert_table_charge(
         .order_by(BillingChargeLine.id)
     ).all()
     if any(line.is_locked for line in existing_lines):
-        raise BillingCalculationError(f"{child.full_name} の {column['label']} はロック済みです")
+        raise BillingCalculationError(
+            f"{child.full_name} の {column['label']} はロック済みです"
+        )
 
     if amount == 0:
         for line in existing_lines:
@@ -523,13 +602,19 @@ def _upsert_table_charge(
     return claim
 
 
-def _recalculate_touched_claims(session: Session, *, cycle: BillingCycle, claims: list[BillingClaim]) -> None:
+def _recalculate_touched_claims(
+    session: Session, *, cycle: BillingCycle, claims: list[BillingClaim]
+) -> None:
     seen_ids: set[int] = set()
     for claim in claims:
         if claim.id is None or claim.id in seen_ids:
             continue
         seen_ids.add(claim.id)
-        lines = session.exec(select(BillingChargeLine).where(BillingChargeLine.billing_claim_id == claim.id)).all()
+        lines = session.exec(
+            select(BillingChargeLine).where(
+                BillingChargeLine.billing_claim_id == claim.id
+            )
+        ).all()
         recalculate_claim_total(claim, lines)
         if cycle.status == BillingCycleStatus.confirmed:
             claim.status = BillingClaimStatus.confirmed
@@ -546,19 +631,25 @@ async def billing_dashboard(
     current_user=Depends(get_current_staff_user),
 ):
     def _fetch_dashboard_data():
-        cycles = session.exec(select(BillingCycle).order_by(BillingCycle.year_month.desc())).all()
+        cycles = session.exec(
+            select(BillingCycle).order_by(BillingCycle.year_month.desc())
+        ).all()
         claim_stats_rows = session.exec(
             select(
                 BillingClaim.billing_cycle_id,
                 func.count(BillingClaim.id).label("claim_count"),
-                func.coalesce(func.sum(BillingClaim.total_amount), 0).label("total_amount"),
+                func.coalesce(func.sum(BillingClaim.total_amount), 0).label(
+                    "total_amount"
+                ),
             ).group_by(BillingClaim.billing_cycle_id)
         ).all()
         claim_stats_by_cycle: dict[int, dict] = {}
         for cycle_id, count, total in claim_stats_rows:
             claim_stats_by_cycle[cycle_id] = {"count": count, "total": int(total or 0)}
 
-        exports = session.exec(select(ZenginExport).order_by(ZenginExport.created_at.desc())).all()
+        exports = session.exec(
+            select(ZenginExport).order_by(ZenginExport.created_at.desc())
+        ).all()
 
         exports_by_cycle: dict[int, list[ZenginExport]] = {}
         for export in exports:
@@ -566,7 +657,9 @@ async def billing_dashboard(
 
         cycle_rows = []
         for cycle in cycles:
-            cycle_claims = claim_stats_by_cycle.get(cycle.id or 0, {"count": 0, "total": 0})
+            cycle_claims = claim_stats_by_cycle.get(
+                cycle.id or 0, {"count": 0, "total": 0}
+            )
             cycle_exports = exports_by_cycle.get(cycle.id or 0, [])
             reopen_export = reopenable_export(cycle, cycle_exports)
             reopen_estimate = {}
@@ -582,7 +675,9 @@ async def billing_dashboard(
                     "claim_count": cycle_claims["count"],
                     "total_amount": cycle_claims["total"],
                     "exports": cycle_exports,
-                    "status_label": BILLING_CYCLE_STATUS_LABELS.get(cycle.status, cycle.status.value),
+                    "status_label": BILLING_CYCLE_STATUS_LABELS.get(
+                        cycle.status, cycle.status.value
+                    ),
                     "reopen_export": reopen_export,
                     "reopen_level": reopen_estimate.get("level", ""),
                     "reopen_delta_amount": reopen_estimate.get("delta_amount", 0),
@@ -591,7 +686,9 @@ async def billing_dashboard(
             )
 
         export_rows = []
-        reopen_ids = {row["reopen_export"].id for row in cycle_rows if row["reopen_export"]}
+        reopen_ids = {
+            row["reopen_export"].id for row in cycle_rows if row["reopen_export"]
+        }
         cycles_by_id = {cycle.id: cycle for cycle in cycles}
         export_ids = [export.id for export in exports if export.id is not None]
         line_counts_by_export: dict[int, int] = {}
@@ -600,9 +697,9 @@ async def billing_dashboard(
                 select(
                     ZenginExportLine.zengin_export_id,
                     func.count(ZenginExportLine.id),
-                ).where(ZenginExportLine.zengin_export_id.in_(export_ids)).group_by(
-                    ZenginExportLine.zengin_export_id
                 )
+                .where(ZenginExportLine.zengin_export_id.in_(export_ids))
+                .group_by(ZenginExportLine.zengin_export_id)
             ).all():
                 line_counts_by_export[export_id] = int(count)
         for export in exports:
@@ -610,13 +707,19 @@ async def billing_dashboard(
                 {
                     "export": export,
                     "line_count": line_counts_by_export.get(export.id or 0, 0),
-                    "status_label": ZENGIN_EXPORT_STATUS_LABELS.get(export.status, export.status.value),
+                    "status_label": ZENGIN_EXPORT_STATUS_LABELS.get(
+                        export.status, export.status.value
+                    ),
                     "can_reopen": export.id in reopen_ids,
-                    "year_month": cycles_by_id[export.billing_cycle_id].year_month if export.billing_cycle_id in cycles_by_id else "",
+                    "year_month": cycles_by_id[export.billing_cycle_id].year_month
+                    if export.billing_cycle_id in cycles_by_id
+                    else "",
                 }
             )
 
-        setting = session.exec(select(BillingSetting).order_by(BillingSetting.id)).first()
+        setting = session.exec(
+            select(BillingSetting).order_by(BillingSetting.id)
+        ).first()
 
         reopen_requests = []
         for export in exports:
@@ -626,20 +729,28 @@ async def billing_dashboard(
             reopen_requests.append(
                 {
                     "export": export,
-                    "year_month": cycles_by_id[export.billing_cycle_id].year_month if export.billing_cycle_id in cycles_by_id else "",
+                    "year_month": cycles_by_id[export.billing_cycle_id].year_month
+                    if export.billing_cycle_id in cycles_by_id
+                    else "",
                     "requested_by": export.reopen_confirm_requested_by,
                     "requested_at": export.reopen_confirm_requested_at,
                     "reason_templates": payload.get("reason_templates", []),
                     "reason_free": payload.get("reason_free", ""),
-                    "estimated_amount": payload.get("estimated_amount", export.total_amount),
-                    "estimated_count": payload.get("estimated_count", export.total_count),
+                    "estimated_amount": payload.get(
+                        "estimated_amount", export.total_amount
+                    ),
+                    "estimated_count": payload.get(
+                        "estimated_count", export.total_count
+                    ),
                     "delta_amount": payload.get("delta_amount", 0),
                 }
             )
 
         return cycle_rows, export_rows, setting, reopen_requests
 
-    cycle_rows, export_rows, setting, reopen_requests = await run_db_async(_fetch_dashboard_data)
+    cycle_rows, export_rows, setting, reopen_requests = await run_db_async(
+        _fetch_dashboard_data
+    )
 
     return templates.TemplateResponse(
         request,
@@ -651,7 +762,9 @@ async def billing_dashboard(
             "export_rows": export_rows,
             "setting": setting,
             "reopen_requests": reopen_requests,
-            "can_manage_billing_accounts": can_manage_billing_accounts(session, current_user),
+            "can_manage_billing_accounts": can_manage_billing_accounts(
+                session, current_user
+            ),
             "can_export_zengin": can_export_zengin(session, current_user),
             "message": request.query_params.get("message", ""),
             "error": request.query_params.get("error", ""),
@@ -671,7 +784,9 @@ def billing_account_list(
         .where(Child.status == ChildStatus.enrolled, Child.family_id.is_not(None))
         .order_by(Child.last_name_kana, Child.first_name_kana, Child.id)
     ).all()
-    family_ids = sorted({child.family_id for child in children if child.family_id is not None})
+    family_ids = sorted(
+        {child.family_id for child in children if child.family_id is not None}
+    )
     families = (
         session.exec(select(Family).where(Family.id.in_(family_ids))).all()
         if family_ids
@@ -679,7 +794,9 @@ def billing_account_list(
     )
     profiles = (
         session.exec(
-            select(FamilyBillingProfile).where(FamilyBillingProfile.family_id.in_(family_ids))
+            select(FamilyBillingProfile).where(
+                FamilyBillingProfile.family_id.in_(family_ids)
+            )
         ).all()
         if family_ids
         else []
@@ -692,7 +809,9 @@ def billing_account_list(
             children_by_family.setdefault(child.family_id, []).append(child)
 
     latest_cycle = session.exec(
-        select(BillingCycle).order_by(BillingCycle.year_month.desc(), BillingCycle.id.desc())
+        select(BillingCycle).order_by(
+            BillingCycle.year_month.desc(), BillingCycle.id.desc()
+        )
     ).first()
     account_rows = []
     for family_id, family_children in children_by_family.items():
@@ -737,7 +856,9 @@ def billing_account_list(
             "account_rows": account_rows,
             "latest_cycle": latest_cycle,
             "registered_count": sum(1 for row in account_rows if row["is_registered"]),
-            "unregistered_count": sum(1 for row in account_rows if not row["is_registered"]),
+            "unregistered_count": sum(
+                1 for row in account_rows if not row["is_registered"]
+            ),
         },
     )
 
@@ -758,7 +879,9 @@ def child_charge_form(
         .where(Child.status == ChildStatus.enrolled)
         .order_by(Child.last_name_kana, Child.first_name_kana, Child.id)
     ).all()
-    claims = session.exec(select(BillingClaim).where(BillingClaim.billing_cycle_id == cycle_id)).all()
+    claims = session.exec(
+        select(BillingClaim).where(BillingClaim.billing_cycle_id == cycle_id)
+    ).all()
     claims_by_family = {claim.family_id: claim for claim in claims}
     claim_ids = [claim.id for claim in claims if claim.id is not None]
     charge_lines = []
@@ -769,8 +892,12 @@ def child_charge_form(
             .order_by(BillingChargeLine.created_at.desc(), BillingChargeLine.id.desc())
         ).all()
     table_codes = [column["code"] for column in TABLE_CHARGE_COLUMNS]
-    table_fee_items = session.exec(select(FeeItem).where(FeeItem.code.in_(table_codes))).all()
-    table_item_codes_by_id = {item.id: item.code for item in table_fee_items if item.id is not None}
+    table_fee_items = session.exec(
+        select(FeeItem).where(FeeItem.code.in_(table_codes))
+    ).all()
+    table_item_codes_by_id = {
+        item.id: item.code for item in table_fee_items if item.id is not None
+    }
     table_amounts: dict[tuple[int, str], int] = {}
     table_locked_codes: dict[int, set[str]] = {}
     for line in charge_lines:
@@ -784,13 +911,17 @@ def child_charge_form(
         if line.is_locked:
             table_locked_codes.setdefault(line.child_id, set()).add(code)
 
-    profiles = session.exec(select(FamilyBillingProfile).order_by(FamilyBillingProfile.family_id)).all()
+    profiles = session.exec(
+        select(FamilyBillingProfile).order_by(FamilyBillingProfile.family_id)
+    ).all()
     profiles_by_family = {profile.family_id: profile for profile in profiles}
     children_by_id = {child.id: child for child in children}
     line_rows = []
     for line in charge_lines:
         child = children_by_id.get(line.child_id)
-        claim = next((item for item in claims if item.id == line.billing_claim_id), None)
+        claim = next(
+            (item for item in claims if item.id == line.billing_claim_id), None
+        )
         line_rows.append(
             {
                 "line": line,
@@ -806,9 +937,20 @@ def child_charge_form(
 
     table_rows = []
     for child in children:
-        amounts = {column["code"]: table_amounts.get((child.id, column["code"]), 0) for column in TABLE_CHARGE_COLUMNS}
-        claim = claims_by_family.get(child.family_id) if child.family_id is not None else None
-        profile = profiles_by_family.get(child.family_id) if child.family_id is not None else None
+        amounts = {
+            column["code"]: table_amounts.get((child.id, column["code"]), 0)
+            for column in TABLE_CHARGE_COLUMNS
+        }
+        claim = (
+            claims_by_family.get(child.family_id)
+            if child.family_id is not None
+            else None
+        )
+        profile = (
+            profiles_by_family.get(child.family_id)
+            if child.family_id is not None
+            else None
+        )
         table_rows.append(
             {
                 "child": child,
@@ -839,7 +981,9 @@ def child_charge_form(
             "request": request,
             "current_user": current_user,
             "cycle": cycle,
-            "cycle_status_label": BILLING_CYCLE_STATUS_LABELS.get(cycle.status, cycle.status.value),
+            "cycle_status_label": BILLING_CYCLE_STATUS_LABELS.get(
+                cycle.status, cycle.status.value
+            ),
             "children": children,
             "claims_by_family": claims_by_family,
             "charge_columns": TABLE_CHARGE_COLUMNS,
@@ -847,9 +991,20 @@ def child_charge_form(
             "table_rows": table_rows,
             "line_rows": line_rows,
             "editable": editable,
-            "reopen_export": reopenable_export(cycle, list(session.exec(select(ZenginExport).where(ZenginExport.billing_cycle_id == cycle_id)).all())),
+            "reopen_export": reopenable_export(
+                cycle,
+                list(
+                    session.exec(
+                        select(ZenginExport).where(
+                            ZenginExport.billing_cycle_id == cycle_id
+                        )
+                    ).all()
+                ),
+            ),
             "can_export_zengin": can_export_zengin(session, current_user),
-            "can_manage_billing_accounts": can_manage_billing_accounts(session, current_user),
+            "can_manage_billing_accounts": can_manage_billing_accounts(
+                session, current_user
+            ),
             "message": request.query_params.get("message", ""),
             "error": request.query_params.get("error", ""),
             "return_month": request.query_params.get("return_month", ""),
@@ -869,7 +1024,11 @@ async def update_child_charge_table(
     cycle = lock_billing_cycle(session, cycle_id)
     if cycle is None:
         raise HTTPException(status_code=404, detail="請求月が見つかりません")
-    if cycle.status not in {BillingCycleStatus.draft, BillingCycleStatus.generated, BillingCycleStatus.confirmed}:
+    if cycle.status not in {
+        BillingCycleStatus.draft,
+        BillingCycleStatus.generated,
+        BillingCycleStatus.confirmed,
+    }:
         return _cycle_redirect(cycle_id, error="Zengin出力後の請求月は表入力できません")
 
     children = session.exec(
@@ -909,9 +1068,13 @@ async def update_child_charge_table(
         for row in context.get("table_rows", []):
             for column in TABLE_CHARGE_COLUMNS:
                 field = f"amount_{column['code']}_{row['child'].id}"
-                if field in form and column['code'] not in row.get('locked_codes', set()):
-                    row['amounts'][column['code']] = str(form[field])
-        return templates.TemplateResponse(request, "billing/child_charges.html", context, status_code=400)
+                if field in form and column["code"] not in row.get(
+                    "locked_codes", set()
+                ):
+                    row["amounts"][column["code"]] = str(form[field])
+        return templates.TemplateResponse(
+            request, "billing/child_charges.html", context, status_code=400
+        )
 
     if len(return_month) == 7 and return_month[4] == "-":
         return RedirectResponse(
@@ -949,7 +1112,9 @@ def child_charge_input(
     line_rows = []
     if child.family_id is not None:
         profile = session.exec(
-            select(FamilyBillingProfile).where(FamilyBillingProfile.family_id == child.family_id)
+            select(FamilyBillingProfile).where(
+                FamilyBillingProfile.family_id == child.family_id
+            )
         ).first()
         claim = session.exec(
             select(BillingClaim)
@@ -961,7 +1126,9 @@ def child_charge_input(
                 select(BillingChargeLine)
                 .where(BillingChargeLine.billing_claim_id == claim.id)
                 .where(BillingChargeLine.child_id == child.id)
-                .order_by(BillingChargeLine.created_at.desc(), BillingChargeLine.id.desc())
+                .order_by(
+                    BillingChargeLine.created_at.desc(), BillingChargeLine.id.desc()
+                )
             ).all()
             line_rows = [
                 {
@@ -982,7 +1149,9 @@ def child_charge_input(
     can_manage_account = can_manage_billing_accounts(session, current_user)
     profile_summary = {
         "payment_method": (
-            BILLING_PAYMENT_METHOD_LABELS.get(profile.payment_method, profile.payment_method.value)
+            BILLING_PAYMENT_METHOD_LABELS.get(
+                profile.payment_method, profile.payment_method.value
+            )
             if profile
             else "-"
         ),
@@ -1010,7 +1179,9 @@ def child_charge_input(
             "request": request,
             "current_user": current_user,
             "cycle": cycle,
-            "cycle_status_label": BILLING_CYCLE_STATUS_LABELS.get(cycle.status, cycle.status.value),
+            "cycle_status_label": BILLING_CYCLE_STATUS_LABELS.get(
+                cycle.status, cycle.status.value
+            ),
             "child": child,
             "profile": profile if can_manage_account else None,
             "profile_summary": profile_summary,
@@ -1023,7 +1194,16 @@ def child_charge_input(
             ),
             "line_rows": line_rows,
             "editable": editable,
-            "reopen_export": reopenable_export(cycle, list(session.exec(select(ZenginExport).where(ZenginExport.billing_cycle_id == cycle_id)).all())),
+            "reopen_export": reopenable_export(
+                cycle,
+                list(
+                    session.exec(
+                        select(ZenginExport).where(
+                            ZenginExport.billing_cycle_id == cycle_id
+                        )
+                    ).all()
+                ),
+            ),
             "can_export_zengin": can_export_zengin(session, current_user),
             "message": request.query_params.get("message", ""),
             "error": request.query_params.get("error", ""),
@@ -1058,7 +1238,9 @@ def update_child_billing_profile(
     if child is None:
         raise HTTPException(status_code=404, detail="園児が見つかりません")
     if child.family_id is None:
-        return _child_charge_redirect(cycle_id, child_id, error="園児に家族が紐づいていません")
+        return _child_charge_redirect(
+            cycle_id, child_id, error="園児に家族が紐づいていません"
+        )
 
     try:
         try:
@@ -1067,16 +1249,22 @@ def update_child_billing_profile(
             method = BillingPaymentMethod(payment_method)
         status = DirectDebitStatus(direct_debit_status)
         if new_code not in {"0", "1", "2"}:
-            raise BillingCalculationError("新規コードは0, 1, 2のいずれかで入力してください")
+            raise BillingCalculationError(
+                "新規コードは0, 1, 2のいずれかで入力してください"
+            )
 
         setting = _ensure_test_billing_setting(session)
         profile = session.exec(
-            select(FamilyBillingProfile).where(FamilyBillingProfile.family_id == child.family_id)
+            select(FamilyBillingProfile).where(
+                FamilyBillingProfile.family_id == child.family_id
+            )
         ).first()
         if profile is None:
             profile = FamilyBillingProfile(
                 family_id=child.family_id,
-                customer_number=create_customer_number(setting.customer_number_facility_code, child.family_id),
+                customer_number=create_customer_number(
+                    setting.customer_number_facility_code, child.family_id
+                ),
             )
             previous = {}
         else:
@@ -1099,25 +1287,43 @@ def update_child_billing_profile(
             "account_number": profile.account_number,
             "account_holder_kana": profile.account_holder_kana,
             "new_code": profile.new_code,
-            "mandate_received_on": profile.mandate_received_on.isoformat() if profile.mandate_received_on else None,
+            "mandate_received_on": profile.mandate_received_on.isoformat()
+            if profile.mandate_received_on
+            else None,
             "note": profile.note,
         }
 
         profile.payment_method = method
         profile.direct_debit_status = status
-        profile.bank_code = _validate_account_digits(bank_code, 4, "銀行コード") if bank_code.strip() else None
+        profile.bank_code = (
+            _validate_account_digits(bank_code, 4, "銀行コード")
+            if bank_code.strip()
+            else None
+        )
         profile.bank_name_kana = bank_name_kana.strip() or None
-        profile.branch_code = _validate_account_digits(branch_code, 3, "支店コード") if branch_code.strip() else None
+        profile.branch_code = (
+            _validate_account_digits(branch_code, 3, "支店コード")
+            if branch_code.strip()
+            else None
+        )
         profile.branch_name_kana = branch_name_kana.strip() or None
         if account_type.strip() and account_type.strip() not in {"1", "2", "3", "9"}:
-            raise BillingCalculationError("預金種目は1, 2, 3, 9のいずれかで入力してください")
+            raise BillingCalculationError(
+                "預金種目は1, 2, 3, 9のいずれかで入力してください"
+            )
         profile.account_type = account_type.strip() or None
-        profile.account_number = _validate_account_number(account_number) if account_number.strip() else None
+        profile.account_number = (
+            _validate_account_number(account_number) if account_number.strip() else None
+        )
         profile.account_holder_kana = account_holder_kana.strip() or None
         profile.new_code = new_code
         profile.mandate_received_on = _parse_optional_date(mandate_received_on)
         profile.note = note.strip() or None
-        if not previous and status == DirectDebitStatus.active and profile.new_code == "0":
+        if (
+            not previous
+            and status == DirectDebitStatus.active
+            and profile.new_code == "0"
+        ):
             profile.new_code = "1"
         elif previous:
             _update_profile_new_code(profile, previous=previous)
@@ -1134,7 +1340,9 @@ def update_child_billing_profile(
             "account_number": profile.account_number,
             "account_holder_kana": profile.account_holder_kana,
             "new_code": profile.new_code,
-            "mandate_received_on": profile.mandate_received_on.isoformat() if profile.mandate_received_on else None,
+            "mandate_received_on": profile.mandate_received_on.isoformat()
+            if profile.mandate_received_on
+            else None,
             "note": profile.note,
         }
         changed_fields = [
@@ -1204,7 +1412,9 @@ def create_editable_cycle_for_table(
     require_can_edit(current_user)
     cycle = _create_blank_input_cycle(session, created_by=current_user.name)
     commit_with_retry(session)
-    return _cycle_redirect(cycle.id, message=f"{cycle.year_month} の新規請求月を作成しました")
+    return _cycle_redirect(
+        cycle.id, message=f"{cycle.year_month} の新規請求月を作成しました"
+    )
 
 
 @router.post("/child-charges/{child_id}/new-editable-cycle")
@@ -1272,7 +1482,9 @@ def create_new_billing_cycle_from_dashboard(
     require_can_edit(current_user)
     cycle = _create_blank_input_cycle(session, created_by=current_user.name)
     commit_with_retry(session)
-    return _cycle_redirect(cycle.id, message=f"{cycle.year_month} の新規請求月を作成しました")
+    return _cycle_redirect(
+        cycle.id, message=f"{cycle.year_month} の新規請求月を作成しました"
+    )
 
 
 @router.post("/dev/seed")
@@ -1285,7 +1497,9 @@ def seed_demo_billing_data(
     require_can_edit(current_user)
     cycle = _create_blank_input_cycle(session, created_by=current_user.name)
     commit_with_retry(session)
-    return _cycle_redirect(cycle.id, message=f"{cycle.year_month} の新規請求月を作成しました")
+    return _cycle_redirect(
+        cycle.id, message=f"{cycle.year_month} の新規請求月を作成しました"
+    )
 
 
 from routers.billing_exports import router as billing_exports_router
@@ -1307,7 +1521,9 @@ async def cancel_zengin_export_from_ui(
     audit_detail: dict = {}
     try:
         estimate = estimate_reopen_delta(session, export_id)
-        combined_reason = combine_reopen_reason(reason_tpl, reason) or (reason or "").strip()
+        combined_reason = (
+            combine_reopen_reason(reason_tpl, reason) or (reason or "").strip()
+        )
         audit_detail = {
             "level": estimate["level"],
             "delta_amount": estimate["delta_amount"],
@@ -1345,7 +1561,9 @@ async def cancel_zengin_export_from_ui(
             reason=combined_reason or reason,
             confirmed_unsubmitted=confirmed_unsubmitted,
             canceled_by=current_user.name,
-            approved_by=current_user.name if (estimate["level"] == "L1" and current_user.is_admin) else None,
+            approved_by=current_user.name
+            if (estimate["level"] == "L1" and current_user.is_admin)
+            else None,
         )
         if estimate["level"] == "L1":
             audit_detail["approved_by"] = current_user.name
@@ -1360,7 +1578,14 @@ async def cancel_zengin_export_from_ui(
     except ZenginError as exc:
         response = await billing_dashboard(request, session, current_user)
         context = dict(response.context, error=str(exc))
-        row = next((row for row in context.get("export_rows", []) if row["export"].id == export_id), None)
+        row = next(
+            (
+                row
+                for row in context.get("export_rows", [])
+                if row["export"].id == export_id
+            ),
+            None,
+        )
         if row and row.get("can_reopen"):
             item = row["export"]
             try:
@@ -1379,7 +1604,9 @@ async def cancel_zengin_export_from_ui(
                 delta_amount=estimate.get("delta_amount", 0),
                 error=str(exc),
             )
-        return templates.TemplateResponse(request, "billing/index.html", context, status_code=409)
+        return templates.TemplateResponse(
+            request, "billing/index.html", context, status_code=409
+        )
     return _cycle_redirect(
         export.billing_cycle_id,
         message=f"出力 #{export.id} を取消しました。請求金額を修正・保存し、請求一覧からZenginを再作成してください。",
@@ -1433,8 +1660,13 @@ def cancel_reopen_request_from_ui(
         return _dashboard_redirect(error="Zengin出力が見つかりません")
     if not has_pending_reopen_confirm(export):
         return _dashboard_redirect(error="確認待ちの申請がありません")
-    if export.reopen_confirm_requested_by != current_user.name and not current_user.is_admin:
-        raise HTTPException(status_code=403, detail="申請者または管理者のみ申請を取り消せます")
+    if (
+        export.reopen_confirm_requested_by != current_user.name
+        and not current_user.is_admin
+    ):
+        raise HTTPException(
+            status_code=403, detail="申請者または管理者のみ申請を取り消せます"
+        )
     withdraw_reopen_request(session, export_id)
     record_audit_event(
         actor_user_id=current_user.staff_id,
@@ -1444,7 +1676,9 @@ def cancel_reopen_request_from_ui(
         action="CANCEL",
         detail={"withdrawn_by": current_user.name},
     )
-    return _dashboard_redirect(message=f"出力 #{export_id} の園長確認申請を取り消しました。")
+    return _dashboard_redirect(
+        message=f"出力 #{export_id} の園長確認申請を取り消しました。"
+    )
 
 
 @router.post("/zengin/exports/{export_id}/supersede-ui")
@@ -1487,7 +1721,9 @@ def import_paid_demo_result(
         .order_by(ZenginExportLine.id)
     ).all()
     result_records = [
-        ParsedResultRecord(customer_number=line.customer_number, amount=line.amount, result_code="0")
+        ParsedResultRecord(
+            customer_number=line.customer_number, amount=line.amount, result_code="0"
+        )
         for line in lines
     ]
     encoding = export.settings_snapshot.get("file_encoding", "cp932")
@@ -1495,14 +1731,18 @@ def import_paid_demo_result(
     records.extend(build_data_record(line, encoding) for line in lines)
     records.append(build_trailer_record(lines, encoding, result_records=result_records))
     records.append(build_end_record(encoding))
-    file_bytes = build_file_bytes(records, encoding, export.settings_snapshot.get("line_separator", "CRLF"))
+    file_bytes = build_file_bytes(
+        records, encoding, export.settings_snapshot.get("line_separator", "CRLF")
+    )
     try:
         parsed = import_result_file(session, file_bytes, export_id)
     except ZenginError as exc:
         return _dashboard_redirect(error=str(exc))
     if parsed.errors:
         return _dashboard_redirect(error=" / ".join(parsed.errors))
-    return _dashboard_redirect(message=f"疑似結果ファイルを取り込みました: {len(parsed.records)}件")
+    return _dashboard_redirect(
+        message=f"疑似結果ファイルを取り込みました: {len(parsed.records)}件"
+    )
 
 
 @router.post("/cycles")
@@ -1518,7 +1758,9 @@ def create_cycle(
     require_can_edit(current_user)
     if period_end < period_start:
         raise HTTPException(status_code=400, detail="対象期間が不正です")
-    existing = session.exec(select(BillingCycle).where(BillingCycle.year_month == year_month)).first()
+    existing = session.exec(
+        select(BillingCycle).where(BillingCycle.year_month == year_month)
+    ).first()
     if existing:
         raise HTTPException(status_code=409, detail="同一請求月は既に存在します")
     cycle = BillingCycle(
@@ -1531,7 +1773,11 @@ def create_cycle(
     session.add(cycle)
     commit_with_retry(session)
     session.refresh(cycle)
-    return {"id": cycle.id, "year_month": cycle.year_month, "status": cycle.status.value}
+    return {
+        "id": cycle.id,
+        "year_month": cycle.year_month,
+        "status": cycle.status.value,
+    }
 
 
 @router.post("/cycles/{cycle_id}/confirm")
@@ -1545,7 +1791,9 @@ def confirm_cycle(
     if not cycle:
         raise HTTPException(status_code=404, detail="請求月が見つかりません")
     if cycle.status != BillingCycleStatus.generated:
-        raise HTTPException(status_code=400, detail="generated状態の請求月のみ確定できます")
+        raise HTTPException(
+            status_code=400, detail="generated状態の請求月のみ確定できます"
+        )
     now = utc_now()
     cycle.status = BillingCycleStatus.confirmed
     cycle.confirmed_at = now
@@ -1584,15 +1832,22 @@ def unconfirm_cycle(
     if not cycle:
         raise HTTPException(status_code=404, detail="請求月が見つかりません")
     if cycle.status != BillingCycleStatus.confirmed:
-        raise HTTPException(status_code=400, detail="confirmed状態の請求月のみ確定取消できます")
+        raise HTTPException(
+            status_code=400, detail="confirmed状態の請求月のみ確定取消できます"
+        )
     locked_claim = session.exec(
         select(BillingClaim).where(
             BillingClaim.billing_cycle_id == cycle_id,
-            BillingClaim.status.in_([BillingClaimStatus.exported, BillingClaimStatus.paid]),
+            BillingClaim.status.in_(
+                [BillingClaimStatus.exported, BillingClaimStatus.paid]
+            ),
         )
     ).first()
     if locked_claim:
-        raise HTTPException(status_code=400, detail="全銀出力済みまたは入金済みの明細があるため確定取消できません")
+        raise HTTPException(
+            status_code=400,
+            detail="全銀出力済みまたは入金済みの明細があるため確定取消できません",
+        )
 
     now = utc_now()
     cycle.status = BillingCycleStatus.generated
@@ -1624,6 +1879,7 @@ def unconfirm_cycle(
 # P8-1: 料金マスタ & 全銀口座振替設定
 # ==========================================
 
+
 @router.get("/settings")
 def billing_settings_page(
     request: Request,
@@ -1634,13 +1890,19 @@ def billing_settings_page(
 ):
     """料金マスタ一覧、全銀設定、減免措置マスタの管理画面 (P8-1, P8-3)。"""
     require_can_edit(current_user)
-    fee_items = session.exec(select(FeeItem).order_by(FeeItem.display_order, FeeItem.id)).all()
+    fee_items = session.exec(
+        select(FeeItem).order_by(FeeItem.display_order, FeeItem.id)
+    ).all()
     setting = _ensure_test_billing_setting(session)
     exemptions = session.exec(
-        select(BillingExemption).where(BillingExemption.is_active == True).order_by(BillingExemption.valid_from.desc(), BillingExemption.id.desc())
+        select(BillingExemption)
+        .where(BillingExemption.is_active == True)
+        .order_by(BillingExemption.valid_from.desc(), BillingExemption.id.desc())
     ).all()
     children = session.exec(
-        select(Child).where(Child.status == ChildStatus.enrolled).order_by(Child.last_name_kana, Child.first_name_kana, Child.id)
+        select(Child)
+        .where(Child.status == ChildStatus.enrolled)
+        .order_by(Child.last_name_kana, Child.first_name_kana, Child.id)
     ).all()
     children_map = {c.id: c for c in session.exec(select(Child)).all()}
     fee_items_map = {f.id: f for f in fee_items}
@@ -1684,7 +1946,9 @@ def create_exemption_action(
         raise HTTPException(404, "園児が見つかりません")
 
     from_d = date.fromisoformat(valid_from.strip())
-    to_d = date.fromisoformat(valid_to.strip()) if valid_to and valid_to.strip() else None
+    to_d = (
+        date.fromisoformat(valid_to.strip()) if valid_to and valid_to.strip() else None
+    )
 
     exemption = BillingExemption(
         child_id=child_id,
@@ -1700,7 +1964,9 @@ def create_exemption_action(
     )
     session.add(exemption)
     commit_with_retry(session)
-    return RedirectResponse(url="/billing/settings?message=減免・免除措置を登録しました", status_code=303)
+    return RedirectResponse(
+        url="/billing/settings?message=減免・免除措置を登録しました", status_code=303
+    )
 
 
 @router.post("/settings/exemptions/{exemption_id}/delete")
@@ -1717,7 +1983,9 @@ def delete_exemption_action(
 
     session.delete(exemption)
     commit_with_retry(session)
-    return RedirectResponse(url="/billing/settings?message=減免・免除設定を削除しました", status_code=303)
+    return RedirectResponse(
+        url="/billing/settings?message=減免・免除設定を削除しました", status_code=303
+    )
 
 
 @router.post("/settings/fee-items")
@@ -1755,7 +2023,9 @@ def create_fee_item_action(
     )
     session.add(item)
     commit_with_retry(session)
-    return RedirectResponse(url="/billing/settings?message=料金項目を追加しました", status_code=303)
+    return RedirectResponse(
+        url="/billing/settings?message=料金項目を追加しました", status_code=303
+    )
 
 
 @router.post("/settings/fee-items/{item_id}/edit")
@@ -1783,7 +2053,9 @@ def edit_fee_item_action(
     item.updated_at = utc_now()
     session.add(item)
     commit_with_retry(session)
-    return RedirectResponse(url="/billing/settings?message=料金項目を更新しました", status_code=303)
+    return RedirectResponse(
+        url="/billing/settings?message=料金項目を更新しました", status_code=303
+    )
 
 
 @router.post("/settings/zengin")
@@ -1811,12 +2083,15 @@ def update_zengin_setting_action(
     setting.updated_at = utc_now()
     session.add(setting)
     commit_with_retry(session)
-    return RedirectResponse(url="/billing/settings?message=全銀設定を更新しました", status_code=303)
+    return RedirectResponse(
+        url="/billing/settings?message=全銀設定を更新しました", status_code=303
+    )
 
 
 # ==========================================
 # P8-5: 確定前自動検算レポート
 # ==========================================
+
 
 def audit_billing_cycle(session: Session, cycle_id: int) -> dict[str, object]:
     """請求確定前の整合性チェックと異常抽出レポートを生成する (P8-5)。"""
@@ -1824,7 +2099,9 @@ def audit_billing_cycle(session: Session, cycle_id: int) -> dict[str, object]:
     if not cycle:
         raise HTTPException(404, "請求月が見つかりません")
 
-    claims = session.exec(select(BillingClaim).where(BillingClaim.billing_cycle_id == cycle_id)).all()
+    claims = session.exec(
+        select(BillingClaim).where(BillingClaim.billing_cycle_id == cycle_id)
+    ).all()
 
     warnings: list[dict[str, str]] = []
     total_claims_amount = 0
@@ -1834,18 +2111,24 @@ def audit_billing_cycle(session: Session, cycle_id: int) -> dict[str, object]:
     prorated_count = 0
 
     for claim in claims:
-        lines = session.exec(select(BillingChargeLine).where(BillingChargeLine.billing_claim_id == claim.id)).all()
+        lines = session.exec(
+            select(BillingChargeLine).where(
+                BillingChargeLine.billing_claim_id == claim.id
+            )
+        ).all()
         lines_sum = sum(line.amount for line in lines)
         total_lines_amount += lines_sum
         total_claims_amount += claim.total_amount
 
         # 1. 明細合計と請求額の不一致チェック
         if lines_sum != claim.total_amount:
-            warnings.append({
-                "type": "mismatch",
-                "level": "error",
-                "message": f"家族ID {claim.family_id}: 明細合計 (¥{lines_sum:,}) と請求合計 (¥{claim.total_amount:,}) が一致しません。",
-            })
+            warnings.append(
+                {
+                    "type": "mismatch",
+                    "level": "error",
+                    "message": f"家族ID {claim.family_id}: 明細合計 (¥{lines_sum:,}) と請求合計 (¥{claim.total_amount:,}) が一致しません。",
+                }
+            )
 
         # 2. 0円請求のチェック
         if claim.total_amount == 0:
@@ -1859,18 +2142,22 @@ def audit_billing_cycle(session: Session, cycle_id: int) -> dict[str, object]:
                 prorated_count += 1
 
     if zero_amount_count > 0:
-        warnings.append({
-            "type": "zero_amount",
-            "level": "warning",
-            "message": f"請求合計が 0 円の家族が {zero_amount_count} 件あります（口座振替依頼データからは自動除外されます）。",
-        })
+        warnings.append(
+            {
+                "type": "zero_amount",
+                "level": "warning",
+                "message": f"請求合計が 0 円の家族が {zero_amount_count} 件あります（口座振替依頼データからは自動除外されます）。",
+            }
+        )
 
     if carryover_count > 0:
-        warnings.append({
-            "type": "carryover_detected",
-            "level": "info",
-            "message": f"前月からの振替不能繰越明細が {carryover_count} 件含まれています。",
-        })
+        warnings.append(
+            {
+                "type": "carryover_detected",
+                "level": "info",
+                "message": f"前月からの振替不能繰越明細が {carryover_count} 件含まれています。",
+            }
+        )
 
     # 4. 減免・免除措置の適用状況・期限満了チェック (P8-3)
     active_exemptions = session.exec(
@@ -1881,11 +2168,13 @@ def audit_billing_cycle(session: Session, cycle_id: int) -> dict[str, object]:
         if ex.valid_to and cycle.period_start <= ex.valid_to <= cycle.period_end:
             child = session.get(Child, ex.child_id)
             c_name = child.full_name if child else f"園児ID:{ex.child_id}"
-            warnings.append({
-                "type": "exemption_expiring",
-                "level": "info",
-                "message": f"減免期限満了: {c_name}（{ex.name}）の適用期限が {ex.valid_to.strftime('%Y/%m/%d')} で満了します。翌月以降の更新要否を確認してください。",
-            })
+            warnings.append(
+                {
+                    "type": "exemption_expiring",
+                    "level": "info",
+                    "message": f"減免期限満了: {c_name}（{ex.name}）の適用期限が {ex.valid_to.strftime('%Y/%m/%d')} で満了します。翌月以降の更新要否を確認してください。",
+                }
+            )
 
     # 5. 兄弟割引・出生順位自動判定チェック (P8-6 / B2軽量版不一致チェック)
     sibling_discount_count = 0
@@ -1893,7 +2182,9 @@ def audit_billing_cycle(session: Session, cycle_id: int) -> dict[str, object]:
     claim_lines_by_child: dict[int, list[BillingChargeLine]] = {}
     for claim in claims:
         lines = session.exec(
-            select(BillingChargeLine).where(BillingChargeLine.billing_claim_id == claim.id)
+            select(BillingChargeLine).where(
+                BillingChargeLine.billing_claim_id == claim.id
+            )
         ).all()
         for line in lines:
             if line.child_id:
@@ -1902,7 +2193,8 @@ def audit_billing_cycle(session: Session, cycle_id: int) -> dict[str, object]:
     active_exemption_child_ids = {
         ex.child_id
         for ex in active_exemptions
-        if ex.valid_from <= cycle.period_end and (ex.valid_to is None or ex.valid_to >= cycle.period_start)
+        if ex.valid_from <= cycle.period_end
+        and (ex.valid_to is None or ex.valid_to >= cycle.period_start)
     }
 
     for cid, child_lines in claim_lines_by_child.items():
@@ -1915,25 +2207,35 @@ def audit_billing_cycle(session: Session, cycle_id: int) -> dict[str, object]:
 
         if discount_pct > 0:
             sibling_discount_count += 1
-            warnings.append({
-                "type": "sibling_discount_applied",
-                "level": "info",
-                "message": f"兄弟割引判定: {c_name}（{s_info['rank_label']} - 軽減率{discount_pct}%）",
-            })
-            if not has_sibling_note and not has_manual_exemption and any(ln.amount > 0 for ln in child_lines):
+            warnings.append(
+                {
+                    "type": "sibling_discount_applied",
+                    "level": "info",
+                    "message": f"兄弟割引判定: {c_name}（{s_info['rank_label']} - 軽減率{discount_pct}%）",
+                }
+            )
+            if (
+                not has_sibling_note
+                and not has_manual_exemption
+                and any(ln.amount > 0 for ln in child_lines)
+            ):
                 sibling_mismatch_count += 1
-                warnings.append({
-                    "type": "sibling_discount_mismatch",
-                    "level": "warning",
-                    "message": f"兄弟割引不一致: {c_name} は自動判定で {s_info['rank_label']}（{discount_pct}%軽減）ですが、請求明細に多子軽減の適用が見当たりません。再計算または個別減免を確認してください。",
-                })
+                warnings.append(
+                    {
+                        "type": "sibling_discount_mismatch",
+                        "level": "warning",
+                        "message": f"兄弟割引不一致: {c_name} は自動判定で {s_info['rank_label']}（{discount_pct}%軽減）ですが、請求明細に多子軽減の適用が見当たりません。再計算または個別減免を確認してください。",
+                    }
+                )
         elif has_sibling_note and not has_manual_exemption:
             sibling_mismatch_count += 1
-            warnings.append({
-                "type": "sibling_discount_mismatch",
-                "level": "warning",
-                "message": f"兄弟割引不一致: {c_name} は自動判定では対象外（{s_info['rank_label']}）ですが、請求明細に多子軽減が含まれています。在園変動を確認してください。",
-            })
+            warnings.append(
+                {
+                    "type": "sibling_discount_mismatch",
+                    "level": "warning",
+                    "message": f"兄弟割引不一致: {c_name} は自動判定では対象外（{s_info['rank_label']}）ですが、請求明細に多子軽減が含まれています。在園変動を確認してください。",
+                }
+            )
 
     is_valid = not any(w["level"] == "error" for w in warnings)
 
@@ -1969,8 +2271,7 @@ def apply_child_exemptions(
     返り値: (減免後金額, 備考メッセージ)
     """
     exemptions = session.exec(
-        select(BillingExemption)
-        .where(
+        select(BillingExemption).where(
             BillingExemption.child_id == child_id,
             BillingExemption.is_active == True,
             BillingExemption.valid_from <= target_date,
@@ -2001,7 +2302,9 @@ def apply_child_exemptions(
     # 兄弟割引・出生順位自動判定の適用 (P8-6)
     if applied_amount > 0:
         target_month_str = target_date.strftime("%Y-%m")
-        s_info = calculate_sibling_discount_for_child(session, child_id, target_month_str)
+        s_info = calculate_sibling_discount_for_child(
+            session, child_id, target_month_str
+        )
         if s_info.get("discount_percentage", 0) > 0:
             if s_info.get("discount_type") == "full":
                 applied_amount = 0
@@ -2009,7 +2312,9 @@ def apply_child_exemptions(
             elif s_info.get("discount_type") == "percentage":
                 discount = int(applied_amount * s_info["discount_percentage"] / 100)
                 applied_amount = max(0, applied_amount - discount)
-                notes.append(f"{s_info['rank_label']}(多子{s_info['discount_percentage']}%軽減)")
+                notes.append(
+                    f"{s_info['rank_label']}(多子{s_info['discount_percentage']}%軽減)"
+                )
 
     note_str = " / ".join(notes) if notes else ""
     return applied_amount, note_str
@@ -2029,6 +2334,7 @@ def cycle_audit_api(
 # ==========================================
 # P8-4: 振替不能（残高不足等）の翌月繰越
 # ==========================================
+
 
 @router.post("/claims/{claim_id}/carryover")
 def carryover_unpaid_claim(
@@ -2051,7 +2357,9 @@ def carryover_unpaid_claim(
         raise HTTPException(400, "繰り越す未収金額がありません")
 
     # 翌月のサイクルを探す（なければ直近の未確定サイクル、または自動生成）
-    all_cycles = session.exec(select(BillingCycle).order_by(BillingCycle.year_month)).all()
+    all_cycles = session.exec(
+        select(BillingCycle).order_by(BillingCycle.year_month)
+    ).all()
     next_cycle = None
     for c in all_cycles:
         if c.year_month > cycle.year_month and c.status == BillingCycleStatus.generated:
@@ -2083,7 +2391,9 @@ def carryover_unpaid_claim(
         session.flush()
 
     # 繰越明細を追加
-    carryover_item = _ensure_manual_fee_item(session, code="carryover", name="振替不能分繰越")
+    carryover_item = _ensure_manual_fee_item(
+        session, code="carryover", name="振替不能分繰越"
+    )
     carryover_line = BillingChargeLine(
         billing_claim_id=next_claim.id,
         fee_item_id=carryover_item.id,
@@ -2113,6 +2423,7 @@ def carryover_unpaid_claim(
 # P8-2: 月途中入退園の自動日割り算定ヘルパー
 # ==========================================
 
+
 def calculate_prorated_meal_fee(
     full_amount: int,
     start_date: date,
@@ -2125,6 +2436,7 @@ def calculate_prorated_meal_fee(
     返り値: (日割り金額, 在園開園日数, 全開園日数)
     """
     from datetime import timedelta
+
     cur = start_date
     total_weekdays = 0
     enrolled_weekdays = 0
@@ -2165,7 +2477,9 @@ def billing_cycle_preflight(
     if not cycle:
         raise HTTPException(status_code=404, detail="請求月サイクルが見つかりません")
 
-    claims = session.exec(select(BillingClaim).where(BillingClaim.billing_cycle_id == cycle_id)).all()
+    claims = session.exec(
+        select(BillingClaim).where(BillingClaim.billing_cycle_id == cycle_id)
+    ).all()
     draft_claims = [c for c in claims if c.status == BillingClaimStatus.draft]
     confirmed_claims = [c for c in claims if c.status == BillingClaimStatus.confirmed]
 
@@ -2184,7 +2498,9 @@ def billing_cycle_preflight(
     return {
         "cycle_id": cycle_id,
         "year_month": cycle.year_month,
-        "status": cycle.status.value if hasattr(cycle.status, "value") else str(cycle.status),
+        "status": cycle.status.value
+        if hasattr(cycle.status, "value")
+        else str(cycle.status),
         "total_claims": len(claims),
         "draft_claims_count": len(draft_claims),
         "confirmed_claims_count": len(confirmed_claims),

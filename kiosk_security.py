@@ -98,4 +98,6 @@ def require_kiosk_or_staff_access(request: Request) -> None:
         request.cookies.get(KIOSK_DEVICE_COOKIE)
     ):
         return
-    raise HTTPException(status_code=401, detail="職員ログインまたはキオスク認証が必要です")
+    raise HTTPException(
+        status_code=401, detail="職員ログインまたはキオスク認証が必要です"
+    )

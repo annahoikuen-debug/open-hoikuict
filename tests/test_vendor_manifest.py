@@ -3,6 +3,7 @@
 マニフェストに記録されたハッシュが vendor 実ファイルと一致すること、
 マニフェストにない .py が vendor に存在しないことを検査する（改善案9）。
 """
+
 from __future__ import annotations
 
 import hashlib

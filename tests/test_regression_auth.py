@@ -13,6 +13,7 @@ import pytest
 os.environ.setdefault("HOIKUICT_ENV", "development")
 
 from fastapi import FastAPI, HTTPException
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from auth import (
     configure_auth_backends_from_environment,
@@ -21,8 +22,6 @@ from auth import (
     staff_auth_http_exception_handler,
 )
 from rate_limiter import RateLimiter, check_rate_limit
-
-from starlette.exceptions import HTTPException as StarletteHTTPException
 
 app = FastAPI()
 app.add_exception_handler(StarletteHTTPException, staff_auth_http_exception_handler)

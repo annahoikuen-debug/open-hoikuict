@@ -9,20 +9,20 @@ POST /shifts/staff/import - CSV 一括取込
 
 from __future__ import annotations
 
-from database import commit_with_retry
-
 from datetime import date
 from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
+from shiftai.domain import EmploymentType, Role
 from sqlmodel import col, select
 
 from audit_logger import record_audit_event
 from auth import get_optional_current_staff_user, require_can_edit
+from database import commit_with_retry
 from models import User
-from shiftai.domain import EmploymentType, Role
+
 from ..db_models import StaffContracts, StaffQualifications, StaffShiftPreferences
 from ..store import ShiftRepository, ShiftRepositoryDep
 
@@ -33,23 +33,32 @@ def _extract_actor(request: Request) -> tuple[str, Optional[str]]:
     staff = get_optional_current_staff_user(request)
     staff_id_str = staff.staff_id if staff else None
     actor_id = str(staff.user_id) if staff and staff.user_id else staff_id_str
-    role_str = staff.role.value if staff and hasattr(staff.role, "value") else (str(staff.role) if staff else None)
+    role_str = (
+        staff.role.value
+        if staff and hasattr(staff.role, "value")
+        else (str(staff.role) if staff else None)
+    )
     return actor_id or "anonymous", role_str
 
 
-@router.get("/staff", response_class=HTMLResponse, dependencies=[Depends(require_can_edit)])
+@router.get(
+    "/staff", response_class=HTMLResponse, dependencies=[Depends(require_can_edit)]
+)
 def staff_master_list(
     request: Request,
     repo: ShiftRepository = Depends(ShiftRepositoryDep),
 ) -> HTMLResponse:
     today = date.today()
     users = repo.session.exec(
-        select(User).where(User.is_active == True).order_by(col(User.staff_sort_order), col(User.display_name))  # noqa: E712
+        select(User)
+        .where(User.is_active == True)
+        .order_by(col(User.staff_sort_order), col(User.display_name))  # noqa: E712
     ).all()
 
     quals = repo.session.exec(
         select(StaffQualifications).where(
-            (col(StaffQualifications.effective_to).is_(None)) | (col(StaffQualifications.effective_to) >= today)
+            (col(StaffQualifications.effective_to).is_(None))
+            | (col(StaffQualifications.effective_to) >= today)
         )
     ).all()
     qual_map: dict[str, list[StaffQualifications]] = {}
@@ -58,7 +67,8 @@ def staff_master_list(
 
     contracts = repo.session.exec(
         select(StaffContracts).where(
-            (col(StaffContracts.effective_to).is_(None)) | (col(StaffContracts.effective_to) >= today)
+            (col(StaffContracts.effective_to).is_(None))
+            | (col(StaffContracts.effective_to) >= today)
         )
     ).all()
     contract_map: dict[str, StaffContracts] = {c.staff_user_id: c for c in contracts}
@@ -74,17 +84,20 @@ def staff_master_list(
         u_contract = contract_map.get(u_hex) or contract_map.get(u_str)
         u_pref = pref_map.get(u_hex) or pref_map.get(u_str)
 
-        staff_data.append({
-            "user": u,
-            "user_id_hex": u_hex,
-            "qualifications": u_quals,
-            "contract": u_contract,
-            "preference": u_pref,
-            "has_qual": len(u_quals) > 0,
-            "has_contract": u_contract is not None,
-        })
+        staff_data.append(
+            {
+                "user": u,
+                "user_id_hex": u_hex,
+                "qualifications": u_quals,
+                "contract": u_contract,
+                "preference": u_pref,
+                "has_qual": len(u_quals) > 0,
+                "has_contract": u_contract is not None,
+            }
+        )
 
     from template_utils import create_templates
+
     templates = create_templates()
     return templates.TemplateResponse(
         request,
@@ -99,7 +112,9 @@ def staff_master_list(
     )
 
 
-@router.post("/staff/{staff_user_id}/qualifications", dependencies=[Depends(require_can_edit)])
+@router.post(
+    "/staff/{staff_user_id}/qualifications", dependencies=[Depends(require_can_edit)]
+)
 def staff_save_qualification(
     staff_user_id: str,
     request: Request,
@@ -110,7 +125,10 @@ def staff_save_qualification(
 ) -> RedirectResponse:
     valid_roles = [r.value for r in Role]
     if role not in valid_roles:
-        raise HTTPException(status_code=400, detail=f"不正な資格です: {role}。選択肢: {', '.join(valid_roles)}")
+        raise HTTPException(
+            status_code=400,
+            detail=f"不正な資格です: {role}。選択肢: {', '.join(valid_roles)}",
+        )
 
     eff_from_date = date.fromisoformat(effective_from)
     eff_to_date = date.fromisoformat(effective_to) if effective_to else None
@@ -138,12 +156,18 @@ def staff_save_qualification(
         resource_id=qual.id,
         action="qualification_created",
         ip_address=request.client.host if request.client else None,
-        detail={"staff_user_id": clean_uid, "role": role, "effective_from": effective_from},
+        detail={
+            "staff_user_id": clean_uid,
+            "role": role,
+            "effective_from": effective_from,
+        },
     )
     return RedirectResponse(url="/shifts/staff", status_code=303)
 
 
-@router.post("/staff/{staff_user_id}/contract", dependencies=[Depends(require_can_edit)])
+@router.post(
+    "/staff/{staff_user_id}/contract", dependencies=[Depends(require_can_edit)]
+)
 def staff_save_contract(
     staff_user_id: str,
     request: Request,
@@ -161,7 +185,9 @@ def staff_save_contract(
     repo: ShiftRepository = Depends(ShiftRepositoryDep),
 ) -> RedirectResponse:
     if weekly_hours is not None and weekly_hours <= 0:
-        raise HTTPException(status_code=400, detail="週所定時間は0より大きい数値を入力してください。")
+        raise HTTPException(
+            status_code=400, detail="週所定時間は0より大きい数値を入力してください。"
+        )
 
     try:
         clean_uid = UUID(staff_user_id).hex
@@ -175,7 +201,8 @@ def staff_save_contract(
     existing = repo.session.exec(
         select(StaffContracts).where(
             StaffContracts.staff_user_id == clean_uid,
-            (col(StaffContracts.effective_to).is_(None)) | (col(StaffContracts.effective_to) >= eff_from_date),
+            (col(StaffContracts.effective_to).is_(None))
+            | (col(StaffContracts.effective_to) >= eff_from_date),
         )
     ).all()
     for ex in existing:
@@ -212,7 +239,9 @@ def staff_save_contract(
     return RedirectResponse(url="/shifts/staff", status_code=303)
 
 
-@router.post("/staff/{staff_user_id}/preferences", dependencies=[Depends(require_can_edit)])
+@router.post(
+    "/staff/{staff_user_id}/preferences", dependencies=[Depends(require_can_edit)]
+)
 def staff_save_preference(
     staff_user_id: str,
     request: Request,
@@ -226,7 +255,9 @@ def staff_save_preference(
         clean_uid = staff_user_id
 
     pref = repo.session.exec(
-        select(StaffShiftPreferences).where(StaffShiftPreferences.staff_user_id == clean_uid)
+        select(StaffShiftPreferences).where(
+            StaffShiftPreferences.staff_user_id == clean_uid
+        )
     ).first()
     if pref is None:
         pref = StaffShiftPreferences(

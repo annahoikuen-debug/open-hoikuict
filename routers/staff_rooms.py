@@ -25,12 +25,18 @@ MAX_ATTACHMENT_SIZE = 5 * 1024 * 1024
 
 
 def can_delete_message(message: Message, current_user) -> bool:
-    return bool(current_user and current_user.can_edit and not message.is_deleted and (
-        current_user.is_admin or (
-            message.author_user_id is not None
-            and message.author_user_id == getattr(current_user, "user_id", None)
+    return bool(
+        current_user
+        and current_user.can_edit
+        and not message.is_deleted
+        and (
+            current_user.is_admin
+            or (
+                message.author_user_id is not None
+                and message.author_user_id == getattr(current_user, "user_id", None)
+            )
         )
-    ))
+    )
 
 
 templates.env.globals["can_delete_message"] = can_delete_message
@@ -46,11 +52,15 @@ class StoredAttachment:
 
 
 def _all_rooms(session: Session) -> list[Classroom]:
-    return session.exec(select(Classroom).order_by(Classroom.display_order, Classroom.id)).all()
+    return session.exec(
+        select(Classroom).order_by(Classroom.display_order, Classroom.id)
+    ).all()
 
 
 def _default_room(session: Session) -> Classroom | None:
-    return session.exec(select(Classroom).order_by(Classroom.display_order, Classroom.id)).first()
+    return session.exec(
+        select(Classroom).order_by(Classroom.display_order, Classroom.id)
+    ).first()
 
 
 def _load_room(session: Session, room_id: int) -> Classroom:
@@ -95,14 +105,20 @@ def _load_reply_target(
         .where(Message.id == reply_to_message_id)
     ).first()
     if not target_message or target_message.is_deleted:
-        raise HTTPException(status_code=404, detail="返信先メッセージが見つかりません。")
+        raise HTTPException(
+            status_code=404, detail="返信先メッセージが見つかりません。"
+        )
 
     if target_message.room_id != parent_message.room_id:
-        raise HTTPException(status_code=400, detail="返信先メッセージが別ルームに属しています。")
+        raise HTTPException(
+            status_code=400, detail="返信先メッセージが別ルームに属しています。"
+        )
 
     target_parent_id = target_message.parent_message_id or target_message.id
     if target_parent_id != parent_message.id:
-        raise HTTPException(status_code=400, detail="返信先メッセージが別スレッドに属しています。")
+        raise HTTPException(
+            status_code=400, detail="返信先メッセージが別スレッドに属しています。"
+        )
     return target_message
 
 
@@ -121,7 +137,11 @@ def _reply_counts(session: Session) -> dict[int, int]:
         .where(Message.parent_message_id.is_not(None))
         .group_by(Message.parent_message_id)
     ).all()
-    return {parent_id: reply_count for parent_id, reply_count in rows if parent_id is not None}
+    return {
+        parent_id: reply_count
+        for parent_id, reply_count in rows
+        if parent_id is not None
+    }
 
 
 def _author_name(current_user) -> str:
@@ -136,7 +156,10 @@ def _author_name(current_user) -> str:
 
 def _safe_filename(filename: str) -> str:
     base_name = Path(filename or "attachment").name.strip() or "attachment"
-    sanitized = "".join(character if character.isalnum() or character in "._-" else "_" for character in base_name)
+    sanitized = "".join(
+        character if character.isalnum() or character in "._-" else "_"
+        for character in base_name
+    )
     return sanitized[:120] or "attachment"
 
 
@@ -244,7 +267,9 @@ def _create_message(
     except Exception:
         session.rollback()
         for stored_attachment in stored_attachments:
-            (MESSAGE_UPLOAD_ROOT / stored_attachment.storage_path).unlink(missing_ok=True)
+            (MESSAGE_UPLOAD_ROOT / stored_attachment.storage_path).unlink(
+                missing_ok=True
+            )
         raise
 
     return session.exec(
@@ -292,7 +317,9 @@ def _render_thread_panel(
     replies = _thread_replies(session, parent_message.id)
     return templates.TemplateResponse(
         request,
-        "staff_rooms/_thread_panel.html" if request.headers.get("HX-Request") == "true" else "staff_rooms/thread.html",
+        "staff_rooms/_thread_panel.html"
+        if request.headers.get("HX-Request") == "true"
+        else "staff_rooms/thread.html",
         {
             "request": request,
             "parent_message": parent_message,
@@ -462,7 +489,9 @@ def delete_message(
         raise HTTPException(403, "この投稿を削除する権限がありません。")
     message.deleted_at = utc_now()
     message.updated_at = message.deleted_at
-    message.deleted_by = str(getattr(current_user, "user_id", None) or current_user.name)
+    message.deleted_by = str(
+        getattr(current_user, "user_id", None) or current_user.name
+    )
     session.add(message)
     commit_with_retry(session)
     return RedirectResponse(url="/staff-rooms/", status_code=303)
@@ -481,7 +510,9 @@ def download_attachment(
 
     absolute_path = MESSAGE_UPLOAD_ROOT / attachment.storage_path
     if not absolute_path.exists():
-        raise HTTPException(status_code=404, detail="添付ファイルの保存先が見つかりません。")
+        raise HTTPException(
+            status_code=404, detail="添付ファイルの保存先が見つかりません。"
+        )
 
     resolved_root = MESSAGE_UPLOAD_ROOT.resolve()
     resolved_path = absolute_path.resolve()

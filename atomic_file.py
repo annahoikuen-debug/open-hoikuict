@@ -1,4 +1,5 @@
 """Atomic replacement that tolerates brief Windows reader sharing locks."""
+
 from __future__ import annotations
 
 import os
@@ -15,6 +16,10 @@ def replace_file(source, destination) -> None:
             os.replace(source, destination)
             return
         except PermissionError as error:
-            if os.name != "nt" or getattr(error, "winerror", None) not in {5, 32, 33} or time.monotonic() >= deadline:
+            if (
+                os.name != "nt"
+                or getattr(error, "winerror", None) not in {5, 32, 33}
+                or time.monotonic() >= deadline
+            ):
                 raise
-            time.sleep(.02)
+            time.sleep(0.02)

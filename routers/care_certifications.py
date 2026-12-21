@@ -22,7 +22,6 @@ from models import (
     ChildCareCertification,
 )
 
-
 router = APIRouter(prefix="/children", tags=["care-certifications"])
 
 

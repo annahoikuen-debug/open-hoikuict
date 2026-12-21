@@ -135,21 +135,22 @@
 class DocumentType(StrEnum):
     ANNUAL_PLAN = "annual_plan"
     MONTHLY_PLAN = "monthly_plan"
-    WEEKLY_PLAN = "weekly_plan"   # 追加
-    DAILY_PLAN = "daily_plan"     # 追加
+    WEEKLY_PLAN = "weekly_plan"  # 追加
+    DAILY_PLAN = "daily_plan"  # 追加
+
 
 DOCUMENT_TYPE_LABELS = {
     DocumentType.ANNUAL_PLAN: "年案",
     DocumentType.MONTHLY_PLAN: "月案",
-    DocumentType.WEEKLY_PLAN: "週案",   # 追加
-    DocumentType.DAILY_PLAN: "日案",    # 追加
+    DocumentType.WEEKLY_PLAN: "週案",  # 追加
+    DocumentType.DAILY_PLAN: "日案",  # 追加
 }
 
 DOCUMENT_TYPE_ALIASES = {
     "annual": DocumentType.ANNUAL_PLAN,
     "monthly": DocumentType.MONTHLY_PLAN,
     "weekly": DocumentType.WEEKLY_PLAN,  # 追加
-    "daily": DocumentType.DAILY_PLAN,    # 追加
+    "daily": DocumentType.DAILY_PLAN,  # 追加
 }
 ```
 
@@ -192,8 +193,10 @@ DOCUMENT_TYPE_ALIASES = {
 
 ```python
 # models.py PlanDocument に追加（すべて既定値あり）
-parent_document_id: int | None = None          # 直近上位（週案→月案 / 日案→週案）
-related_document_ids: list[int] = field(default_factory=list)  # 補助参照（日案→月案 等）
+parent_document_id: int | None = None  # 直近上位（週案→月案 / 日案→週案）
+related_document_ids: list[int] = field(
+    default_factory=list
+)  # 補助参照（日案→月案 等）
 ```
 
 - 週案作成時: フォームで選んだ月案の id を `parent_document_id` に格納。
@@ -210,8 +213,9 @@ related_document_ids: list[int] = field(default_factory=list)  # 補助参照（
 ```python
 @dataclass(slots=True)
 class ScheduleColumn:
-    key: str        # 永続キー（後述の固定集合）
-    title: str      # 表示名
+    key: str  # 永続キー（後述の固定集合）
+    title: str  # 表示名
+
 
 @dataclass(slots=True)
 class ScheduleCell:
@@ -224,19 +228,21 @@ class ScheduleCell:
     def evidence_tags(self) -> list[str]:
         return evidence_tags_for(self.source_refs)
 
+
 @dataclass(slots=True)
 class ScheduleRow:
-    row_key: str               # 永続・意味ベースキー（時刻は持たない、§3.4.3）
-    label: str                 # 表示名（編集可）: "8:00 順次登園" / "月"
-    order: int                 # 並び順（安定ソート用、ラベル編集と独立）
+    row_key: str  # 永続・意味ベースキー（時刻は持たない、§3.4.3）
+    label: str  # 表示名（編集可）: "8:00 順次登園" / "月"
+    order: int  # 並び順（安定ソート用、ラベル編集と独立）
     start_time: str | None = None  # 任意 "08:00"（日案のみ。表示/将来の時刻計算用）
     cells: dict[str, ScheduleCell] = field(default_factory=dict)  # column.key -> cell
 
+
 @dataclass(slots=True)
 class PlanSchedule:
-    layout: str                # "daily_timeline" | "weekly_grid"
+    layout: str  # "daily_timeline" | "weekly_grid"
     columns: list[ScheduleColumn]
-    rows: list[ScheduleRow]    # 表示順は row.order で安定ソート
+    rows: list[ScheduleRow]  # 表示順は row.order で安定ソート
 ```
 
 > **セル単位の根拠**: セルは `dict[str, ScheduleCell]` とし、`body` だけでなく `source_refs` / `needs_confirmation` をセル単位で持てる（文例や上位計画からセルを生成する将来拡張に対応）。
@@ -302,8 +308,8 @@ SOURCE_REF_PREFIX_TAGS = {
     "form.": "入力",
     "annual.": "入力",
     "monthly.": "入力",
-    "weekly.": "入力",     # 追加（例: weekly.related_context）
-    "daily.": "入力",      # 追加（例: daily.related_context）
+    "weekly.": "入力",  # 追加（例: weekly.related_context）
+    "daily.": "入力",  # 追加（例: daily.related_context）
     "bunrei.": "文例",
     "facility.": "園文例",
     "outline.": "AI構成",
@@ -333,10 +339,10 @@ SOURCE_REF_PREFIX_TAGS = {
 
 ```python
 # PlanDocument 追加
-target_week: str | None = None       # 週案: HTML week 入力 "YYYY-Www"（ISO週）
-week_start_date: str | None = None   # 週案: 週開始日 "YYYY-MM-DD"（月曜）
-target_date: str | None = None       # 日案: "YYYY-MM-DD"
-age_class: str | None = None         # 週案/日案: "5歳児" 等（フォーム保持、推定しない）
+target_week: str | None = None  # 週案: HTML week 入力 "YYYY-Www"（ISO週）
+week_start_date: str | None = None  # 週案: 週開始日 "YYYY-MM-DD"（月曜）
+target_date: str | None = None  # 日案: "YYYY-MM-DD"
+age_class: str | None = None  # 週案/日案: "5歳児" 等（フォーム保持、推定しない）
 ```
 
 **week_start_date / 年度 / 月の算出ルール（曖昧さ排除）**:
@@ -485,6 +491,8 @@ age_class: str | None = None         # 週案/日案: "5歳児" 等（フォー�
 ```python
 def _monthly_documents_for_user(user, *, classroom_ref=None, limit=8): ...
 def _weekly_documents_for_user(user, *, classroom_ref=None, limit=8): ...
+
+
 # document_type フィルタ + classroom_ref 一致 + archived 除外 + updated_at 降順 + limit
 ```
 

@@ -11,7 +11,9 @@ from sqlalchemy.orm import selectinload
 from sqlmodel import Session, select
 
 from attendance_checks_service import alarm_reason_labels, sync_attendance_alarm
-from attendance_checks_service import verification_label as attendance_verification_label
+from attendance_checks_service import (
+    verification_label as attendance_verification_label,
+)
 from auth import get_current_staff_user, require_attendance_check_editor
 from database import commit_with_retry, get_session
 from facility_settings_service import is_smart_hud_enabled
@@ -28,8 +30,8 @@ from models import (
     DailyContactEntry,
 )
 from parent_notification_service import notify_attendance_confirmation_needed
-from time_utils import local_today, utc_now
 from template_utils import create_templates
+from time_utils import local_today, utc_now
 
 router = APIRouter(prefix="/attendance-checks", tags=["attendance_checks"])
 templates = create_templates()
@@ -107,7 +109,11 @@ class AttendanceCheckRow:
                     return "danger"
             except ValueError:
                 pass
-        if self.attendance_state == "pending" and not self.entry and not self.contact_confirmation:
+        if (
+            self.attendance_state == "pending"
+            and not self.entry
+            and not self.contact_confirmation
+        ):
             return "danger"
 
         # 2. 連絡済（黄）: 欠席連絡済（私用・病欠）、遅刻登園予定
@@ -115,9 +121,14 @@ class AttendanceCheckRow:
             return "warning"
         if self.entry and getattr(self.entry, "is_absent_contact", False):
             return "warning"
-        if self.contact_confirmation and self.contact_confirmation.status.value.endswith("absent"):
+        if (
+            self.contact_confirmation
+            and self.contact_confirmation.status.value.endswith("absent")
+        ):
             return "warning"
-        if self.attendance_state == "pending" and (self.entry or self.contact_confirmation):
+        if self.attendance_state == "pending" and (
+            self.entry or self.contact_confirmation
+        ):
             return "warning"
 
         # 3. 登園済・正常（緑）
@@ -133,7 +144,9 @@ def _parse_target_date(raw: Optional[str]) -> date:
     try:
         return date.fromisoformat(raw)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail="日付は YYYY-MM-DD 形式で指定してください") from exc
+        raise HTTPException(
+            status_code=400, detail="日付は YYYY-MM-DD 形式で指定してください"
+        ) from exc
 
 
 def _parse_layout(raw: Optional[str]) -> str:
@@ -196,7 +209,11 @@ def _load_rows(
     target_day: date,
     selected_classroom_id: Optional[int],
 ) -> list[AttendanceCheckRow]:
-    query = select(Child).options(selectinload(Child.classroom)).where(Child.status == ChildStatus.enrolled)
+    query = (
+        select(Child)
+        .options(selectinload(Child.classroom))
+        .where(Child.status == ChildStatus.enrolled)
+    )
     if selected_classroom_id is not None:
         query = query.where(Child.classroom_id == selected_classroom_id)
     enrolled_children = list(session.exec(query).all())
@@ -240,12 +257,17 @@ def _load_rows(
             AttendanceVerificationHistory.target_date == target_day,
             AttendanceVerificationHistory.child_id.in_(child_ids),
         )
-        .order_by(AttendanceVerificationHistory.created_at.desc(), AttendanceVerificationHistory.id.desc())
+        .order_by(
+            AttendanceVerificationHistory.created_at.desc(),
+            AttendanceVerificationHistory.id.desc(),
+        )
     ).all()
 
     record_by_child_id = {record.child_id: record for record in records}
     entry_by_child_id = {entry.child_id: entry for entry in entries}
-    verification_by_child_id = {verification.child_id: verification for verification in verifications}
+    verification_by_child_id = {
+        verification.child_id: verification for verification in verifications
+    }
 
     alarm_states = session.exec(
         select(AttendanceAlarmState).where(
@@ -262,10 +284,14 @@ def _load_rows(
             bucket.append(history)
 
     contacts_by_child_id: dict[int, list[AttendanceContactConfirmation]] = {}
-    for contact in session.exec(select(AttendanceContactConfirmation).where(
-        AttendanceContactConfirmation.target_date == target_day,
-        AttendanceContactConfirmation.child_id.in_(child_ids),
-    ).order_by(AttendanceContactConfirmation.id.desc())).all():
+    for contact in session.exec(
+        select(AttendanceContactConfirmation)
+        .where(
+            AttendanceContactConfirmation.target_date == target_day,
+            AttendanceContactConfirmation.child_id.in_(child_ids),
+        )
+        .order_by(AttendanceContactConfirmation.id.desc())
+    ).all():
         contacts_by_child_id.setdefault(contact.child_id, []).append(contact)
 
     # 登園可能判定（改善案8）: 欠席連絡の体温・診断名から参考判定を生成。
@@ -294,8 +320,12 @@ def _load_rows(
                 temperature_c = None
         diagnosis = entry.absence_diagnosis if is_sick else None
         result = judge_attendance(
-            target_date=target_day, temperature_c=temperature_c, diagnosis=diagnosis,
-            return_days=return_days, caution_c=caution_c, review_c=review_c,
+            target_date=target_day,
+            temperature_c=temperature_c,
+            diagnosis=diagnosis,
+            return_days=return_days,
+            caution_c=caution_c,
+            review_c=review_c,
         )
         eligibility_by_child_id[entry.child_id] = {
             "level": result.level,
@@ -308,29 +338,47 @@ def _load_rows(
         verification = verification_by_child_id.get(child_id)
         alarm_state = alarm_by_child_id.get(child_id)
         record = record_by_child_id.get(child_id)
-        status_key = verification.status.value if verification else AttendanceVerificationStatus.unknown.value
+        status_key = (
+            verification.status.value
+            if verification
+            else AttendanceVerificationStatus.unknown.value
+        )
         contact_history = contacts_by_child_id.get(child_id, [])
         latest_contact = contact_history[0] if contact_history else None
         rows.append(
             AttendanceCheckRow(
                 child=child,
-                classroom_name=child.classroom.name if child.classroom else "クラス未設定",
+                classroom_name=child.classroom.name
+                if child.classroom
+                else "クラス未設定",
                 entry=entry_by_child_id.get(child_id),
-                eligibility_level=eligibility_by_child_id.get(child_id, {}).get("level", "ok"),
-                eligibility_messages=eligibility_by_child_id.get(child_id, {}).get("messages"),
+                eligibility_level=eligibility_by_child_id.get(child_id, {}).get(
+                    "level", "ok"
+                ),
+                eligibility_messages=eligibility_by_child_id.get(child_id, {}).get(
+                    "messages"
+                ),
                 verification=verification,
                 verification_key=status_key,
                 verification_label=attendance_verification_label(verification),
-                verification_updated_at=verification.updated_at if verification else None,
-                verification_updated_by_name=verification.updated_by_name if verification else None,
+                verification_updated_at=verification.updated_at
+                if verification
+                else None,
+                verification_updated_by_name=verification.updated_by_name
+                if verification
+                else None,
                 has_check_in=bool(record and record.check_in_at is not None),
                 check_in_at=record.check_in_at if record else None,
                 check_out_at=record.check_out_at if record else None,
                 alarm_is_active=bool(alarm_state and alarm_state.is_active),
-                alarm_reasons=alarm_reason_labels(alarm_state.reasons if alarm_state else None),
+                alarm_reasons=alarm_reason_labels(
+                    alarm_state.reasons if alarm_state else None
+                ),
                 history_items=histories_by_child_id.get(child_id, []),
                 contact_history=contact_history,
-                contact_confirmation=latest_contact if latest_contact and latest_contact.action == "received" else None,
+                contact_confirmation=latest_contact
+                if latest_contact and latest_contact.action == "received"
+                else None,
             )
         )
     return rows
@@ -383,7 +431,9 @@ def _group_rows(rows: list[AttendanceCheckRow]) -> list[dict[str, object]]:
     for row in rows:
         if current_classroom != row.classroom_name:
             if current_rows:
-                grouped.append({"classroom_name": current_classroom, "rows": current_rows})
+                grouped.append(
+                    {"classroom_name": current_classroom, "rows": current_rows}
+                )
             current_classroom = row.classroom_name
             current_rows = [row]
         else:
@@ -406,7 +456,9 @@ def _build_page_context(
     hud: Optional[str] = None,
     notice: Optional[str] = None,
 ) -> dict[str, object]:
-    classrooms = session.exec(select(Classroom).order_by(Classroom.display_order, Classroom.id)).all()
+    classrooms = session.exec(
+        select(Classroom).order_by(Classroom.display_order, Classroom.id)
+    ).all()
     scope_rows = _load_rows(
         session,
         target_day=target_day,
@@ -423,8 +475,11 @@ def _build_page_context(
     warning_rows = [row for row in display_rows if row.hud_status == "warning"]
     success_rows = [row for row in display_rows if row.hud_status == "success"]
     unconfirmed_present_rows = [
-        row for row in display_rows
-        if row.has_check_in and row.verification_key == AttendanceVerificationStatus.unknown.value and not row.alarm_is_active
+        row
+        for row in display_rows
+        if row.has_check_in
+        and row.verification_key == AttendanceVerificationStatus.unknown.value
+        and not row.alarm_is_active
     ]
 
     hud_metrics = {
@@ -468,7 +523,9 @@ def _build_page_context(
         "return_query_base": urlencode(base_query_params),
         "return_query": urlencode(return_query_params),
         "rows": display_rows,
-        "grouped_rows": _group_rows(display_rows) if selected_layout == "classroom" else [],
+        "grouped_rows": _group_rows(display_rows)
+        if selected_layout == "classroom"
+        else [],
         "action_message": {
             "contact_received": "電話・口頭連絡を記録し、アラームを再確認しました。",
             "punch_cancelled": "誤打刻を取り消し、理由と訂正者を記録しました。",
@@ -507,34 +564,67 @@ def attendance_checks_list(
         hud=hud,
         notice=notice,
     )
-    template_name = "attendance_checks/_board.html" if _is_hx_request(request) else "attendance_checks/list.html"
+    template_name = (
+        "attendance_checks/_board.html"
+        if _is_hx_request(request)
+        else "attendance_checks/list.html"
+    )
     return templates.TemplateResponse(request, template_name, context)
 
 
 @router.get("/roster", response_class=HTMLResponse)
-def attendance_roster(request: Request, target_date: Optional[str] = Query(None, alias="date"),
-                      classroom_id: Optional[str] = Query(None), session: Session = Depends(get_session),
-                      current_user=Depends(get_current_staff_user)):
+def attendance_roster(
+    request: Request,
+    target_date: Optional[str] = Query(None, alias="date"),
+    classroom_id: Optional[str] = Query(None),
+    session: Session = Depends(get_session),
+    current_user=Depends(get_current_staff_user),
+):
     day = _parse_target_date(target_date)
     selected = _parse_optional_int(classroom_id)
     rows = _load_rows(session, target_day=day, selected_classroom_id=selected)
-    states = [("present", "在園"), ("departed", "降園"), ("absent", "お休み"), ("pending", "未登園")]
-    return templates.TemplateResponse(request, "attendance_checks/roster.html", {
-        "current_user": current_user, "target_date_value": day.isoformat(),
-        "classrooms": session.exec(select(Classroom).order_by(Classroom.display_order, Classroom.id)).all(),
-        "selected_classroom_id": selected, "groups": _group_rows(rows), "states": states,
-        "totals": {key: sum(row.attendance_state == key for row in rows) for key, _ in states},
-        "child_count": len(rows),
-    }, headers={"Cache-Control": "private, no-store"})
+    states = [
+        ("present", "在園"),
+        ("departed", "降園"),
+        ("absent", "お休み"),
+        ("pending", "未登園"),
+    ]
+    return templates.TemplateResponse(
+        request,
+        "attendance_checks/roster.html",
+        {
+            "current_user": current_user,
+            "target_date_value": day.isoformat(),
+            "classrooms": session.exec(
+                select(Classroom).order_by(Classroom.display_order, Classroom.id)
+            ).all(),
+            "selected_classroom_id": selected,
+            "groups": _group_rows(rows),
+            "states": states,
+            "totals": {
+                key: sum(row.attendance_state == key for row in rows)
+                for key, _ in states
+            },
+            "child_count": len(rows),
+        },
+        headers={"Cache-Control": "private, no-store"},
+    )
 
 
 @router.post("/{child_id}/contact-confirmation", response_class=HTMLResponse)
 def record_contact_confirmation(
-    request: Request, child_id: int, target_date: str = Form(..., alias="date"),
-    action: str = Form("received"), status: str = Form(""), method: str = Form(""),
-    note: str = Form(""), confirmation_id: Optional[int] = Form(None),
-    layout: str = Form("flat"), status_filter: str = Form("all", alias="filter"),
-    classroom_id: str = Form(""), session: Session = Depends(get_session),
+    request: Request,
+    child_id: int,
+    target_date: str = Form(..., alias="date"),
+    action: str = Form("received"),
+    status: str = Form(""),
+    method: str = Form(""),
+    note: str = Form(""),
+    confirmation_id: Optional[int] = Form(None),
+    layout: str = Form("flat"),
+    status_filter: str = Form("all", alias="filter"),
+    classroom_id: str = Form(""),
+    session: Session = Depends(get_session),
     current_user=Depends(get_current_staff_user),
 ):
     require_attendance_check_editor(current_user)
@@ -542,15 +632,22 @@ def record_contact_confirmation(
     if not child or child.status != ChildStatus.enrolled:
         raise HTTPException(404, "在籍中の園児が見つかりません")
     day = _parse_target_date(target_date)
-    latest = session.exec(select(AttendanceContactConfirmation).where(
-        AttendanceContactConfirmation.child_id == child_id,
-        AttendanceContactConfirmation.target_date == day,
-    ).order_by(AttendanceContactConfirmation.id.desc())).first()
+    latest = session.exec(
+        select(AttendanceContactConfirmation)
+        .where(
+            AttendanceContactConfirmation.child_id == child_id,
+            AttendanceContactConfirmation.target_date == day,
+        )
+        .order_by(AttendanceContactConfirmation.id.desc())
+    ).first()
     error = ""
     if not note.strip() or len(note.strip()) > 1000:
         error = "連絡内容または取消理由を1〜1000文字で入力してください。"
     elif action == "received":
-        if status not in {"private_absent", "sick_absent"} or method not in {"phone", "in_person"}:
+        if status not in {"private_absent", "sick_absent"} or method not in {
+            "phone",
+            "in_person",
+        }:
             error = "欠席理由と連絡方法を選択してください。"
     elif action == "revoked":
         if not latest or latest.action != "received" or latest.id != confirmation_id:
@@ -561,25 +658,42 @@ def record_contact_confirmation(
         error = "操作を確認してください。"
     if error:
         context = _build_page_context(
-            request=request, session=session, current_user=current_user, target_day=day,
-            selected_layout=_parse_layout(layout), selected_filter=_parse_filter(status_filter),
+            request=request,
+            session=session,
+            current_user=current_user,
+            target_day=day,
+            selected_layout=_parse_layout(layout),
+            selected_filter=_parse_filter(status_filter),
             selected_classroom_id=_parse_optional_int(classroom_id),
         )
         context["action_error"] = error
-        return templates.TemplateResponse(request, "attendance_checks/list.html", context, status_code=400)
-    session.add(AttendanceContactConfirmation(
-        child_id=child_id, target_date=day, action=action,
-        status=AttendanceVerificationStatus(status), method=method, note=note.strip(),
-        recorded_by_name=current_user.name,
-    ))
+        return templates.TemplateResponse(
+            request, "attendance_checks/list.html", context, status_code=400
+        )
+    session.add(
+        AttendanceContactConfirmation(
+            child_id=child_id,
+            target_date=day,
+            action=action,
+            status=AttendanceVerificationStatus(status),
+            method=method,
+            note=note.strip(),
+            recorded_by_name=current_user.name,
+        )
+    )
     session.flush()
     sync_attendance_alarm(session, child_id=child_id, target_date=day)
     commit_with_retry(session)
-    return RedirectResponse(_build_redirect_url(
-        target_day=day, selected_layout=_parse_layout(layout),
-        selected_filter=_parse_filter(status_filter), selected_classroom_id=_parse_optional_int(classroom_id),
-        notice="contact_received" if action == "received" else "contact_revoked",
-    ), status_code=303)
+    return RedirectResponse(
+        _build_redirect_url(
+            target_day=day,
+            selected_layout=_parse_layout(layout),
+            selected_filter=_parse_filter(status_filter),
+            selected_classroom_id=_parse_optional_int(classroom_id),
+            notice="contact_received" if action == "received" else "contact_revoked",
+        ),
+        status_code=303,
+    )
 
 
 @router.post("/{child_id}/verification", response_class=HTMLResponse)
@@ -618,22 +732,34 @@ def update_attendance_verification(
             AttendanceVerification.target_date == target_day,
         )
     ).first()
+
     def result(notice=None):
         if _is_hx_request(request):
             context = _build_page_context(
-                request=request, session=session, current_user=current_user,
-                target_day=target_day, selected_layout=selected_layout,
-                selected_filter=selected_filter, selected_classroom_id=selected_classroom_id,
+                request=request,
+                session=session,
+                current_user=current_user,
+                target_day=target_day,
+                selected_layout=selected_layout,
+                selected_filter=selected_filter,
+                selected_classroom_id=selected_classroom_id,
                 hud=hud,
                 notice=notice,
             )
-            return templates.TemplateResponse(request, "attendance_checks/_board.html", context)
-        return RedirectResponse(url=_build_redirect_url(
-            target_day=target_day, selected_layout=selected_layout,
-            selected_filter=selected_filter, selected_classroom_id=selected_classroom_id,
-            hud=hud,
-            notice=notice,
-        ), status_code=303)
+            return templates.TemplateResponse(
+                request, "attendance_checks/_board.html", context
+            )
+        return RedirectResponse(
+            url=_build_redirect_url(
+                target_day=target_day,
+                selected_layout=selected_layout,
+                selected_filter=selected_filter,
+                selected_classroom_id=selected_classroom_id,
+                hud=hud,
+                notice=notice,
+            ),
+            status_code=303,
+        )
 
     previous_status = verification.status.value if verification else None
     if verification and verification.status == next_status:
@@ -671,7 +797,11 @@ def update_attendance_verification(
     session.flush()
 
     notice = None
-    if previous_status is not None and next_status == AttendanceVerificationStatus.unknown and notify_parent:
+    if (
+        previous_status is not None
+        and next_status == AttendanceVerificationStatus.unknown
+        and notify_parent
+    ):
         notifications = notify_attendance_confirmation_needed(
             session,
             child=child,
@@ -865,7 +995,9 @@ def quick_bulk_present(
             )
         )
         session.flush()
-        sync_attendance_alarm(session, child_id=cid, target_date=day, verification=verification, now=now)
+        sync_attendance_alarm(
+            session, child_id=cid, target_date=day, verification=verification, now=now
+        )
         updated_count += 1
 
     commit_with_retry(session)
@@ -882,7 +1014,9 @@ def quick_bulk_present(
             hud=hud,
             notice="bulk_present_confirmed",
         )
-        return templates.TemplateResponse(request, "attendance_checks/_board.html", context)
+        return templates.TemplateResponse(
+            request, "attendance_checks/_board.html", context
+        )
 
     return RedirectResponse(
         url=_build_redirect_url(
@@ -895,4 +1029,3 @@ def quick_bulk_present(
         ),
         status_code=303,
     )
-

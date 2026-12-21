@@ -107,7 +107,9 @@ def _rust_parse_int(value: str, *, required: bool = False, default: int | None =
 
 def _rust_parse_date(value: str, *, required: bool = False):
     out = json.loads(
-        hoikuict_core.import_parse_date_json(json.dumps({"value": value, "required": required}))
+        hoikuict_core.import_parse_date_json(
+            json.dumps({"value": value, "required": required})
+        )
     )
     if not out["ok"]:
         return _rust_err_tuple(out)
@@ -116,7 +118,9 @@ def _rust_parse_date(value: str, *, required: bool = False):
 
 def _rust_parse_bool(value: str, *, required: bool = False):
     out = json.loads(
-        hoikuict_core.import_parse_bool_json(json.dumps({"value": value, "required": required}))
+        hoikuict_core.import_parse_bool_json(
+            json.dumps({"value": value, "required": required})
+        )
     )
     if not out["ok"]:
         return _rust_err_tuple(out)
@@ -193,9 +197,9 @@ class TestParseIntEquivalence:
         ],
     )
     def test_int_parsing_matches(self, value: str, required: bool, default) -> None:
-        assert _rust_parse_int(value, required=required, default=default) == _py_parse_int(
+        assert _rust_parse_int(
             value, required=required, default=default
-        )
+        ) == _py_parse_int(value, required=required, default=default)
 
 
 @requires_rust
@@ -237,7 +241,9 @@ class TestParseDateEquivalence:
             rust_out = _rust_parse_date(str(serial))
             assert py_out == rust_out
             if py_out[0] == "value":
-                expected = (datetime(1899, 12, 30) + timedelta(days=serial)).date().isoformat()
+                expected = (
+                    (datetime(1899, 12, 30) + timedelta(days=serial)).date().isoformat()
+                )
                 assert py_out[1] == expected
 
 
@@ -335,7 +341,9 @@ class TestValidateDatasetRowsEquivalence:
             errors.append(TransferMessage(1, header, "", "列名が重複しています。"))
         for expected_header in definition.headers:
             if expected_header not in headers:
-                errors.append(TransferMessage(1, expected_header, "", "必須列がありません。"))
+                errors.append(
+                    TransferMessage(1, expected_header, "", "必須列がありません。")
+                )
         if errors:
             return {"rows": [], "skipped_count": 0, "errors": errors, "warnings": []}
 
@@ -346,7 +354,9 @@ class TestValidateDatasetRowsEquivalence:
                 header: _normalize_cell(raw_row[index] if index < len(raw_row) else "")
                 for index, header in enumerate(headers)
             }
-            expected_values = {header: values.get(header, "") for header in definition.all_headers}
+            expected_values = {
+                header: values.get(header, "") for header in definition.all_headers
+            }
             if not any(expected_values.values()):
                 skipped_count += 1
                 continue
@@ -398,22 +408,142 @@ class TestValidateDatasetRowsEquivalence:
                 ["2", "鈴木家", ""],
             ],
             "children": [
-                ["ID", "姓", "名", "姓カナ", "名カナ", "生年月日", "入園日", "退園日", "在園状態", "クラス名", "家庭ID", "家庭名", "住所", "電話番号", "備考"],
-                ["1.0", " 園児 ", "花子", "エンジ", "ハナコ", "2021-04-01", "2024-04-01", "", "enrolled", " ひまわり ", "1.0", "佐藤家", "", "", "x"],
+                [
+                    "ID",
+                    "姓",
+                    "名",
+                    "姓カナ",
+                    "名カナ",
+                    "生年月日",
+                    "入園日",
+                    "退園日",
+                    "在園状態",
+                    "クラス名",
+                    "家庭ID",
+                    "家庭名",
+                    "住所",
+                    "電話番号",
+                    "備考",
+                ],
+                [
+                    "1.0",
+                    " 園児 ",
+                    "花子",
+                    "エンジ",
+                    "ハナコ",
+                    "2021-04-01",
+                    "2024-04-01",
+                    "",
+                    "enrolled",
+                    " ひまわり ",
+                    "1.0",
+                    "佐藤家",
+                    "",
+                    "",
+                    "x",
+                ],
                 ["", "", "", "", "", "", "", "", "", "", "", "", "", "", ""],
-                ["2", "園児", "太郎", "エンジ", "タロウ", "2020-04-01", "2023-04-01", "", "enrolled", "たんぽぽ", "2", "鈴木家", "", "", ""],
+                [
+                    "2",
+                    "園児",
+                    "太郎",
+                    "エンジ",
+                    "タロウ",
+                    "2020-04-01",
+                    "2023-04-01",
+                    "",
+                    "enrolled",
+                    "たんぽぽ",
+                    "2",
+                    "鈴木家",
+                    "",
+                    "",
+                    "",
+                ],
             ],
             "parent_accounts": [
-                ["ID", "表示名", "メールアドレス", "電話番号", "住所", "勤務先", "勤務先住所", "勤務先電話番号", "家庭ID", "家庭名", "状態", "備考"],
-                ["1.0", " 佐藤太郎 ", " a@example.com ", "090-0000-0000", "", "", "", "", "1.0", "佐藤家", "active", "x"],
+                [
+                    "ID",
+                    "表示名",
+                    "メールアドレス",
+                    "電話番号",
+                    "住所",
+                    "勤務先",
+                    "勤務先住所",
+                    "勤務先電話番号",
+                    "家庭ID",
+                    "家庭名",
+                    "状態",
+                    "備考",
+                ],
+                [
+                    "1.0",
+                    " 佐藤太郎 ",
+                    " a@example.com ",
+                    "090-0000-0000",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "1.0",
+                    "佐藤家",
+                    "active",
+                    "x",
+                ],
                 ["", "", "", "", "", "", "", "", "", "", "", ""],
-                ["2", "鈴木次郎", "b@example.com", "", "", "", "", "", "2", "鈴木家", "active", ""],
+                [
+                    "2",
+                    "鈴木次郎",
+                    "b@example.com",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "2",
+                    "鈴木家",
+                    "active",
+                    "",
+                ],
             ],
             "parent_child_links": [
-                ["ID", "保護者ID", "保護者メールアドレス", "園児ID", "園児姓カナ", "園児名カナ", "園児生年月日", "続柄", "主連絡先", "備考"],
-                ["1.0", "1.0", " a@example.com ", "1.0", "エンジ", "ハナコ", "2021-04-01", "母", "true", "x"],
+                [
+                    "ID",
+                    "保護者ID",
+                    "保護者メールアドレス",
+                    "園児ID",
+                    "園児姓カナ",
+                    "園児名カナ",
+                    "園児生年月日",
+                    "続柄",
+                    "主連絡先",
+                    "備考",
+                ],
+                [
+                    "1.0",
+                    "1.0",
+                    " a@example.com ",
+                    "1.0",
+                    "エンジ",
+                    "ハナコ",
+                    "2021-04-01",
+                    "母",
+                    "true",
+                    "x",
+                ],
                 ["", "", "", "", "", "", "", "", "", ""],
-                ["2", "2", "b@example.com", "2", "エンジ", "タロウ", "2020-04-01", "父", "false", ""],
+                [
+                    "2",
+                    "2",
+                    "b@example.com",
+                    "2",
+                    "エンジ",
+                    "タロウ",
+                    "2020-04-01",
+                    "父",
+                    "false",
+                    "",
+                ],
             ],
         }[dataset]
 
@@ -452,7 +582,9 @@ class TestValidateDatasetRowsEquivalence:
         py_out = self._py_parse_matrix("classrooms", matrix)
         rust_out = _rust_validate_rows("classrooms", matrix)
         assert py_out["errors"]
-        assert [e.column for e in py_out["errors"]] == [e["column"] for e in rust_out["errors"]]
+        assert [e.column for e in py_out["errors"]] == [
+            e["column"] for e in rust_out["errors"]
+        ]
 
     def test_short_row_padding_matches(self, rust_core) -> None:
         """行が短い場合の空文字パディング一致。"""

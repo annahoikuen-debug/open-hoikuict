@@ -13,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
-from database import engine, create_db_and_tables
+from database import create_db_and_tables, engine
 from main import app
 from models import User
 from models.organization import DEFAULT_FACILITY_ID
@@ -32,8 +32,8 @@ from shift_schedule.store import SqlModelShiftRepository
 
 @pytest.fixture
 def test_client():
-    from testing_helpers import authenticate_mock_staff
     from auth import Role
+    from testing_helpers import authenticate_mock_staff
 
     c = TestClient(app, base_url="https://testserver")
     authenticate_mock_staff(c, role=Role.ADMIN)
@@ -119,6 +119,7 @@ def test_shift_solve_snapshot_persistence():
         assert snapshot.plan_id == plan_id
         assert snapshot.facility_id == DEFAULT_FACILITY_ID
         import json
+
         payload = json.loads(snapshot.payload)
         assert payload["target_month"] == "2026-11"
         assert payload["staff_count"] >= 1

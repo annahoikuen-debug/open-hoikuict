@@ -1,7 +1,7 @@
 import csv
-import re
 import io
 import os
+import re
 import stat
 import tempfile
 import time
@@ -15,11 +15,19 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
-from auth import Role, StaffUser
 import routers.data_transfers as data_transfers_module
-from models import Child, ChildStatus, Classroom, DataTransferLog, Family, ParentAccount, ParentChildLink
+from auth import Role, StaffUser
+from models import (
+    Child,
+    ChildStatus,
+    Classroom,
+    DataTransferLog,
+    Family,
+    ParentAccount,
+    ParentChildLink,
+)
 
 
 def _csv_bytes(rows):
@@ -55,11 +63,11 @@ def _minimal_ninka_workbook():
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
         'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-        '<sheets>'
+        "<sheets>"
         '<sheet name="施設情報" sheetId="1" r:id="rId1"/>'
         '<sheet name="シート４" sheetId="2" r:id="rId2"/>'
-        '</sheets>'
-        '</workbook>'
+        "</sheets>"
+        "</workbook>"
     )
     workbook_rels_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -70,21 +78,21 @@ def _minimal_ninka_workbook():
         '<Relationship Id="rId2" '
         'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" '
         'Target="worksheets/sheet2.xml"/>'
-        '</Relationships>'
+        "</Relationships>"
     )
     facility_sheet_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-        '<sheetData>'
+        "<sheetData>"
         '<row r="1"><c r="C1" t="inlineStr"><is><t>更新日時</t></is></c><c r="D1" t="inlineStr"><is><t>年度</t></is></c></row>'
         '<row r="2"><c r="C2" t="inlineStr"><is><t></t></is></c><c r="D2"><v>2025</v></c></row>'
-        '</sheetData>'
-        '</worksheet>'
+        "</sheetData>"
+        "</worksheet>"
     )
     sheet4_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-        '<sheetData>'
+        "<sheetData>"
         '<row r="25"><c r="H25"><v>0</v></c><c r="L25"><v>0</v></c><c r="P25"><v>0</v></c></row>'
         '<row r="27"><c r="H27"><v>0</v></c><c r="L27"><v>0</v></c><c r="P27"><v>0</v></c></row>'
         '<row r="29"><c r="H29"><v>0</v></c><c r="L29"><v>0</v></c><c r="P29"><v>0</v></c></row>'
@@ -92,8 +100,8 @@ def _minimal_ninka_workbook():
         '<row r="33"><c r="H33"><v>0</v></c><c r="L33"><v>0</v></c><c r="P33"><v>0</v></c></row>'
         '<row r="35"><c r="H35"><v>0</v></c><c r="L35"><v>0</v></c><c r="P35"><v>0</v></c></row>'
         '<row r="37"><c r="H37"><f>H25+H27+H29+H31+H33+H35</f><v>0</v></c><c r="L37"><f>L25+L27+L29+L31+L33+L35</f><v>0</v></c><c r="P37"><f>P25+P27+P29+P31+P33+P35</f><v>0</v></c></row>'
-        '</sheetData>'
-        '</worksheet>'
+        "</sheetData>"
+        "</worksheet>"
     )
 
     buffer = io.BytesIO()
@@ -136,7 +144,9 @@ class DataTransferTests(unittest.TestCase):
             with Session(self.engine) as session:
                 yield session
 
-        self.app.dependency_overrides[data_transfers_module.get_session] = override_get_session
+        self.app.dependency_overrides[data_transfers_module.get_session] = (
+            override_get_session
+        )
         self.app.dependency_overrides[data_transfers_module.get_current_staff_user] = (
             lambda: StaffUser(
                 role=Role.CAN_EDIT,
@@ -176,7 +186,11 @@ class DataTransferTests(unittest.TestCase):
         if token is None:
             preview.status_code = 400
             return preview
-        return self.client.post(url, data={"preview_token": token.group(1)}, follow_redirects=follow_redirects)
+        return self.client.post(
+            url,
+            data={"preview_token": token.group(1)},
+            follow_redirects=follow_redirects,
+        )
 
     def tearDown(self):
         self.client.close()
@@ -197,14 +211,18 @@ class DataTransferTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertIn("表示するデータ", response.text)
-        self.assertIn('data-dataset-toggle', response.text)
+        self.assertIn("data-dataset-toggle", response.text)
         self.assertIn('data-dataset-row="families"', response.text)
         self.assertIn("認可施設帳票入力連携", response.text)
 
     def test_family_export_can_be_previewed_with_legacy_guardian_order(self):
         with Session(self.engine) as session:
             family = session.get(Family, self.family_id)
-            family.shared_profile = {"guardians": [{"order": "1", "last_name": "架空", "first_name": "保護者"}]}
+            family.shared_profile = {
+                "guardians": [
+                    {"order": "1", "last_name": "架空", "first_name": "保護者"}
+                ]
+            }
             session.add(family)
             session.commit()
         exported = self.client.get("/data-transfers/export/families.csv")
@@ -251,19 +269,65 @@ class DataTransferTests(unittest.TestCase):
             response.headers["content-type"],
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
-        self.assertEqual(_xlsx_cell_value(response.content, "xl/worksheets/sheet1.xml", "D2"), "2026")
-        self.assertTrue(_xlsx_cell_value(response.content, "xl/worksheets/sheet1.xml", "C2"))
-        self.assertEqual(_xlsx_cell_value(response.content, "xl/worksheets/sheet2.xml", "H25"), "1")
-        self.assertEqual(_xlsx_cell_value(response.content, "xl/worksheets/sheet2.xml", "L25"), "1")
-        self.assertEqual(_xlsx_cell_value(response.content, "xl/worksheets/sheet2.xml", "P25"), "1")
-        self.assertEqual(_xlsx_cell_value(response.content, "xl/worksheets/sheet2.xml", "H37"), "1")
-        self.assertEqual(_xlsx_cell_value(response.content, "xl/worksheets/sheet2.xml", "L37"), "1")
-        self.assertEqual(_xlsx_cell_value(response.content, "xl/worksheets/sheet2.xml", "P37"), "1")
+        self.assertEqual(
+            _xlsx_cell_value(response.content, "xl/worksheets/sheet1.xml", "D2"), "2026"
+        )
+        self.assertTrue(
+            _xlsx_cell_value(response.content, "xl/worksheets/sheet1.xml", "C2")
+        )
+        self.assertEqual(
+            _xlsx_cell_value(response.content, "xl/worksheets/sheet2.xml", "H25"), "1"
+        )
+        self.assertEqual(
+            _xlsx_cell_value(response.content, "xl/worksheets/sheet2.xml", "L25"), "1"
+        )
+        self.assertEqual(
+            _xlsx_cell_value(response.content, "xl/worksheets/sheet2.xml", "P25"), "1"
+        )
+        self.assertEqual(
+            _xlsx_cell_value(response.content, "xl/worksheets/sheet2.xml", "H37"), "1"
+        )
+        self.assertEqual(
+            _xlsx_cell_value(response.content, "xl/worksheets/sheet2.xml", "L37"), "1"
+        )
+        self.assertEqual(
+            _xlsx_cell_value(response.content, "xl/worksheets/sheet2.xml", "P37"), "1"
+        )
 
     def test_import_new_child_defaults_blank_status_to_enrolled(self):
         rows = [
-            ["ID", "姓", "名", "姓カナ", "名カナ", "生年月日", "入園日", "退園日", "在園状態", "クラス名", "家庭ID", "家庭名", "住所", "電話番号"],
-            ["", "佐藤", "みお", "サトウ", "ミオ", "2022-05-06", "2025-04-01", "", "", "ひよこ組", str(self.family_id), "田中家", "", ""],
+            [
+                "ID",
+                "姓",
+                "名",
+                "姓カナ",
+                "名カナ",
+                "生年月日",
+                "入園日",
+                "退園日",
+                "在園状態",
+                "クラス名",
+                "家庭ID",
+                "家庭名",
+                "住所",
+                "電話番号",
+            ],
+            [
+                "",
+                "佐藤",
+                "みお",
+                "サトウ",
+                "ミオ",
+                "2022-05-06",
+                "2025-04-01",
+                "",
+                "",
+                "ひよこ組",
+                str(self.family_id),
+                "田中家",
+                "",
+                "",
+            ],
         ]
         response = self._preview_commit(
             "/data-transfers/import/children/commit",
@@ -273,7 +337,9 @@ class DataTransferTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 303)
         with Session(self.engine) as session:
-            child = session.exec(select(Child).where(Child.last_name_kana == "サトウ")).first()
+            child = session.exec(
+                select(Child).where(Child.last_name_kana == "サトウ")
+            ).first()
             log = session.exec(select(DataTransferLog)).first()
 
         self.assertIsNotNone(child)
@@ -285,8 +351,42 @@ class DataTransferTests(unittest.TestCase):
 
     def test_import_new_child_accepts_latin_registration_verification_name(self):
         rows = [
-            ["ID", "姓", "名", "姓カナ", "名カナ", "生年月日", "入園日", "退園日", "在園状態", "クラス名", "家庭ID", "家庭名", "住所", "電話番号", "照合用氏名", "照合用氏名種別"],
-            ["", "Garcia", "Sofia", "ガルシア", "ソフィア", "2022-05-07", "2025-04-01", "", "在園", "ひよこ組", str(self.family_id), "田中家", "", "", "Sofia Garcia", "latin"],
+            [
+                "ID",
+                "姓",
+                "名",
+                "姓カナ",
+                "名カナ",
+                "生年月日",
+                "入園日",
+                "退園日",
+                "在園状態",
+                "クラス名",
+                "家庭ID",
+                "家庭名",
+                "住所",
+                "電話番号",
+                "照合用氏名",
+                "照合用氏名種別",
+            ],
+            [
+                "",
+                "Garcia",
+                "Sofia",
+                "ガルシア",
+                "ソフィア",
+                "2022-05-07",
+                "2025-04-01",
+                "",
+                "在園",
+                "ひよこ組",
+                str(self.family_id),
+                "田中家",
+                "",
+                "",
+                "Sofia Garcia",
+                "latin",
+            ],
         ]
         response = self._preview_commit(
             "/data-transfers/import/children/commit",
@@ -303,8 +403,42 @@ class DataTransferTests(unittest.TestCase):
 
     def test_import_rejects_registration_name_without_type(self):
         rows = [
-            ["ID", "姓", "名", "姓カナ", "名カナ", "生年月日", "入園日", "退園日", "在園状態", "クラス名", "家庭ID", "家庭名", "住所", "電話番号", "照合用氏名", "照合用氏名種別"],
-            ["", "Garcia", "Sofia", "ガルシア", "ソフィア", "2022-05-07", "2025-04-01", "", "在園", "ひよこ組", str(self.family_id), "田中家", "", "", "Sofia Garcia", ""],
+            [
+                "ID",
+                "姓",
+                "名",
+                "姓カナ",
+                "名カナ",
+                "生年月日",
+                "入園日",
+                "退園日",
+                "在園状態",
+                "クラス名",
+                "家庭ID",
+                "家庭名",
+                "住所",
+                "電話番号",
+                "照合用氏名",
+                "照合用氏名種別",
+            ],
+            [
+                "",
+                "Garcia",
+                "Sofia",
+                "ガルシア",
+                "ソフィア",
+                "2022-05-07",
+                "2025-04-01",
+                "",
+                "在園",
+                "ひよこ組",
+                str(self.family_id),
+                "田中家",
+                "",
+                "",
+                "Sofia Garcia",
+                "",
+            ],
         ]
         response = self.client.post(
             "/data-transfers/import/children/preview",
@@ -316,8 +450,38 @@ class DataTransferTests(unittest.TestCase):
 
     def test_import_existing_child_keeps_status_when_blank(self):
         rows = [
-            ["ID", "姓", "名", "姓カナ", "名カナ", "生年月日", "入園日", "退園日", "在園状態", "クラス名", "家庭ID", "家庭名", "住所", "電話番号"],
-            [str(self.child_id), "田中", "さくら", "タナカ", "サクラ", "2021-04-05", "2024-04-01", "", "", "ひよこ組", str(self.family_id), "田中家", "東京都", ""],
+            [
+                "ID",
+                "姓",
+                "名",
+                "姓カナ",
+                "名カナ",
+                "生年月日",
+                "入園日",
+                "退園日",
+                "在園状態",
+                "クラス名",
+                "家庭ID",
+                "家庭名",
+                "住所",
+                "電話番号",
+            ],
+            [
+                str(self.child_id),
+                "田中",
+                "さくら",
+                "タナカ",
+                "サクラ",
+                "2021-04-05",
+                "2024-04-01",
+                "",
+                "",
+                "ひよこ組",
+                str(self.family_id),
+                "田中家",
+                "東京都",
+                "",
+            ],
         ]
         response = self._preview_commit(
             "/data-transfers/import/children/commit",
@@ -339,8 +503,38 @@ class DataTransferTests(unittest.TestCase):
             session.commit()
 
         rows = [
-            ["ID", "姓", "名", "姓カナ", "名カナ", "生年月日", "入園日", "退園日", "在園状態", "クラス名", "家庭ID", "家庭名", "住所", "電話番号"],
-            ["", "山田", "あおい", "ヤマダ", "アオイ", "2022-01-01", "2025-04-01", "", "在園", "ひよこ組", str(self.family_id), "佐藤家", "", ""],
+            [
+                "ID",
+                "姓",
+                "名",
+                "姓カナ",
+                "名カナ",
+                "生年月日",
+                "入園日",
+                "退園日",
+                "在園状態",
+                "クラス名",
+                "家庭ID",
+                "家庭名",
+                "住所",
+                "電話番号",
+            ],
+            [
+                "",
+                "山田",
+                "あおい",
+                "ヤマダ",
+                "アオイ",
+                "2022-01-01",
+                "2025-04-01",
+                "",
+                "在園",
+                "ひよこ組",
+                str(self.family_id),
+                "佐藤家",
+                "",
+                "",
+            ],
         ]
         response = self.client.post(
             "/data-transfers/import/children/preview",
@@ -369,8 +563,38 @@ class DataTransferTests(unittest.TestCase):
             session.commit()
 
         rows = [
-            ["ID", "姓", "名", "姓カナ", "名カナ", "生年月日", "入園日", "退園日", "在園状態", "クラス名", "家庭ID", "家庭名", "住所", "電話番号"],
-            ["", "田中", "さくら", "タナカ", "サクラ", "2021-04-05", "2024-04-01", "", "在園", "ひよこ組", str(self.family_id), "田中家", "", ""],
+            [
+                "ID",
+                "姓",
+                "名",
+                "姓カナ",
+                "名カナ",
+                "生年月日",
+                "入園日",
+                "退園日",
+                "在園状態",
+                "クラス名",
+                "家庭ID",
+                "家庭名",
+                "住所",
+                "電話番号",
+            ],
+            [
+                "",
+                "田中",
+                "さくら",
+                "タナカ",
+                "サクラ",
+                "2021-04-05",
+                "2024-04-01",
+                "",
+                "在園",
+                "ひよこ組",
+                str(self.family_id),
+                "田中家",
+                "",
+                "",
+            ],
         ]
         response = self.client.post(
             "/data-transfers/import/children/preview",
@@ -399,8 +623,38 @@ class DataTransferTests(unittest.TestCase):
             session.commit()
 
         rows = [
-            ["ID", "姓", "名", "姓カナ", "名カナ", "生年月日", "入園日", "退園日", "在園状態", "クラス名", "家庭ID", "家庭名", "住所", "電話番号"],
-            [str(self.child_id), "田中", "さくら", "タナカ", "サクラ", "2021-04-05", "2024-04-01", "", "", "ひよこ組", str(self.family_id), "田中家", "東京都", ""],
+            [
+                "ID",
+                "姓",
+                "名",
+                "姓カナ",
+                "名カナ",
+                "生年月日",
+                "入園日",
+                "退園日",
+                "在園状態",
+                "クラス名",
+                "家庭ID",
+                "家庭名",
+                "住所",
+                "電話番号",
+            ],
+            [
+                str(self.child_id),
+                "田中",
+                "さくら",
+                "タナカ",
+                "サクラ",
+                "2021-04-05",
+                "2024-04-01",
+                "",
+                "",
+                "ひよこ組",
+                str(self.family_id),
+                "田中家",
+                "東京都",
+                "",
+            ],
         ]
         response = self._preview_commit(
             "/data-transfers/import/children/commit",
@@ -439,8 +693,28 @@ class DataTransferTests(unittest.TestCase):
             session.commit()
 
         rows = [
-            ["ID", "保護者ID", "保護者メールアドレス", "園児ID", "園児姓カナ", "園児名カナ", "園児生年月日", "続柄", "主連絡先"],
-            ["", "", "guardian@example.com", "", "タナカ", "サクラ", "2021-04-05", "母", "true"],
+            [
+                "ID",
+                "保護者ID",
+                "保護者メールアドレス",
+                "園児ID",
+                "園児姓カナ",
+                "園児名カナ",
+                "園児生年月日",
+                "続柄",
+                "主連絡先",
+            ],
+            [
+                "",
+                "",
+                "guardian@example.com",
+                "",
+                "タナカ",
+                "サクラ",
+                "2021-04-05",
+                "母",
+                "true",
+            ],
         ]
         response = self.client.post(
             "/data-transfers/import/parent_child_links/preview",
@@ -480,8 +754,28 @@ class DataTransferTests(unittest.TestCase):
             parent_id = parent.id
 
         rows = [
-            ["ID", "保護者ID", "保護者メールアドレス", "園児ID", "園児姓カナ", "園児名カナ", "園児生年月日", "続柄", "主連絡先"],
-            ["", str(parent_id), "guardian@example.com", str(other_child_id), "サトウ", "ミオ", "2022-05-06", "母", "true"],
+            [
+                "ID",
+                "保護者ID",
+                "保護者メールアドレス",
+                "園児ID",
+                "園児姓カナ",
+                "園児名カナ",
+                "園児生年月日",
+                "続柄",
+                "主連絡先",
+            ],
+            [
+                "",
+                str(parent_id),
+                "guardian@example.com",
+                str(other_child_id),
+                "サトウ",
+                "ミオ",
+                "2022-05-06",
+                "母",
+                "true",
+            ],
         ]
         response = self._preview_commit(
             "/data-transfers/import/parent_child_links/commit",
@@ -515,9 +809,12 @@ class DataTransferTests(unittest.TestCase):
         self.assertIn("列名が重複しています", response.text)
 
     def test_preview_cleanup_removes_only_expired_files_and_uses_private_mode(self):
-        with tempfile.TemporaryDirectory() as directory, patch.dict(
-            os.environ,
-            {"HOIKUICT_PREVIEW_DIR": directory},
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.dict(
+                os.environ,
+                {"HOIKUICT_PREVIEW_DIR": directory},
+            ),
         ):
             old_path = Path(directory) / "old.json"
             old_path.write_text("{}", encoding="utf-8")
@@ -534,7 +831,9 @@ class DataTransferTests(unittest.TestCase):
             self.assertFalse(old_path.exists())
             if os.name != "nt":
                 self.assertEqual(stat.S_IMODE(new_path.stat().st_mode), 0o600)
-            filename, content = data_transfers_module._load_preview_file(token, "children")
+            filename, content = data_transfers_module._load_preview_file(
+                token, "children"
+            )
             self.assertEqual(filename, "children.csv")
             self.assertEqual(content, b"sample")
 
@@ -555,6 +854,7 @@ class DataTransferTests(unittest.TestCase):
     def test_xlsx_upload_rejects_oversized_zip_member(self):
         import io
         import zipfile
+
         from data_transfer_service import _read_xlsx_matrix
 
         buf = io.BytesIO()

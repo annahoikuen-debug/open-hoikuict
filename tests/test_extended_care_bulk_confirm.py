@@ -1,4 +1,5 @@
 """延長保育料一括確認 (bulk-confirm) の異常値・0円除外テスト。"""
+
 from __future__ import annotations
 
 from datetime import date, datetime
@@ -6,7 +7,7 @@ from datetime import date, datetime
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine
+from sqlmodel import Session, SQLModel, create_engine
 
 import child_records.models  # noqa: F401
 from auth import Role, StaffUser, get_current_staff_user
@@ -147,9 +148,18 @@ def test_bulk_confirm_skips_zero_amount_and_anomalies() -> None:
             assert data["skipped_count"] == 1
 
         with Session(engine) as session:
-            assert session.get(ExtendedCareCharge, ok_id).status == ExtendedCareChargeStatus.confirmed
-            assert session.get(ExtendedCareCharge, late_id).status == ExtendedCareChargeStatus.draft
-            assert session.get(ExtendedCareCharge, zero_id).status == ExtendedCareChargeStatus.draft
+            assert (
+                session.get(ExtendedCareCharge, ok_id).status
+                == ExtendedCareChargeStatus.confirmed
+            )
+            assert (
+                session.get(ExtendedCareCharge, late_id).status
+                == ExtendedCareChargeStatus.draft
+            )
+            assert (
+                session.get(ExtendedCareCharge, zero_id).status
+                == ExtendedCareChargeStatus.draft
+            )
     finally:
         test_app.dependency_overrides.clear()
         engine.dispose()

@@ -50,12 +50,16 @@ def update_settings(
     return settings
 
 
-def list_closed_days(repo: ShiftRepository, setting_id: int) -> list[ShiftFacilityClosedDays]:
+def list_closed_days(
+    repo: ShiftRepository, setting_id: int
+) -> list[ShiftFacilityClosedDays]:
     from sqlmodel import select
 
     return list(
         repo.session.exec(
-            select(ShiftFacilityClosedDays).where(ShiftFacilityClosedDays.setting_id == setting_id)
+            select(ShiftFacilityClosedDays).where(
+                ShiftFacilityClosedDays.setting_id == setting_id
+            )
         ).all()
     )
 

@@ -3,7 +3,9 @@ from datetime import timedelta
 
 import pytest
 from sqlmodel import Session, select
+from test_guardian_account_sync import pilot as pilot_fixture
 
+import routers.parent_auth as routes
 from local_auth import ACTION_CODE_ALPHABET
 from models import (
     AuthSession,
@@ -11,7 +13,6 @@ from models import (
     ParentAccount,
     ParentMfaPending,
 )
-import routers.parent_auth as routes
 from routers.parent_auth import (
     PARENT_LOGIN_RATE_LIMITER_ACCOUNT,
     PARENT_LOGIN_RATE_LIMITER_IP,
@@ -19,7 +20,6 @@ from routers.parent_auth import (
     PARENT_MFA_SEND_RATE_LIMITER,
     PARENT_MFA_VERIFY_RATE_LIMITER,
 )
-from test_guardian_account_sync import pilot as pilot_fixture
 from tests.auth.test_parent_code_mail import active_account
 from time_utils import utc_now
 

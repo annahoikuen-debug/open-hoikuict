@@ -4,14 +4,14 @@ from uuid import uuid4
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine
+from sqlmodel import Session, SQLModel, create_engine
 
 import child_records.models  # noqa: F401
+import routers.staff_portal as portal_module
 from auth import Role
 from models import User
 from plan_docs.auth_adapter import DEFAULT_NURSERY_REF
 from plan_docs.db_models import PlanReviewNotificationRow
-import routers.staff_portal as portal_module
 from testing_helpers import authenticate_mock_staff, configure_test_environment
 from time_utils import utc_now
 

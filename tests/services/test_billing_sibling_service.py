@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import date
+
 from sqlmodel import Session, SQLModel, create_engine
 
 import child_records.models  # noqa: F401
@@ -120,7 +121,9 @@ def test_billing_sibling_service_and_exemption_integration():
         assert ranks_apr[1]["discount_percentage"] == 50
 
         # 3. 単身在園児の検証
-        solo_eval = calculate_sibling_discount_for_child(session, solo_child.id, "2026-03")
+        solo_eval = calculate_sibling_discount_for_child(
+            session, solo_child.id, "2026-03"
+        )
         assert solo_eval["discount_percentage"] == 0
 
         # 4. apply_child_exemptions との結合動作検証

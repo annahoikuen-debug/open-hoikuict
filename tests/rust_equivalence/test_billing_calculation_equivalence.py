@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import sys
 from datetime import date
-from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP
+from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 import pytest
@@ -57,8 +57,13 @@ class _FakeChild:
     ],
 )
 def test_count_enrolled_days_matches_python(core, enrollment, withdrawal, ps, pe):
-    child = _FakeChild(date.fromisoformat(enrollment), date.fromisoformat(withdrawal) if withdrawal else None)
-    expected = count_enrolled_days(child, date.fromisoformat(ps), date.fromisoformat(pe))
+    child = _FakeChild(
+        date.fromisoformat(enrollment),
+        date.fromisoformat(withdrawal) if withdrawal else None,
+    )
+    expected = count_enrolled_days(
+        child, date.fromisoformat(ps), date.fromisoformat(pe)
+    )
     got = core.billing_count_enrolled_days(enrollment, withdrawal, ps, pe)
     assert got == expected
 
@@ -67,7 +72,9 @@ def test_count_enrolled_days_leap_feb_matches_python(core):
     # うるう年2月（29日）
     child = _FakeChild(date(2024, 2, 10))
     expected = count_enrolled_days(child, date(2024, 2, 1), date(2024, 2, 29))
-    got = core.billing_count_enrolled_days("2024-02-10", None, "2024-02-01", "2024-02-29")
+    got = core.billing_count_enrolled_days(
+        "2024-02-10", None, "2024-02-01", "2024-02-29"
+    )
     assert got == expected == 20
 
 
@@ -94,7 +101,10 @@ def _py_meal_fee(
 
     def _enrolled_days() -> int:
         return count_enrolled_days(
-            _FakeChild(date.fromisoformat(enrollment), date.fromisoformat(withdrawal) if withdrawal else None),
+            _FakeChild(
+                date.fromisoformat(enrollment),
+                date.fromisoformat(withdrawal) if withdrawal else None,
+            ),
             date.fromisoformat(ps),
             date.fromisoformat(pe),
         )
@@ -110,7 +120,9 @@ def _py_meal_fee(
     return apply_proration_rounding(raw, rounding)
 
 
-def _rust_meal_fee(core, monthly_amount, policy, rounding, enrollment, withdrawal, ps, pe) -> int:
+def _rust_meal_fee(
+    core, monthly_amount, policy, rounding, enrollment, withdrawal, ps, pe
+) -> int:
     import json
 
     payload = json.dumps(
@@ -128,7 +140,9 @@ def _rust_meal_fee(core, monthly_amount, policy, rounding, enrollment, withdrawa
     return core.billing_calculate_monthly_fixed_meal_fee_json(payload)
 
 
-@pytest.mark.parametrize("policy", ["none", "manual_adjustment", "daily_by_enrolled_days"])
+@pytest.mark.parametrize(
+    "policy", ["none", "manual_adjustment", "daily_by_enrolled_days"]
+)
 @pytest.mark.parametrize("rounding", ["round", "floor", "ceil"])
 @pytest.mark.parametrize(
     "monthly,enrollment,withdrawal,ps,pe",
@@ -142,21 +156,42 @@ def _rust_meal_fee(core, monthly_amount, policy, rounding, enrollment, withdrawa
         (5500, "2026-05-01", None, "2026-04-01", "2026-04-30"),
     ],
 )
-def test_meal_fee_matches_python(core, monthly, enrollment, withdrawal, ps, pe, policy, rounding):
+def test_meal_fee_matches_python(
+    core, monthly, enrollment, withdrawal, ps, pe, policy, rounding
+):
     if policy == "none" and rounding != "round":
         pytest.skip("none は rounding の影響を受けない（round のみ検証）")
     if policy == "manual_adjustment" and rounding != "round":
         pytest.skip("manual_adjustment は rounding の影響を受けない（round のみ検証）")
     expected = _py_meal_fee(monthly, policy, rounding, enrollment, withdrawal, ps, pe)
-    got = _rust_meal_fee(core, monthly, policy, rounding, enrollment, withdrawal, ps, pe)
+    got = _rust_meal_fee(
+        core, monthly, policy, rounding, enrollment, withdrawal, ps, pe
+    )
     assert got == expected
 
 
 def test_meal_fee_invalid_period_errors_both_sides(core):
     with pytest.raises(ValueError):
-        _py_meal_fee(5500, "daily_by_enrolled_days", "round", "2026-04-01", None, "2026-04-30", "2026-04-01")
+        _py_meal_fee(
+            5500,
+            "daily_by_enrolled_days",
+            "round",
+            "2026-04-01",
+            None,
+            "2026-04-30",
+            "2026-04-01",
+        )
     with pytest.raises(ValueError):
-        _rust_meal_fee(core, 5500, "daily_by_enrolled_days", "round", "2026-04-01", None, "2026-04-30", "2026-04-01")
+        _rust_meal_fee(
+            core,
+            5500,
+            "daily_by_enrolled_days",
+            "round",
+            "2026-04-01",
+            None,
+            "2026-04-30",
+            "2026-04-01",
+        )
 
 
 # ============================================================================
@@ -216,7 +251,7 @@ def test_validate_charge_amount_errors_match_python(core, source, amount, allow_
     # Rust 側は "VALIDATION:" プレフィックス付きで返すので剥がして比較
     rust_body = rust_messages[0]
     if rust_body.startswith("VALIDATION:"):
-        rust_body = rust_body[len("VALIDATION:"):]
+        rust_body = rust_body[len("VALIDATION:") :]
     assert rust_body == py_messages[0]
 
 
@@ -233,11 +268,14 @@ def test_validate_charge_amount_unknown_source_both_sides_reject(core):
 # ============================================================================
 
 
-@pytest.mark.parametrize("rounding,quantize_mode", [
-    ("round", ROUND_HALF_UP),
-    ("floor", ROUND_FLOOR),
-    ("ceil", ROUND_CEILING),
-])
+@pytest.mark.parametrize(
+    "rounding,quantize_mode",
+    [
+        ("round", ROUND_HALF_UP),
+        ("floor", ROUND_FLOOR),
+        ("ceil", ROUND_CEILING),
+    ],
+)
 def test_apply_proration_rounding_matches_python_direct(core, rounding, quantize_mode):
     from decimal import Decimal as D
 

@@ -130,13 +130,23 @@ def create_video(
 
     video_id = extract_youtube_video_id(youtube_url)
     if not video_id:
-        errors.append("有効なYouTubeのURLまたは動画IDを入力してください（例: https://www.youtube.com/watch?v=... または https://youtu.be/...）。")
+        errors.append(
+            "有効なYouTubeのURLまたは動画IDを入力してください（例: https://www.youtube.com/watch?v=... または https://youtu.be/...）。"
+        )
 
-    target_enum = VideoTargetType(target_type) if target_type in VideoTargetType.__members__ else VideoTargetType.all
+    target_enum = (
+        VideoTargetType(target_type)
+        if target_type in VideoTargetType.__members__
+        else VideoTargetType.all
+    )
     if target_enum == VideoTargetType.classroom and not target_classroom_id:
         errors.append("対象クラスを選択してください。")
 
-    status_enum = VideoStatus(status) if status in VideoStatus.__members__ else VideoStatus.published
+    status_enum = (
+        VideoStatus(status)
+        if status in VideoStatus.__members__
+        else VideoStatus.published
+    )
 
     parsed_published_at = _parse_datetime_input(published_at) or utc_now()
     parsed_expires_at = _parse_datetime_input(expires_at)
@@ -172,11 +182,14 @@ def create_video(
         youtube_url=youtube_url.strip(),
         youtube_video_id=video_id,
         target_type=target_enum,
-        target_classroom_id=target_classroom_id if target_enum == VideoTargetType.classroom else None,
+        target_classroom_id=target_classroom_id
+        if target_enum == VideoTargetType.classroom
+        else None,
         status=status_enum,
         published_at=parsed_published_at,
         expires_at=parsed_expires_at,
-        created_by_staff_id=getattr(staff_user, "staff_id", None) or getattr(staff_user, "name", None),
+        created_by_staff_id=getattr(staff_user, "staff_id", None)
+        or getattr(staff_user, "name", None),
         created_at=now,
         updated_at=now,
     )
@@ -265,11 +278,19 @@ def update_video(
     if not new_video_id:
         errors.append("有効なYouTubeのURLまたは動画IDを入力してください。")
 
-    target_enum = VideoTargetType(target_type) if target_type in VideoTargetType.__members__ else VideoTargetType.all
+    target_enum = (
+        VideoTargetType(target_type)
+        if target_type in VideoTargetType.__members__
+        else VideoTargetType.all
+    )
     if target_enum == VideoTargetType.classroom and not target_classroom_id:
         errors.append("対象クラスを選択してください。")
 
-    status_enum = VideoStatus(status) if status in VideoStatus.__members__ else VideoStatus.published
+    status_enum = (
+        VideoStatus(status)
+        if status in VideoStatus.__members__
+        else VideoStatus.published
+    )
 
     parsed_published_at = _parse_datetime_input(published_at) or video.published_at
     parsed_expires_at = _parse_datetime_input(expires_at)
@@ -296,7 +317,9 @@ def update_video(
     video.youtube_url = youtube_url.strip()
     video.youtube_video_id = new_video_id
     video.target_type = target_enum
-    video.target_classroom_id = target_classroom_id if target_enum == VideoTargetType.classroom else None
+    video.target_classroom_id = (
+        target_classroom_id if target_enum == VideoTargetType.classroom else None
+    )
     video.status = status_enum
     video.published_at = parsed_published_at
     video.expires_at = parsed_expires_at

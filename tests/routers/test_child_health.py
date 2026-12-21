@@ -4,9 +4,14 @@ from datetime import date
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel, Session, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine, select
 
-from child_health_service import build_health_check_chart_records, build_growth_deviation_labels
+import routers.child_health as child_health_module
+import routers.children as children_module
+from child_health_service import (
+    build_growth_deviation_labels,
+    build_health_check_chart_records,
+)
 from models import (
     Child,
     ChildAllergy,
@@ -23,8 +28,6 @@ from models import (
     ParentChildLink,
     ParentNotification,
 )
-import routers.child_health as child_health_module
-import routers.children as children_module
 from testing_helpers import authenticate_mock_staff
 
 
@@ -45,8 +48,12 @@ class ChildHealthRouterTests(unittest.TestCase):
             with Session(self.engine) as session:
                 yield session
 
-        self.app.dependency_overrides[child_health_module.get_session] = override_get_session
-        self.app.dependency_overrides[children_module.get_session] = override_get_session
+        self.app.dependency_overrides[child_health_module.get_session] = (
+            override_get_session
+        )
+        self.app.dependency_overrides[children_module.get_session] = (
+            override_get_session
+        )
         self.client = TestClient(self.app)
         authenticate_mock_staff(self.client, can_manage_child_records=True)
 
@@ -85,8 +92,14 @@ class ChildHealthRouterTests(unittest.TestCase):
         self.assertIn("エピペン携帯", response.text)
 
         with Session(self.engine) as session:
-            profile = session.exec(select(ChildHealthProfile).where(ChildHealthProfile.child_id == self.child_id)).first()
-            allergies = session.exec(select(ChildAllergy).where(ChildAllergy.child_id == self.child_id)).all()
+            profile = session.exec(
+                select(ChildHealthProfile).where(
+                    ChildHealthProfile.child_id == self.child_id
+                )
+            ).first()
+            allergies = session.exec(
+                select(ChildAllergy).where(ChildAllergy.child_id == self.child_id)
+            ).all()
 
         self.assertIsNotNone(profile)
         self.assertEqual(profile.medical_history, "エピペン携帯")
@@ -122,7 +135,9 @@ class ChildHealthRouterTests(unittest.TestCase):
         self.assertEqual(response.status_code, 303)
         self.assertIn("notice=created", response.headers["location"])
 
-        page = self.client.get(f"/children/{self.child_id}/health/check-records?range=all")
+        page = self.client.get(
+            f"/children/{self.child_id}/health/check-records?range=all"
+        )
         self.assertEqual(page.status_code, 200)
         self.assertIn("height-chart", page.text)
         self.assertIn("2026-04-01", page.text)
@@ -130,7 +145,11 @@ class ChildHealthRouterTests(unittest.TestCase):
         self.assertIn("14.8", page.text)
 
         with Session(self.engine) as session:
-            record = session.exec(select(HealthCheckRecord).where(HealthCheckRecord.child_id == self.child_id)).first()
+            record = session.exec(
+                select(HealthCheckRecord).where(
+                    HealthCheckRecord.child_id == self.child_id
+                )
+            ).first()
 
         self.assertIsNotNone(record)
         self.assertEqual(record.doctor_name, "園医")
@@ -153,7 +172,9 @@ class ChildHealthRouterTests(unittest.TestCase):
         self.assertIn("発熱", page.text)
         self.assertIn("38.2", page.text)
 
-        page2 = self.client.get(f"/children/{self.child_id}/health/check-records?range=all")
+        page2 = self.client.get(
+            f"/children/{self.child_id}/health/check-records?range=all"
+        )
         self.assertEqual(page2.status_code, 200)
         self.assertIn("発熱", page2.text)
 
@@ -176,7 +197,10 @@ class ChildHealthRouterTests(unittest.TestCase):
         chart_records = build_health_check_chart_records(records, range_key="all")
 
         self.assertEqual(len(chart_records), 2)
-        self.assertEqual({record.check_type for record in chart_records}, {HealthCheckType.entrance, HealthCheckType.periodic})
+        self.assertEqual(
+            {record.check_type for record in chart_records},
+            {HealthCheckType.entrance, HealthCheckType.periodic},
+        )
 
     def test_view_only_cannot_post_health_profile(self):
         response = self.client.post(
@@ -222,7 +246,9 @@ class ChildHealthRouterTests(unittest.TestCase):
         self.assertEqual(response.status_code, 303)
         with Session(self.engine) as session:
             profile = session.exec(
-                select(ChildHealthProfile).where(ChildHealthProfile.child_id == self.child_id)
+                select(ChildHealthProfile).where(
+                    ChildHealthProfile.child_id == self.child_id
+                )
             ).first()
 
         self.assertTrue(profile.has_allergy)
@@ -245,11 +271,15 @@ class ChildHealthRouterTests(unittest.TestCase):
             )
             session.commit()
             allergy = session.exec(
-                select(ChildAllergy)
-                .where(ChildAllergy.child_id == self.child_id, ChildAllergy.allergen_name == "牛乳")
+                select(ChildAllergy).where(
+                    ChildAllergy.child_id == self.child_id,
+                    ChildAllergy.allergen_name == "牛乳",
+                )
             ).first()
 
-        edit_page = self.client.get(f"/children/{self.child_id}/health/allergies?edit={allergy.id}")
+        edit_page = self.client.get(
+            f"/children/{self.child_id}/health/allergies?edit={allergy.id}"
+        )
         self.assertEqual(edit_page.status_code, 200)
         self.assertIn("アレルギーを編集", edit_page.text)
         self.assertIn('value="牛乳"', edit_page.text)
@@ -276,7 +306,10 @@ class ChildHealthRouterTests(unittest.TestCase):
             history = session.exec(
                 select(ChildProfileHistory)
                 .where(ChildProfileHistory.child_id == self.child_id)
-                .order_by(ChildProfileHistory.recorded_at.desc(), ChildProfileHistory.id.desc())
+                .order_by(
+                    ChildProfileHistory.recorded_at.desc(),
+                    ChildProfileHistory.id.desc(),
+                )
             ).first()
 
         self.assertEqual(updated.severity.value, "severe")
@@ -319,8 +352,10 @@ class ChildHealthRouterTests(unittest.TestCase):
         with Session(self.engine) as session:
             child = session.get(Child, self.child_id)
             allergy = session.exec(
-                select(ChildAllergy)
-                .where(ChildAllergy.child_id == self.child_id, ChildAllergy.allergen_name == "牛乳")
+                select(ChildAllergy).where(
+                    ChildAllergy.child_id == self.child_id,
+                    ChildAllergy.allergen_name == "牛乳",
+                )
             ).first()
 
         self.assertIn("牛乳", child.extra_data["allergy"])
@@ -339,7 +374,10 @@ class ChildHealthRouterTests(unittest.TestCase):
             history = session.exec(
                 select(ChildProfileHistory)
                 .where(ChildProfileHistory.child_id == self.child_id)
-                .order_by(ChildProfileHistory.recorded_at.desc(), ChildProfileHistory.id.desc())
+                .order_by(
+                    ChildProfileHistory.recorded_at.desc(),
+                    ChildProfileHistory.id.desc(),
+                )
             ).first()
 
         self.assertFalse(updated.is_active)
@@ -370,7 +408,6 @@ class ChildHealthRouterTests(unittest.TestCase):
         self.assertIn("牛乳を解除", allergy_event_titles)
         self.assertIn("牛乳を再有効化", allergy_event_titles)
         self.assertIn("牛乳", child.extra_data["allergy"])
-
 
     def test_growth_deviation_height_high(self):
         child = Child(
@@ -440,7 +477,6 @@ class ChildHealthRouterTests(unittest.TestCase):
         ]
         labels = build_growth_deviation_labels(child, records)
         self.assertEqual(labels, [])
-
 
     def test_fever_notification_sent_to_guardians(self):
         with Session(self.engine) as session:

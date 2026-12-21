@@ -7,6 +7,7 @@
   tests/snapshots/models_public_names.txt  (214 names)
   tests/snapshots/metadata_schema.json     (123 tables)
 """
+
 from __future__ import annotations
 
 import json
@@ -30,9 +31,9 @@ def test_metadata_schema_is_preserved():
     schema = json.loads(snapshot.read_text(encoding="utf-8"))
     # テスト環境では shift_schedule.db_models など関連パッケージのテーブルも
     # 同一 metadata に登録されるため、スナップショット外のテーブルは除外して比較する。
-    import shift_schedule.db_models  # noqa: F401
     import child_records.models  # noqa: F401
     import plan_docs.db_models  # noqa: F401
+    import shift_schedule.db_models  # noqa: F401
 
     actual = {
         name: sorted(c.name for c in table.columns)

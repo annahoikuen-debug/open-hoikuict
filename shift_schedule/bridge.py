@@ -11,20 +11,20 @@ import json
 from datetime import date, time
 from typing import Any
 
-from sqlmodel import Session, col, select
-
-from rust_core_bridge import get_core as _get_rust_core
 from shiftai.domain import (
     AgeClass,
     ChildPlan,
     Contract,
     EmploymentType,
-    FacilitySettings as ShiftaiFacilitySettings,
     Role,
     StaffMember,
     StaffPreferences,
     Unavailability,
 )
+from shiftai.domain import (
+    FacilitySettings as ShiftaiFacilitySettings,
+)
+from sqlmodel import Session, col, select
 
 from models import (
     AttendanceRecord,
@@ -36,6 +36,7 @@ from models import (
     ChildStatus,
     User,
 )
+from rust_core_bridge import get_core as _get_rust_core
 
 from .db_models import (
     ChildPlannedArrivalDefaults,
@@ -144,7 +145,10 @@ def build_child_plan(
     elif verif_status in ("private_absent", "sick_absent"):
         absent = True
     else:
-        absent = bool(attendance_record is not None and getattr(attendance_record, "is_absent", False))
+        absent = bool(
+            attendance_record is not None
+            and getattr(attendance_record, "is_absent", False)
+        )
 
     return ChildPlan(
         child_id=str(child.id),
@@ -182,6 +186,7 @@ def build_staff_preferences(
 
     # 有給承認データを希望休として自動統合
     from models import StaffPaidLeaveRequest
+
     approved_paid_leaves = session.exec(
         select(StaffPaidLeaveRequest).where(
             StaffPaidLeaveRequest.staff_user_id == user.id,
@@ -208,12 +213,22 @@ def build_staff_preferences(
 
     # シフト希望（早番・遅番避け）の反映
     pref_row = session.exec(
-        select(StaffShiftPreferences).where(StaffShiftPreferences.staff_user_id.in_(uids))
+        select(StaffShiftPreferences).where(
+            StaffShiftPreferences.staff_user_id.in_(uids)
+        )
     ).first()
     avoid_early = pref_row.avoid_early if pref_row else False
     avoid_late = pref_row.avoid_late if pref_row else False
-    max_early = pref_row.max_early_shifts if pref_row and pref_row.max_early_shifts is not None else 4
-    max_late = pref_row.max_late_shifts if pref_row and pref_row.max_late_shifts is not None else 4
+    max_early = (
+        pref_row.max_early_shifts
+        if pref_row and pref_row.max_early_shifts is not None
+        else 4
+    )
+    max_late = (
+        pref_row.max_late_shifts
+        if pref_row and pref_row.max_late_shifts is not None
+        else 4
+    )
 
     return StaffPreferences(
         unavailable=unavail_list,
@@ -245,11 +260,15 @@ def build_staff_member(
     roles = tuple(Role(q.role) for q in qualifications)
 
     contract = session.exec(
-        select(StaffContracts).where(
+        select(StaffContracts)
+        .where(
             col(StaffContracts.staff_user_id).in_(uids),
             (col(StaffContracts.effective_to).is_(None))
             | (col(StaffContracts.effective_to) >= date.today()),
-        ).order_by(col(StaffContracts.effective_from).desc(), col(StaffContracts.id).desc())
+        )
+        .order_by(
+            col(StaffContracts.effective_from).desc(), col(StaffContracts.id).desc()
+        )
     ).first()
     if contract is None:
         return None
@@ -266,8 +285,12 @@ def build_staff_member(
             max_monthly_hours=contract.max_monthly_hours or 200.0,
             max_weekly_days=contract.max_weekly_days or 5,
             max_consecutive_days=contract.max_consecutive_days or 5,
-            earliest_start=time.fromisoformat(contract.earliest_start) if contract.earliest_start else time(6, 0),
-            latest_end=time.fromisoformat(contract.latest_end) if contract.latest_end else time(22, 0),
+            earliest_start=time.fromisoformat(contract.earliest_start)
+            if contract.earliest_start
+            else time(6, 0),
+            latest_end=time.fromisoformat(contract.latest_end)
+            if contract.latest_end
+            else time(22, 0),
             can_work_holiday=contract.can_work_holiday,
             overtime_allowed=contract.overtime_allowed,
             has_36_agreement=contract.has_36_agreement,
@@ -286,8 +309,16 @@ def build_facility_settings(
     if settings is None:
         return None
 
-    open_t = time.fromisoformat(settings.day_open) if isinstance(settings.day_open, str) else settings.day_open
-    close_t = time.fromisoformat(settings.day_close) if isinstance(settings.day_close, str) else settings.day_close
+    open_t = (
+        time.fromisoformat(settings.day_open)
+        if isinstance(settings.day_open, str)
+        else settings.day_open
+    )
+    close_t = (
+        time.fromisoformat(settings.day_close)
+        if isinstance(settings.day_close, str)
+        else settings.day_close
+    )
 
     return ShiftaiFacilitySettings(
         day_open=open_t,

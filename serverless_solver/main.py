@@ -30,7 +30,11 @@ app = FastAPI(
 
 # サーバー間通信前提のため、明示指定されたオリジンのみ許可し資格情報共有は行わない
 _cors_raw = os.getenv("SERVERLESS_CORS_ORIGINS", "")
-_cors_origins = [o.strip().rstrip("/") for o in _cors_raw.split(",") if o.strip() and o.strip() != "*"]
+_cors_origins = [
+    o.strip().rstrip("/")
+    for o in _cors_raw.split(",")
+    if o.strip() and o.strip() != "*"
+]
 if _cors_origins:
     app.add_middleware(
         CORSMiddleware,
@@ -44,7 +48,9 @@ if _cors_origins:
 def _require_solver_auth(request: Request) -> None:
     """Bearer トークン検証（本番時は必須、トークン未設定の開発/テスト環境のみスキップ可）。"""
     expected = (os.getenv("HOIKUICT_SERVERLESS_SOLVER_TOKEN") or "").strip()
-    is_prod = (os.getenv("HOIKUICT_ENV") or "production").strip().lower() == "production"
+    is_prod = (
+        os.getenv("HOIKUICT_ENV") or "production"
+    ).strip().lower() == "production"
     auth_header = request.headers.get("authorization", "")
 
     if expected:
@@ -89,10 +95,16 @@ def solve_shift_endpoint(request: ShiftSolveRequest) -> ShiftSolveResponse:
 
     DB接続を持たず、渡されたJSONリクエストのみから高速計算を行い、結果JSONを返却します。
     """
-    logger.info("リクエスト受信: facility_id=%s, month=%s", request.facility_id, request.target_month)
+    logger.info(
+        "リクエスト受信: facility_id=%s, month=%s",
+        request.facility_id,
+        request.target_month,
+    )
     try:
         response = execute_solve(request)
-        logger.info("求解完了: status=%s, elapsed=%.3fs", response.status, response.elapsed_sec)
+        logger.info(
+            "求解完了: status=%s, elapsed=%.3fs", response.status, response.elapsed_sec
+        )
         return response
     except Exception:
         logger.exception("エンドポイント内部エラー")

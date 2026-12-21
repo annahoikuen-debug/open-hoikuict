@@ -1,6 +1,7 @@
 """共通楽観的ロックユーティリティのテスト。"""
 
 import pytest
+
 from common.optimistic_lock import _validate_sql_identifier
 
 

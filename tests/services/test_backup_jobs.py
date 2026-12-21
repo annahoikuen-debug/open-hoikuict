@@ -9,6 +9,7 @@ from unittest.mock import patch
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+import routers.backups as backups_router_module
 from auth import Role, StaffUser
 from backup_jobs import (
     BackupJobConflict,
@@ -20,7 +21,6 @@ from backup_jobs import (
     write_worker_heartbeat,
 )
 from backup_schedule import load_backup_schedule
-import routers.backups as backups_router_module
 from scripts.backup_worker import BackupWorkerSettings, process_next_backup
 
 
@@ -72,12 +72,26 @@ class BackupJobStoreTests(unittest.TestCase):
         )
 
     def test_retry_retains_failed_job_and_schedule_slot(self) -> None:
-        original = enqueue_backup(requested_by_id=None, requested_by_name="定期実行", trigger="scheduled",
-                                  scheduled_slot="daily:2026-09-15:02:00", control_dir=self.control_dir)
+        original = enqueue_backup(
+            requested_by_id=None,
+            requested_by_name="定期実行",
+            trigger="scheduled",
+            scheduled_slot="daily:2026-09-15:02:00",
+            control_dir=self.control_dir,
+        )
         running = claim_next_backup(self.control_dir)
-        finish_backup_job(running, status="failed", error="synthetic failure", control_dir=self.control_dir)
-        retry = enqueue_backup(requested_by_id=None, requested_by_name="管理者", retry_of=original["job_id"],
-                               control_dir=self.control_dir)
+        finish_backup_job(
+            running,
+            status="failed",
+            error="synthetic failure",
+            control_dir=self.control_dir,
+        )
+        retry = enqueue_backup(
+            requested_by_id=None,
+            requested_by_name="管理者",
+            retry_of=original["job_id"],
+            control_dir=self.control_dir,
+        )
         self.assertNotEqual(retry["job_id"], original["job_id"])
         self.assertEqual(retry["retry_of"], original["job_id"])
         self.assertEqual(retry["retry_scheduled_slot"], original["scheduled_slot"])
@@ -112,6 +126,7 @@ class BackupWorkerTests(unittest.TestCase):
         self.main_db = self.data / "hoikuict.db"
         self.facility_db = self.data / "facility.sqlite"
         from test_backup_support import full_databases
+
         full_databases(self.main_db, self.facility_db)
 
     def tearDown(self) -> None:
@@ -134,7 +149,8 @@ class BackupWorkerTests(unittest.TestCase):
             compose_sha256="c" * 64,
             environment="test",
             cloudflared_image="cloudflared@sha256:" + "d" * 64,
-            recovery_kit_ref="test-kit", baseline_ref="test-baseline",
+            recovery_kit_ref="test-kit",
+            baseline_ref="test-baseline",
         )
 
         self.assertTrue(process_next_backup(settings))
@@ -163,9 +179,9 @@ class BackupRouterTests(unittest.TestCase):
         self.temporary_directory.cleanup()
 
     def _authenticate(self, role: Role) -> None:
-        self.app.dependency_overrides[
-            backups_router_module.get_current_staff_user
-        ] = lambda: StaffUser(role=role, name="管理者")
+        self.app.dependency_overrides[backups_router_module.get_current_staff_user] = (
+            lambda: StaffUser(role=role, name="管理者")
+        )
 
     def test_admin_can_open_page_and_enqueue_backup(self) -> None:
         self._authenticate(Role.ADMIN)

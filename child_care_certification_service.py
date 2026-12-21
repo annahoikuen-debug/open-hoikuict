@@ -19,13 +19,18 @@ from rust_core_bridge import get_core as _get_rust_core
 from time_utils import local_today, utc_now
 
 
-def list_certifications(session: Session, child_id: int) -> list[ChildCareCertification]:
+def list_certifications(
+    session: Session, child_id: int
+) -> list[ChildCareCertification]:
     return list(
         session.exec(
             select(ChildCareCertification)
             .options(selectinload(ChildCareCertification.reasons))
             .where(ChildCareCertification.child_id == child_id)
-            .order_by(ChildCareCertification.effective_from.desc(), ChildCareCertification.id.desc())
+            .order_by(
+                ChildCareCertification.effective_from.desc(),
+                ChildCareCertification.id.desc(),
+            )
         ).all()
     )
 
@@ -62,7 +67,10 @@ def effective_certification(
                     ChildCareCertification.is_active == True,  # noqa: E712
                     ChildCareCertification.effective_from <= target_date,
                 )
-                .order_by(ChildCareCertification.effective_from.desc(), ChildCareCertification.id.desc())
+                .order_by(
+                    ChildCareCertification.effective_from.desc(),
+                    ChildCareCertification.id.desc(),
+                )
             ).all()
             payload = {
                 "certifications": _to_rust_certification_records(items),
@@ -73,6 +81,7 @@ def effective_certification(
             )
             if isinstance(result, str):
                 import json as _json
+
                 result = _json.loads(result)
             matched_id = result.get("matchedId")
             is_ambiguous = result.get("isAmbiguous", False)
@@ -96,9 +105,16 @@ def effective_certification(
             ChildCareCertification.is_active == True,  # noqa: E712
             ChildCareCertification.effective_from <= target_date,
         )
-        .order_by(ChildCareCertification.effective_from.desc(), ChildCareCertification.id.desc())
+        .order_by(
+            ChildCareCertification.effective_from.desc(),
+            ChildCareCertification.id.desc(),
+        )
     ).all()
-    matches = [item for item in items if item.effective_to is None or item.effective_to >= target_date]
+    matches = [
+        item
+        for item in items
+        if item.effective_to is None or item.effective_to >= target_date
+    ]
     return matches[0] if len(matches) == 1 else None
 
 
@@ -108,7 +124,9 @@ def _to_rust_guardian_reasons(
     out: list[dict[str, object]] = []
     for row in guardian_reasons:
         reason = row.get("reason")
-        reason_str = reason.value if isinstance(reason, CareNeedReason) else str(reason or "")
+        reason_str = (
+            reason.value if isinstance(reason, CareNeedReason) else str(reason or "")
+        )
         out.append(
             {
                 "guardianOrder": int(row.get("guardian_order") or 0),
@@ -129,13 +147,19 @@ def _py_validate_certification(
 ) -> list[str]:
     """validate_certification の Python 側純粋再現（DB非依存バリデーション部分）。"""
     errors: list[str] = []
-    category = care_time_category.value if isinstance(care_time_category, CareTimeCategory) else str(care_time_category)
+    category = (
+        care_time_category.value
+        if isinstance(care_time_category, CareTimeCategory)
+        else str(care_time_category)
+    )
     if category not in ("standard", "short"):
         errors.append("保育必要量を選択してください。")
     if effective_to is not None and effective_to < effective_from:
         errors.append("適用終了日は適用開始日以降にしてください。")
     if not guardian_reasons:
-        errors.append("少なくとも1人の保護者について、保育を必要とする事由を選択してください。")
+        errors.append(
+            "少なくとも1人の保護者について、保育を必要とする事由を選択してください。"
+        )
 
     seen_orders: set[int] = set()
     for idx, row in enumerate(guardian_reasons):
@@ -146,7 +170,9 @@ def _py_validate_certification(
             continue
         seen_orders.add(guardian_order)
         reason = row.get("reason")
-        reason_str = reason.value if isinstance(reason, CareNeedReason) else str(reason or "")
+        reason_str = (
+            reason.value if isinstance(reason, CareNeedReason) else str(reason or "")
+        )
         valid_reasons = {
             "employment",
             "pregnancy_childbirth",
@@ -161,7 +187,10 @@ def _py_validate_certification(
         }
         if reason_str not in valid_reasons:
             errors.append(f"保護者{guardian_no}の事由を選択してください。")
-        if reason_str == "other_municipal" and not str(row.get("other_reason_detail") or "").strip():
+        if (
+            reason_str == "other_municipal"
+            and not str(row.get("other_reason_detail") or "").strip()
+        ):
             errors.append(f"保護者{guardian_no}のその他事由を入力してください。")
     return errors
 
@@ -182,16 +211,20 @@ def validate_certification(
         try:
             payload = {
                 "careTimeCategory": (
-                    care_time_category.value if isinstance(care_time_category, CareTimeCategory)
+                    care_time_category.value
+                    if isinstance(care_time_category, CareTimeCategory)
                     else str(care_time_category)
                 ),
                 "effectiveFrom": effective_from.isoformat(),
                 "effectiveTo": effective_to.isoformat() if effective_to else None,
                 "guardianReasons": _to_rust_guardian_reasons(guardian_reasons),
             }
-            result = core.certification_validate_spec_json(json.dumps(payload, ensure_ascii=False))
+            result = core.certification_validate_spec_json(
+                json.dumps(payload, ensure_ascii=False)
+            )
             if isinstance(result, str):
                 import json as _json
+
                 result = _json.loads(result)
             rust_errors = list(result.get("errors", []))
             if not result.get("is_valid", True) and rust_errors:
@@ -221,7 +254,9 @@ def validate_certification(
     for item in existing:
         if certification_id is not None and item.id == certification_id:
             continue
-        if _periods_overlap(effective_from, effective_to, item.effective_from, item.effective_to):
+        if _periods_overlap(
+            effective_from, effective_to, item.effective_from, item.effective_to
+        ):
             errors.append("既存の保育認定と適用期間が重複しています。")
             break
     return errors
@@ -260,10 +295,15 @@ def create_certification(
             ChildCareNeedReason(
                 certification_id=certification.id,
                 guardian_order=int(row["guardian_order"]),
-                guardian_name_snapshot=str(row.get("guardian_name_snapshot") or "").strip(),
-                relationship_snapshot=str(row.get("relationship_snapshot") or "").strip(),
+                guardian_name_snapshot=str(
+                    row.get("guardian_name_snapshot") or ""
+                ).strip(),
+                relationship_snapshot=str(
+                    row.get("relationship_snapshot") or ""
+                ).strip(),
                 reason=row["reason"],
-                other_reason_detail=str(row.get("other_reason_detail") or "").strip() or None,
+                other_reason_detail=str(row.get("other_reason_detail") or "").strip()
+                or None,
             )
         )
     session.flush()
@@ -336,21 +376,27 @@ def certification_snapshot(
                 "guardian_order": int(row.get("guardian_order") or 0),
                 "guardian_name_snapshot": str(row.get("guardian_name_snapshot") or ""),
                 "relationship_snapshot": str(row.get("relationship_snapshot") or ""),
-                "reason": reason.value if isinstance(reason, CareNeedReason) else str(reason or ""),
+                "reason": reason.value
+                if isinstance(reason, CareNeedReason)
+                else str(reason or ""),
                 "other_reason_detail": str(row.get("other_reason_detail") or ""),
             }
         )
     return {
         "care_time_category": certification.care_time_category.value,
         "effective_from": certification.effective_from.isoformat(),
-        "effective_to": certification.effective_to.isoformat() if certification.effective_to else "",
+        "effective_to": certification.effective_to.isoformat()
+        if certification.effective_to
+        else "",
         "internal_note": certification.internal_note or "",
         "is_active": certification.is_active,
         "reasons": normalized_reasons,
     }
 
 
-def current_certification(session: Session, child_id: int) -> Optional[ChildCareCertification]:
+def current_certification(
+    session: Session, child_id: int
+) -> Optional[ChildCareCertification]:
     return effective_certification(session, child_id, local_today())
 
 

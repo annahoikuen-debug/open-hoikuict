@@ -12,18 +12,24 @@ from typing import Iterable, Optional
 from xml.etree import ElementTree as ET
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from rust_core_bridge import get_core as _get_rust_core
-
 from sqlalchemy import text as sql_text
 from sqlalchemy.orm import selectinload
 from sqlmodel import Session, select
 
-from common.csv_utils import sanitize_csv_cell
-from family_support import apply_family_shared_data, sync_family_to_children, sync_parent_child_links
-from family_csv import GUARDIAN_HEADERS, family_csv_values, plan_family, preview_family_changes
-from import_state import ledger_state, state_revision, audit_changes
-from staff_csv import STAFF_HEADERS, plan_staff
 from child_csv import child_import_changes
+from common.csv_utils import sanitize_csv_cell
+from family_csv import (
+    GUARDIAN_HEADERS,
+    family_csv_values,
+    plan_family,
+    preview_family_changes,
+)
+from family_support import (
+    apply_family_shared_data,
+    sync_family_to_children,
+    sync_parent_child_links,
+)
+from import_state import audit_changes, ledger_state, state_revision
 from models import (
     Child,
     ChildSex,
@@ -36,6 +42,8 @@ from models import (
     ParentChildLink,
     User,
 )
+from rust_core_bridge import get_core as _get_rust_core
+from staff_csv import STAFF_HEADERS, plan_staff
 from time_utils import utc_now
 
 
@@ -91,11 +99,18 @@ class ImportPreviewResult:
 
     @property
     def can_commit(self) -> bool:
-        return not self.errors and self.total_rows > 0 and self.preview_token is not None and not self.recheck_required
+        return (
+            not self.errors
+            and self.total_rows > 0
+            and self.preview_token is not None
+            and not self.recheck_required
+        )
 
 
 DATASETS: dict[str, DatasetDefinition] = {
-    "staff_users": DatasetDefinition(id="staff_users", label="職員", sheet_name="staff_users", headers=STAFF_HEADERS),
+    "staff_users": DatasetDefinition(
+        id="staff_users", label="職員", sheet_name="staff_users", headers=STAFF_HEADERS
+    ),
     "classrooms": DatasetDefinition(
         id="classrooms",
         label="クラス",
@@ -214,7 +229,9 @@ def build_csv_content(rows: list[list[str]]) -> bytes:
     core = _get_rust_core()
     if core is not None and hasattr(core, "tabular_build_csv_bytes"):
         try:
-            return base64.b64decode(core.tabular_build_csv_bytes(json.dumps(rows, ensure_ascii=False)))
+            return base64.b64decode(
+                core.tabular_build_csv_bytes(json.dumps(rows, ensure_ascii=False))
+            )
         except Exception:
             pass  # Python フォールバックへ
     buffer = StringIO(newline="")
@@ -249,7 +266,9 @@ def build_xlsx_content(rows: list[list[str]], sheet_name: str) -> bytes:
     if core is not None and hasattr(core, "tabular_build_xlsx_bytes"):
         try:
             return base64.b64decode(
-                core.tabular_build_xlsx_bytes(json.dumps(rows, ensure_ascii=False), sheet_name)
+                core.tabular_build_xlsx_bytes(
+                    json.dumps(rows, ensure_ascii=False), sheet_name
+                )
             )
         except Exception:
             pass  # Python フォールバックへ
@@ -273,7 +292,7 @@ def build_xlsx_content(rows: list[list[str]], sheet_name: str) -> bytes:
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
         "<sheetData>"
-        f'{"".join(row_xml_parts)}'
+        f"{''.join(row_xml_parts)}"
         "</sheetData>"
         "</worksheet>"
     )
@@ -323,11 +342,27 @@ def build_xlsx_content(rows: list[list[str]], sheet_name: str) -> bytes:
     return buffer.getvalue()
 
 
-def export_rows(session: Session, dataset: str, *, classroom_id: str = "", status: str = "", archive_scope: str = "active") -> list[list[str]]:
+def export_rows(
+    session: Session,
+    dataset: str,
+    *,
+    classroom_id: str = "",
+    status: str = "",
+    archive_scope: str = "active",
+) -> list[list[str]]:
     definition = get_dataset(dataset)
     rows = [list(definition.all_headers)]
     if dataset == "staff_users":
-        rows.extend([[str(u.id), u.display_name, u.email, str(u.staff_sort_order)] for u in session.exec(select(User).where(User.is_active == True).order_by(User.staff_sort_order, User.id)).all()])
+        rows.extend(
+            [
+                [str(u.id), u.display_name, u.email, str(u.staff_sort_order)]
+                for u in session.exec(
+                    select(User)
+                    .where(User.is_active == True)
+                    .order_by(User.staff_sort_order, User.id)
+                ).all()
+            ]
+        )
     elif dataset == "classrooms":
         rows.extend(_export_classrooms(session))
     elif dataset == "families":
@@ -337,7 +372,11 @@ def export_rows(session: Session, dataset: str, *, classroom_id: str = "", statu
     elif dataset == "parent_accounts":
         rows.extend(_export_parent_accounts(session, status=status))
     elif dataset == "parent_child_links":
-        rows.extend(_export_parent_child_links(session, classroom_id=classroom_id, status=status))
+        rows.extend(
+            _export_parent_child_links(
+                session, classroom_id=classroom_id, status=status
+            )
+        )
     return rows
 
 
@@ -350,28 +389,53 @@ def _text(value: object) -> str:
 
 
 def _export_classrooms(session: Session) -> list[list[str]]:
-    classrooms = session.exec(select(Classroom).order_by(Classroom.display_order, Classroom.id)).all()
-    return [[_text(item.id), item.name, _text(item.display_order)] for item in classrooms]
+    classrooms = session.exec(
+        select(Classroom).order_by(Classroom.display_order, Classroom.id)
+    ).all()
+    return [
+        [_text(item.id), item.name, _text(item.display_order)] for item in classrooms
+    ]
 
 
-def _export_families(session: Session, *, archive_scope: str = "active") -> list[list[str]]:
+def _export_families(
+    session: Session, *, archive_scope: str = "active"
+) -> list[list[str]]:
     if archive_scope not in {"active", "archived", "all"}:
         raise ValueError("家庭の出力範囲が不正です。")
     statement = select(Family).order_by(Family.family_name, Family.id)
     if archive_scope != "all":
-        statement = statement.where(Family.archived_at.is_not(None) if archive_scope == "archived" else Family.archived_at.is_(None))
+        statement = statement.where(
+            Family.archived_at.is_not(None)
+            if archive_scope == "archived"
+            else Family.archived_at.is_(None)
+        )
     families = session.exec(statement).all()
-    return [[_text(item.id), item.family_name, _text(item.home_address), _text(item.home_phone), *family_csv_values(item)] for item in families]
+    return [
+        [
+            _text(item.id),
+            item.family_name,
+            _text(item.home_address),
+            _text(item.home_phone),
+            *family_csv_values(item),
+        ]
+        for item in families
+    ]
 
 
-def _export_children(session: Session, *, classroom_id: str = "", status: str = "") -> list[list[str]]:
-    stmt = select(Child).options(selectinload(Child.classroom), selectinload(Child.family))
+def _export_children(
+    session: Session, *, classroom_id: str = "", status: str = ""
+) -> list[list[str]]:
+    stmt = select(Child).options(
+        selectinload(Child.classroom), selectinload(Child.family)
+    )
     if classroom_id and classroom_id.isdigit():
         stmt = stmt.where(Child.classroom_id == int(classroom_id))
     normalized_status = _parse_child_status_value(status)
     if normalized_status is not None:
         stmt = stmt.where(Child.status == normalized_status)
-    children = session.exec(stmt.order_by(Child.last_name_kana, Child.first_name_kana, Child.id)).all()
+    children = session.exec(
+        stmt.order_by(Child.last_name_kana, Child.first_name_kana, Child.id)
+    ).all()
     return [
         [
             _text(child.id),
@@ -401,7 +465,9 @@ def _export_parent_accounts(session: Session, *, status: str = "") -> list[list[
     normalized_status = _parse_parent_status_value(status)
     if normalized_status is not None:
         stmt = stmt.where(ParentAccount.status == normalized_status)
-    accounts = session.exec(stmt.order_by(ParentAccount.display_name, ParentAccount.id)).all()
+    accounts = session.exec(
+        stmt.order_by(ParentAccount.display_name, ParentAccount.id)
+    ).all()
     return [
         [
             _text(account.id),
@@ -422,10 +488,15 @@ def _export_parent_accounts(session: Session, *, status: str = "") -> list[list[
     ]
 
 
-def _export_parent_child_links(session: Session, *, classroom_id: str = "", status: str = "") -> list[list[str]]:
+def _export_parent_child_links(
+    session: Session, *, classroom_id: str = "", status: str = ""
+) -> list[list[str]]:
     links = session.exec(
         select(ParentChildLink)
-        .options(selectinload(ParentChildLink.parent_account), selectinload(ParentChildLink.child))
+        .options(
+            selectinload(ParentChildLink.parent_account),
+            selectinload(ParentChildLink.child),
+        )
         .order_by(ParentChildLink.parent_account_id, ParentChildLink.child_id)
     ).all()
     normalized_status = _parse_child_status_value(status)
@@ -435,7 +506,11 @@ def _export_parent_child_links(session: Session, *, classroom_id: str = "", stat
         parent = link.parent_account
         if not child or not parent:
             continue
-        if classroom_id and classroom_id.isdigit() and child.classroom_id != int(classroom_id):
+        if (
+            classroom_id
+            and classroom_id.isdigit()
+            and child.classroom_id != int(classroom_id)
+        ):
             continue
         if normalized_status is not None and child.status != normalized_status:
             continue
@@ -466,40 +541,80 @@ def parse_import_file(dataset: str, filename: str, content: bytes) -> ParsedImpo
         else:
             return ParsedImportRows(
                 rows=[],
-                errors=[TransferMessage(1, "ファイル", filename, "CSV または Excel ファイルを選択してください。")],
+                errors=[
+                    TransferMessage(
+                        1,
+                        "ファイル",
+                        filename,
+                        "CSV または Excel ファイルを選択してください。",
+                    )
+                ],
             )
     except ValueError as exc:
-        return ParsedImportRows(rows=[], errors=[TransferMessage(1, "ファイル", filename, str(exc))])
+        return ParsedImportRows(
+            rows=[], errors=[TransferMessage(1, "ファイル", filename, str(exc))]
+        )
 
     if not matrix:
-        return ParsedImportRows(rows=[], errors=[TransferMessage(1, "ファイル", filename, "ファイルにデータがありません。")])
+        return ParsedImportRows(
+            rows=[],
+            errors=[
+                TransferMessage(
+                    1, "ファイル", filename, "ファイルにデータがありません。"
+                )
+            ],
+        )
 
     headers = [_normalize_header(item) for item in matrix[0]]
     errors: list[TransferMessage] = []
-    duplicate_headers = sorted({header for header in headers if header and headers.count(header) > 1})
+    duplicate_headers = sorted(
+        {header for header in headers if header and headers.count(header) > 1}
+    )
     for header in duplicate_headers:
         errors.append(TransferMessage(1, header, "", "列名が重複しています。"))
     for expected_header in definition.headers:
         if expected_header not in headers:
-            errors.append(TransferMessage(1, expected_header, "", "必須列がありません。"))
+            errors.append(
+                TransferMessage(1, expected_header, "", "必須列がありません。")
+            )
     if errors:
         return ParsedImportRows(rows=[], errors=errors)
 
     rows: list[tuple[int, dict[str, str]]] = []
     skipped_count = 0
     for row_number, raw_row in enumerate(matrix[1:], start=2):
-        values = {header: _normalize_cell(raw_row[index] if index < len(raw_row) else "") for index, header in enumerate(headers)}
-        expected_values = {header: values.get(header, "") for header in definition.all_headers}
+        values = {
+            header: _normalize_cell(raw_row[index] if index < len(raw_row) else "")
+            for index, header in enumerate(headers)
+        }
+        expected_values = {
+            header: values.get(header, "") for header in definition.all_headers
+        }
         if not any(expected_values.values()):
             skipped_count += 1
             continue
         rows.append((row_number, expected_values))
 
-    return ParsedImportRows(rows=rows, skipped_count=skipped_count, errors=[],
-        warnings=[TransferMessage(1, header, "", "未対応の列は取り込みません。") for header in headers if header and header not in definition.all_headers])
+    return ParsedImportRows(
+        rows=rows,
+        skipped_count=skipped_count,
+        errors=[],
+        warnings=[
+            TransferMessage(1, header, "", "未対応の列は取り込みません。")
+            for header in headers
+            if header and header not in definition.all_headers
+        ],
+    )
 
 
-def preview_import(session: Session, dataset: str, filename: str, content: bytes, *, excluded_rows: list[int] | None = None) -> ImportPreviewResult:
+def preview_import(
+    session: Session,
+    dataset: str,
+    filename: str,
+    content: bytes,
+    *,
+    excluded_rows: list[int] | None = None,
+) -> ImportPreviewResult:
     definition = get_dataset(dataset)
     parsed = parse_import_file(dataset, filename, content)
     result = ImportPreviewResult(
@@ -516,12 +631,26 @@ def preview_import(session: Session, dataset: str, filename: str, content: bytes
         return result
 
     excluded = set(excluded_rows or [])
-    if any(type(n) is not int for n in excluded) or (excluded and dataset != "families") or not excluded <= {n for n, _ in parsed.rows}:
-        result.errors.append(TransferMessage(0, "除外行", "", "対象行の指定が不正です。もう一度事前検証してください。"))
+    if (
+        any(type(n) is not int for n in excluded)
+        or (excluded and dataset != "families")
+        or not excluded <= {n for n, _ in parsed.rows}
+    ):
+        result.errors.append(
+            TransferMessage(
+                0,
+                "除外行",
+                "",
+                "対象行の指定が不正です。もう一度事前検証してください。",
+            )
+        )
         return result
     result.excluded_rows = sorted(excluded)
     if dataset == "families":
-        result.source_rows = [{"row": n, "id": row.get("ID", ""), "name": row.get("家庭名", "")} for n, row in parsed.rows]
+        result.source_rows = [
+            {"row": n, "id": row.get("ID", ""), "name": row.get("家庭名", "")}
+            for n, row in parsed.rows
+        ]
     rows = [(n, row) for n, row in parsed.rows if n not in excluded]
     result.total_rows = len(rows)
     result.skipped_count += len(excluded)
@@ -529,21 +658,51 @@ def preview_import(session: Session, dataset: str, filename: str, content: bytes
     return result
 
 
-def commit_import(session: Session, dataset: str, filename: str, content: bytes, *, actor_name: str, expected_revision: str | None = None, actor_id: str | None = None, excluded_rows: list[int] | None = None) -> ImportPreviewResult:
-    from child_profile_history import build_child_profile_snapshot, record_child_profile_history
+def commit_import(
+    session: Session,
+    dataset: str,
+    filename: str,
+    content: bytes,
+    *,
+    actor_name: str,
+    expected_revision: str | None = None,
+    actor_id: str | None = None,
+    excluded_rows: list[int] | None = None,
+) -> ImportPreviewResult:
+    from child_profile_history import (
+        build_child_profile_snapshot,
+        record_child_profile_history,
+    )
 
     # End the read transaction, then hold the writer lock through validation and commit.
     session.rollback()
     if session.get_bind().dialect.name != "sqlite":
-        return ImportPreviewResult(dataset=dataset, dataset_label=get_dataset(dataset).label, filename=filename,
-            errors=[TransferMessage(0, "構成", "", "CSVの確定は現在SQLite構成に対応しています。")])
+        return ImportPreviewResult(
+            dataset=dataset,
+            dataset_label=get_dataset(dataset).label,
+            filename=filename,
+            errors=[
+                TransferMessage(
+                    0, "構成", "", "CSVの確定は現在SQLite構成に対応しています。"
+                )
+            ],
+        )
     try:
         session.execute(sql_text("BEGIN IMMEDIATE"))
         before = ledger_state(session)
-        result = preview_import(session, dataset, filename, content, excluded_rows=excluded_rows)
+        result = preview_import(
+            session, dataset, filename, content, excluded_rows=excluded_rows
+        )
         result.actor_id = actor_id
         if expected_revision and expected_revision != state_revision(before):
-            result.errors.append(TransferMessage(0, "台帳", "", "事前確認後に台帳が更新されました。もう一度ファイルを事前検証してください。"))
+            result.errors.append(
+                TransferMessage(
+                    0,
+                    "台帳",
+                    "",
+                    "事前確認後に台帳が更新されました。もう一度ファイルを事前検証してください。",
+                )
+            )
         if result.errors:
             session.rollback()
             _record_import_log(session, dataset, filename, actor_name, result, "failed")
@@ -551,23 +710,45 @@ def commit_import(session: Session, dataset: str, filename: str, content: bytes,
             return result
         snapshots = {}
         if dataset in {"families", "children"}:
-            snapshots = {child.id: build_child_profile_snapshot(session, child) for child in session.exec(select(Child)).all()}
+            snapshots = {
+                child.id: build_child_profile_snapshot(session, child)
+                for child in session.exec(select(Child)).all()
+            }
         parsed = parse_import_file(dataset, filename, content)
-        applied = ImportPreviewResult(dataset=result.dataset, dataset_label=result.dataset_label,
-            filename=result.filename, total_rows=result.total_rows, skipped_count=result.skipped_count, actor_id=actor_id)
+        applied = ImportPreviewResult(
+            dataset=result.dataset,
+            dataset_label=result.dataset_label,
+            filename=result.filename,
+            total_rows=result.total_rows,
+            skipped_count=result.skipped_count,
+            actor_id=actor_id,
+        )
         applied.excluded_rows = result.excluded_rows
-        _plan_import(session, dataset, [(n, row) for n, row in parsed.rows if n not in result.excluded_rows], applied, commit=True)
+        _plan_import(
+            session,
+            dataset,
+            [(n, row) for n, row in parsed.rows if n not in result.excluded_rows],
+            applied,
+            commit=True,
+        )
         if applied.errors:
             session.rollback()
-            _record_import_log(session, dataset, filename, actor_name, applied, "failed")
+            _record_import_log(
+                session, dataset, filename, actor_name, applied, "failed"
+            )
             session.commit()
             return applied
         session.flush()
         if dataset in {"families", "children"}:
             for child in session.exec(select(Child)).all():
-                record_child_profile_history(session, child, actor_name=actor_name,
+                record_child_profile_history(
+                    session,
+                    child,
+                    actor_name=actor_name,
                     action="updated" if child.id in snapshots else "created",
-                    previous_snapshot=snapshots.get(child.id), source="csv_import")
+                    previous_snapshot=snapshots.get(child.id),
+                    source="csv_import",
+                )
         applied.audit_metadata = audit_changes(before, ledger_state(session))
         _record_import_log(session, dataset, filename, actor_name, applied, "success")
         session.commit()
@@ -575,8 +756,20 @@ def commit_import(session: Session, dataset: str, filename: str, content: bytes,
     except Exception:
         session.rollback()
         # Do not expose database errors or personal values to logs or the response.
-        failed = ImportPreviewResult(dataset=dataset, dataset_label=get_dataset(dataset).label, filename=filename, actor_id=actor_id,
-            errors=[TransferMessage(0, "取り込み", "", "保存できませんでした。今回の変更は取り消しました。内容を再確認してください。")])
+        failed = ImportPreviewResult(
+            dataset=dataset,
+            dataset_label=get_dataset(dataset).label,
+            filename=filename,
+            actor_id=actor_id,
+            errors=[
+                TransferMessage(
+                    0,
+                    "取り込み",
+                    "",
+                    "保存できませんでした。今回の変更は取り消しました。内容を再確認してください。",
+                )
+            ],
+        )
         _record_import_log(session, dataset, filename, actor_name, failed, "failed")
         session.commit()
         return failed
@@ -591,7 +784,9 @@ def _read_csv_matrix(content: bytes) -> list[list[str]]:
     if core is not None and hasattr(core, "tabular_read_csv_matrix_json"):
         try:
             return json.loads(
-                core.tabular_read_csv_matrix_json(base64.b64encode(content).decode("ascii"))
+                core.tabular_read_csv_matrix_json(
+                    base64.b64encode(content).decode("ascii")
+                )
             )
         except Exception:
             pass  # Python フォールバックへ
@@ -612,7 +807,9 @@ _MAX_XLSX_ROWS = 1_048_576
 _MAX_XLSX_TOTAL_CELLS = 2_000_000  # 空欄の埋め草も含む総セル数
 
 
-def _read_zip_member_bounded(archive: ZipFile, path: str, max_bytes: int = _MAX_XLSX_ENTRY_BYTES) -> bytes:
+def _read_zip_member_bounded(
+    archive: ZipFile, path: str, max_bytes: int = _MAX_XLSX_ENTRY_BYTES
+) -> bytes:
     info = archive.getinfo(path)
     if info.file_size > max_bytes:
         raise ValueError("Excel ファイルのサイズが許容上限を超えています。")
@@ -634,7 +831,9 @@ def _read_xlsx_matrix(content: bytes) -> list[list[str]]:
     if core is not None and hasattr(core, "tabular_read_xlsx_matrix_json"):
         try:
             return json.loads(
-                core.tabular_read_xlsx_matrix_json(base64.b64encode(content).decode("ascii"))
+                core.tabular_read_xlsx_matrix_json(
+                    base64.b64encode(content).decode("ascii")
+                )
             )
         except ValueError:
             raise  # ガードエラーはそのまま伝播（メッセージ一致）
@@ -675,8 +874,13 @@ def _read_xlsx_matrix(content: bytes) -> list[list[str]]:
             column_index = _xlsx_column_index(cell_ref)
             if column_index >= _MAX_XLSX_COLS:
                 raise ValueError("Excel ファイルの列数が許容上限を超えています。")
-            if cell.find("main:f", namespace) is not None and cell.find("main:v", namespace) is None:
-                raise ValueError(f"{cell_ref} に計算結果のない数式があります。Excelで再計算・保存してから取り込んでください。")
+            if (
+                cell.find("main:f", namespace) is not None
+                and cell.find("main:v", namespace) is None
+            ):
+                raise ValueError(
+                    f"{cell_ref} に計算結果のない数式があります。Excelで再計算・保存してから取り込んでください。"
+                )
             needed = column_index + 1 - len(values)
             if needed > 0:
                 total_cells += needed
@@ -695,14 +899,23 @@ def _read_shared_strings(archive: ZipFile) -> list[str]:
     root = ET.fromstring(_read_zip_member_bounded(archive, "xl/sharedStrings.xml"))
     strings = []
     for item in root.findall("main:si", namespace):
-        strings.append("".join(text_node.text or "" for text_node in item.findall(".//main:t", namespace)))
+        strings.append(
+            "".join(
+                text_node.text or ""
+                for text_node in item.findall(".//main:t", namespace)
+            )
+        )
     return strings
 
 
-def _xlsx_cell_value(cell: ET.Element, shared_strings: list[str], namespace: dict[str, str]) -> str:
+def _xlsx_cell_value(
+    cell: ET.Element, shared_strings: list[str], namespace: dict[str, str]
+) -> str:
     cell_type = cell.attrib.get("t", "")
     if cell_type == "inlineStr":
-        return "".join(text_node.text or "" for text_node in cell.findall(".//main:t", namespace))
+        return "".join(
+            text_node.text or "" for text_node in cell.findall(".//main:t", namespace)
+        )
     value_node = cell.find("main:v", namespace)
     if value_node is None or value_node.text is None:
         return ""
@@ -738,7 +951,9 @@ def _plan_import(
     elif dataset == "parent_child_links":
         _plan_parent_child_links(session, rows, result, commit=commit)
     else:
-        result.errors.append(TransferMessage(1, "データ種別", dataset, "未対応のデータ種別です。"))
+        result.errors.append(
+            TransferMessage(1, "データ種別", dataset, "未対応のデータ種別です。")
+        )
 
 
 def _plan_classrooms(
@@ -753,18 +968,42 @@ def _plan_classrooms(
         start_errors = len(result.errors)
         classroom = _resolve_classroom_for_import(session, row, row_number, result)
         name = row["クラス名"]
-        display_order = _parse_int(row["表示順"], row_number, "表示順", result, required=False, default=None)
+        display_order = _parse_int(
+            row["表示順"], row_number, "表示順", result, required=False, default=None
+        )
         if display_order is not None and display_order < 1:
-            result.errors.append(TransferMessage(row_number, "表示順", row["表示順"], "表示順は 1 以上で入力してください。"))
+            result.errors.append(
+                TransferMessage(
+                    row_number,
+                    "表示順",
+                    row["表示順"],
+                    "表示順は 1 以上で入力してください。",
+                )
+            )
 
         if classroom is None and not name:
-            result.errors.append(TransferMessage(row_number, "クラス名", name, "新規登録時はクラス名が必須です。"))
+            result.errors.append(
+                TransferMessage(
+                    row_number, "クラス名", name, "新規登録時はクラス名が必須です。"
+                )
+            )
 
         target_name = name or (classroom.name if classroom else "")
         if target_name:
-            existing_same_name = session.exec(select(Classroom).where(Classroom.name == target_name)).first()
-            if existing_same_name and (classroom is None or existing_same_name.id != classroom.id):
-                result.errors.append(TransferMessage(row_number, "クラス名", target_name, "同じクラス名がすでに登録されています。"))
+            existing_same_name = session.exec(
+                select(Classroom).where(Classroom.name == target_name)
+            ).first()
+            if existing_same_name and (
+                classroom is None or existing_same_name.id != classroom.id
+            ):
+                result.errors.append(
+                    TransferMessage(
+                        row_number,
+                        "クラス名",
+                        target_name,
+                        "同じクラス名がすでに登録されています。",
+                    )
+                )
 
         key = _row_key("classrooms", row, fallback=target_name)
         _check_duplicate_key(seen, key, row_number, "クラス名", target_name, result)
@@ -775,7 +1014,13 @@ def _plan_classrooms(
         if classroom is None:
             result.create_count += 1
             if commit:
-                session.add(Classroom(name=name, display_order=display_order or 1, updated_at=utc_now()))
+                session.add(
+                    Classroom(
+                        name=name,
+                        display_order=display_order or 1,
+                        updated_at=utc_now(),
+                    )
+                )
         else:
             result.update_count += 1
             if commit:
@@ -793,8 +1038,18 @@ def _plan_families(session, rows, result, *, commit):
         start_errors = len(result.errors)
         family = _resolve_family_for_import(session, row, row_number, result)
         if family is None and not row["家庭名"]:
-            result.errors.append(TransferMessage(row_number, "家庭名", "", "新規登録時は家庭名が必須です。"))
-        key = f"families:id:{family.id}" if family else _row_key("families", row, fallback=f"{row['家庭名']}|{row['電話番号']}")
+            result.errors.append(
+                TransferMessage(
+                    row_number, "家庭名", "", "新規登録時は家庭名が必須です。"
+                )
+            )
+        key = (
+            f"families:id:{family.id}"
+            if family
+            else _row_key(
+                "families", row, fallback=f"{row['家庭名']}|{row['電話番号']}"
+            )
+        )
         _check_duplicate_key(seen, key, row_number, "家庭", "", result)
         payload, errors = plan_family(session, family, row)
         for error in errors:
@@ -803,10 +1058,14 @@ def _plan_families(session, rows, result, *, commit):
         if len(result.errors) != start_errors:
             continue
         if family and family.is_archived:
-            result.warnings.append(TransferMessage(
-                row_number, "ID", str(family.id),
-                "家庭一覧でアーカイブ済みです。アーカイブ状態を維持して更新します。",
-            ))
+            result.warnings.append(
+                TransferMessage(
+                    row_number,
+                    "ID",
+                    str(family.id),
+                    "家庭一覧でアーカイブ済みです。アーカイブ状態を維持して更新します。",
+                )
+            )
         preview_family_changes(session, result, row_number, family, payload)
         if family is None:
             result.create_count += 1
@@ -814,7 +1073,9 @@ def _plan_families(session, rows, result, *, commit):
             result.update_count += 1
         if commit:
             family = family or Family(family_name=payload["family_name"])
-            apply_family_shared_data(session, family, payload, preserve_missing_data=True)
+            apply_family_shared_data(
+                session, family, payload, preserve_missing_data=True
+            )
 
 
 def _plan_children(
@@ -832,41 +1093,95 @@ def _plan_children(
         child = _resolve_child_for_import(session, row, row_number, result)
         family = _resolve_family_reference(session, row, row_number, result)
         classroom = _resolve_classroom_reference(session, row, row_number, result)
-        birth_date = _parse_date(row["生年月日"], row_number, "生年月日", result, required=child is None)
-        enrollment_date = _parse_date(row["入園日"], row_number, "入園日", result, required=child is None)
-        withdrawal_date = _parse_date(row["退園日"], row_number, "退園日", result, required=False)
-        status = _parse_child_status(row["在園状態"], row_number, result, required=False)
+        birth_date = _parse_date(
+            row["生年月日"], row_number, "生年月日", result, required=child is None
+        )
+        enrollment_date = _parse_date(
+            row["入園日"], row_number, "入園日", result, required=child is None
+        )
+        withdrawal_date = _parse_date(
+            row["退園日"], row_number, "退園日", result, required=False
+        )
+        status = _parse_child_status(
+            row["在園状態"], row_number, result, required=False
+        )
         sex_value = row.get("性別", "").strip()
-        sex = {"男": ChildSex.male, "男性": ChildSex.male, "male": ChildSex.male,
-               "女": ChildSex.female, "女性": ChildSex.female, "female": ChildSex.female,
-               "未設定": ChildSex.not_set, "not_set": ChildSex.not_set}.get(sex_value)
+        sex = {
+            "男": ChildSex.male,
+            "男性": ChildSex.male,
+            "male": ChildSex.male,
+            "女": ChildSex.female,
+            "女性": ChildSex.female,
+            "female": ChildSex.female,
+            "未設定": ChildSex.not_set,
+            "not_set": ChildSex.not_set,
+        }.get(sex_value)
         if sex_value and sex is None:
-            result.errors.append(TransferMessage(row_number, "性別", sex_value, "未設定・男・女のいずれかを指定してください。"))
+            result.errors.append(
+                TransferMessage(
+                    row_number,
+                    "性別",
+                    sex_value,
+                    "未設定・男・女のいずれかを指定してください。",
+                )
+            )
         verification_name, verification_name_type = _parse_registration_name_fields(
             row, row_number, result
         )
 
         for header in ("姓", "名", "姓カナ", "名カナ"):
             if child is None and not row[header]:
-                result.errors.append(TransferMessage(row_number, header, row[header], "新規登録時は必須です。"))
+                result.errors.append(
+                    TransferMessage(
+                        row_number, header, row[header], "新規登録時は必須です。"
+                    )
+                )
 
         if child and family and child.family_id != family.id and child.guardians:
             if not family.guardian_profiles():
-                result.errors.append(TransferMessage(row_number, "家庭ID", "", "移動先の家庭に保護者情報がありません。家庭の情報を先に登録してください。"))
+                result.errors.append(
+                    TransferMessage(
+                        row_number,
+                        "家庭ID",
+                        "",
+                        "移動先の家庭に保護者情報がありません。家庭の情報を先に登録してください。",
+                    )
+                )
 
         target_last_kana = row["姓カナ"] or (child.last_name_kana if child else "")
         target_first_kana = row["名カナ"] or (child.first_name_kana if child else "")
         target_birth_date = birth_date or (child.birth_date if child else None)
 
-        key = f"children:id:{child.id}" if child else _row_key("children", row, fallback=f"{target_last_kana}|{target_first_kana}|{target_birth_date}")
+        key = (
+            f"children:id:{child.id}"
+            if child
+            else _row_key(
+                "children",
+                row,
+                fallback=f"{target_last_kana}|{target_first_kana}|{target_birth_date}",
+            )
+        )
         _check_duplicate_key(seen, key, row_number, "園児", key, result)
 
         if len(result.errors) != start_errors:
             continue
 
-        sync_profile = child_import_changes(session, result, row_number, child, family, classroom, row,
-            birth_date=birth_date, enrollment_date=enrollment_date, withdrawal_date=withdrawal_date,
-            status=status, sex=sex, verification_name=verification_name, verification_name_type=verification_name_type)
+        sync_profile = child_import_changes(
+            session,
+            result,
+            row_number,
+            child,
+            family,
+            classroom,
+            row,
+            birth_date=birth_date,
+            enrollment_date=enrollment_date,
+            withdrawal_date=withdrawal_date,
+            status=status,
+            sex=sex,
+            verification_name=verification_name,
+            verification_name_type=verification_name_type,
+        )
         if child is None:
             result.create_count += 1
             if commit:
@@ -876,10 +1191,10 @@ def _plan_children(
                     last_name_kana=row["姓カナ"],
                     first_name_kana=row["名カナ"],
                     registration_verification_name=(
-                        verification_name
-                        or f"{row['姓カナ']} {row['名カナ']}".strip()
+                        verification_name or f"{row['姓カナ']} {row['名カナ']}".strip()
                     ),
-                    registration_verification_name_type=verification_name_type or "kana",
+                    registration_verification_name_type=verification_name_type
+                    or "kana",
                     birth_date=birth_date,
                     enrollment_date=enrollment_date,
                     withdrawal_date=withdrawal_date,
@@ -937,7 +1252,12 @@ def _plan_children(
         for family_id in touched_family_ids:
             target = session.get(Family, family_id)
             if target:
-                sync_family_to_children(session, target, child_ids=sync_child_ids, preserve_empty_contacts=True)
+                sync_family_to_children(
+                    session,
+                    target,
+                    child_ids=sync_child_ids,
+                    preserve_empty_contacts=True,
+                )
         _sync_family_ids(session, touched_family_ids, sync_children=False)
 
 
@@ -956,10 +1276,14 @@ def _plan_parent_accounts(
         family = _resolve_family_reference(session, row, row_number, result)
         status = _parse_parent_status(row["状態"], row_number, result, required=False)
         if account is not None and status is not None and status != account.status:
-            result.errors.append(TransferMessage(
-                row_number, "状態", row["状態"],
-                "既存アカウントの利用停止・再開は認証管理で行ってください。CSVでは状態を変更できません。",
-            ))
+            result.errors.append(
+                TransferMessage(
+                    row_number,
+                    "状態",
+                    row["状態"],
+                    "既存アカウントの利用停止・再開は認証管理で行ってください。CSVでは状態を変更できません。",
+                )
+            )
         verification_name, verification_name_type = _parse_registration_name_fields(
             row, row_number, result
         )
@@ -967,16 +1291,33 @@ def _plan_parent_accounts(
         if account is None:
             for header in ("表示名", "メールアドレス"):
                 if not row[header]:
-                    result.errors.append(TransferMessage(row_number, header, row[header], "新規登録時は必須です。"))
+                    result.errors.append(
+                        TransferMessage(
+                            row_number, header, row[header], "新規登録時は必須です。"
+                        )
+                    )
 
         target_email = row["メールアドレス"] or (account.email if account else "")
         if target_email:
-            existing_same_email = session.exec(select(ParentAccount).where(ParentAccount.email == target_email)).first()
-            if existing_same_email and (account is None or existing_same_email.id != account.id):
-                result.errors.append(TransferMessage(row_number, "メールアドレス", target_email, "同じメールアドレスがすでに登録されています。"))
+            existing_same_email = session.exec(
+                select(ParentAccount).where(ParentAccount.email == target_email)
+            ).first()
+            if existing_same_email and (
+                account is None or existing_same_email.id != account.id
+            ):
+                result.errors.append(
+                    TransferMessage(
+                        row_number,
+                        "メールアドレス",
+                        target_email,
+                        "同じメールアドレスがすでに登録されています。",
+                    )
+                )
 
         key = _row_key("parent_accounts", row, fallback=target_email)
-        _check_duplicate_key(seen, key, row_number, "メールアドレス", target_email, result)
+        _check_duplicate_key(
+            seen, key, row_number, "メールアドレス", target_email, result
+        )
 
         if len(result.errors) != start_errors:
             continue
@@ -1041,19 +1382,49 @@ def _plan_parent_child_links(
     for row_number, row in rows:
         start_errors = len(result.errors)
         link = _resolve_parent_child_link_for_import(session, row, row_number, result)
-        parent = _resolve_parent_reference(session, row, row_number, result, required=link is None)
-        child = _resolve_child_reference(session, row, row_number, result, required=link is None)
-        is_primary = _parse_bool(row["主連絡先"], row_number, "主連絡先", result, required=False)
+        parent = _resolve_parent_reference(
+            session, row, row_number, result, required=link is None
+        )
+        child = _resolve_child_reference(
+            session, row, row_number, result, required=link is None
+        )
+        is_primary = _parse_bool(
+            row["主連絡先"], row_number, "主連絡先", result, required=False
+        )
 
-        if link is not None and parent is not None and link.parent_account_id != parent.id:
-            result.errors.append(TransferMessage(row_number, "保護者ID", row["保護者ID"], "紐づけIDの保護者と一致しません。"))
+        if (
+            link is not None
+            and parent is not None
+            and link.parent_account_id != parent.id
+        ):
+            result.errors.append(
+                TransferMessage(
+                    row_number,
+                    "保護者ID",
+                    row["保護者ID"],
+                    "紐づけIDの保護者と一致しません。",
+                )
+            )
         if link is not None and child is not None and link.child_id != child.id:
-            result.errors.append(TransferMessage(row_number, "園児ID", row["園児ID"], "紐づけIDの園児と一致しません。"))
+            result.errors.append(
+                TransferMessage(
+                    row_number,
+                    "園児ID",
+                    row["園児ID"],
+                    "紐づけIDの園児と一致しません。",
+                )
+            )
 
-        target_parent_id = parent.id if parent else (link.parent_account_id if link else None)
+        target_parent_id = (
+            parent.id if parent else (link.parent_account_id if link else None)
+        )
         target_child_id = child.id if child else (link.child_id if link else None)
-        target_parent = parent or (session.get(ParentAccount, target_parent_id) if target_parent_id else None)
-        target_child = child or (session.get(Child, target_child_id) if target_child_id else None)
+        target_parent = parent or (
+            session.get(ParentAccount, target_parent_id) if target_parent_id else None
+        )
+        target_child = child or (
+            session.get(Child, target_child_id) if target_child_id else None
+        )
         if (
             target_parent is not None
             and target_child is not None
@@ -1078,7 +1449,11 @@ def _plan_parent_child_links(
             ).first()
 
         if target_parent_id and target_child_id:
-            key = _row_key("parent_child_links", row, fallback=f"{target_parent_id}|{target_child_id}")
+            key = _row_key(
+                "parent_child_links",
+                row,
+                fallback=f"{target_parent_id}|{target_child_id}",
+            )
             _check_duplicate_key(seen, key, row_number, "保護者・園児", key, result)
 
         if is_primary is True and target_child_id:
@@ -1090,7 +1465,12 @@ def _plan_parent_child_links(
             ).first()
             if existing_primary and (link is None or existing_primary.id != link.id):
                 result.warnings.append(
-                    TransferMessage(row_number, "主連絡先", row["主連絡先"], "同一園児に別の主連絡先が登録されています。")
+                    TransferMessage(
+                        row_number,
+                        "主連絡先",
+                        row["主連絡先"],
+                        "同一園児に別の主連絡先が登録されています。",
+                    )
                 )
 
         if len(result.errors) != start_errors:
@@ -1104,7 +1484,9 @@ def _plan_parent_child_links(
                         parent_account_id=target_parent_id,
                         child_id=target_child_id,
                         relationship_label=row["続柄"] or "保護者",
-                        is_primary_contact=is_primary if is_primary is not None else False,
+                        is_primary_contact=is_primary
+                        if is_primary is not None
+                        else False,
                     )
                 )
         else:
@@ -1123,14 +1505,22 @@ def _resolve_classroom_for_import(
     row_number: int,
     result: ImportPreviewResult,
 ) -> Optional[Classroom]:
-    item_id = _parse_int(row["ID"], row_number, "ID", result, required=False, default=None)
+    item_id = _parse_int(
+        row["ID"], row_number, "ID", result, required=False, default=None
+    )
     if item_id is not None:
         classroom = session.get(Classroom, item_id)
         if classroom is None:
-            result.errors.append(TransferMessage(row_number, "ID", row["ID"], "指定されたクラスが見つかりません。"))
+            result.errors.append(
+                TransferMessage(
+                    row_number, "ID", row["ID"], "指定されたクラスが見つかりません。"
+                )
+            )
         return classroom
     if row["クラス名"]:
-        return session.exec(select(Classroom).where(Classroom.name == row["クラス名"])).first()
+        return session.exec(
+            select(Classroom).where(Classroom.name == row["クラス名"])
+        ).first()
     return None
 
 
@@ -1140,21 +1530,45 @@ def _resolve_family_for_import(
     row_number: int,
     result: ImportPreviewResult,
 ) -> Optional[Family]:
-    item_id = _parse_int(row["ID"], row_number, "ID", result, required=False, default=None)
+    item_id = _parse_int(
+        row["ID"], row_number, "ID", result, required=False, default=None
+    )
     if item_id is not None:
         family = session.get(Family, item_id)
         if family is None:
-            result.errors.append(TransferMessage(row_number, "ID", row["ID"], "指定された家庭が見つかりません。"))
+            result.errors.append(
+                TransferMessage(
+                    row_number, "ID", row["ID"], "指定された家庭が見つかりません。"
+                )
+            )
         return family
     if not row["家庭名"]:
         return None
-    candidates = session.exec(select(Family).where(Family.family_name == row["家庭名"])).all()
+    candidates = session.exec(
+        select(Family).where(Family.family_name == row["家庭名"])
+    ).all()
     if len(candidates) > 1:
-        result.errors.append(TransferMessage(row_number, "ID", "", "同名の家庭があります。対象の家庭IDを指定して再検証してください。"))
+        result.errors.append(
+            TransferMessage(
+                row_number,
+                "ID",
+                "",
+                "同名の家庭があります。対象の家庭IDを指定して再検証してください。",
+            )
+        )
         return None
-    matches = [family for family in candidates if (family.home_phone or "") == row["電話番号"]]
+    matches = [
+        family for family in candidates if (family.home_phone or "") == row["電話番号"]
+    ]
     if len(matches) > 1:
-        result.errors.append(TransferMessage(row_number, "家庭名", row["家庭名"], "同じ家庭名と電話番号の家庭が複数あります。"))
+        result.errors.append(
+            TransferMessage(
+                row_number,
+                "家庭名",
+                row["家庭名"],
+                "同じ家庭名と電話番号の家庭が複数あります。",
+            )
+        )
         return None
     return matches[0] if matches else None
 
@@ -1165,13 +1579,21 @@ def _resolve_child_for_import(
     row_number: int,
     result: ImportPreviewResult,
 ) -> Optional[Child]:
-    item_id = _parse_int(row["ID"], row_number, "ID", result, required=False, default=None)
+    item_id = _parse_int(
+        row["ID"], row_number, "ID", result, required=False, default=None
+    )
     if item_id is not None:
         child = session.get(Child, item_id)
         if child is None:
-            result.errors.append(TransferMessage(row_number, "ID", row["ID"], "指定された園児が見つかりません。"))
+            result.errors.append(
+                TransferMessage(
+                    row_number, "ID", row["ID"], "指定された園児が見つかりません。"
+                )
+            )
         return child
-    parsed_birth_date = _parse_date(row["生年月日"], row_number, "生年月日", result, required=False)
+    parsed_birth_date = _parse_date(
+        row["生年月日"], row_number, "生年月日", result, required=False
+    )
     if row["姓カナ"] and row["名カナ"] and parsed_birth_date:
         return _resolve_unique_child_by_natural(
             session,
@@ -1190,14 +1612,25 @@ def _resolve_parent_account_for_import(
     row_number: int,
     result: ImportPreviewResult,
 ) -> Optional[ParentAccount]:
-    item_id = _parse_int(row["ID"], row_number, "ID", result, required=False, default=None)
+    item_id = _parse_int(
+        row["ID"], row_number, "ID", result, required=False, default=None
+    )
     if item_id is not None:
         account = session.get(ParentAccount, item_id)
         if account is None:
-            result.errors.append(TransferMessage(row_number, "ID", row["ID"], "指定された保護者アカウントが見つかりません。"))
+            result.errors.append(
+                TransferMessage(
+                    row_number,
+                    "ID",
+                    row["ID"],
+                    "指定された保護者アカウントが見つかりません。",
+                )
+            )
         return account
     if row["メールアドレス"]:
-        return session.exec(select(ParentAccount).where(ParentAccount.email == row["メールアドレス"])).first()
+        return session.exec(
+            select(ParentAccount).where(ParentAccount.email == row["メールアドレス"])
+        ).first()
     return None
 
 
@@ -1207,12 +1640,18 @@ def _resolve_parent_child_link_for_import(
     row_number: int,
     result: ImportPreviewResult,
 ) -> Optional[ParentChildLink]:
-    item_id = _parse_int(row["ID"], row_number, "ID", result, required=False, default=None)
+    item_id = _parse_int(
+        row["ID"], row_number, "ID", result, required=False, default=None
+    )
     if item_id is None:
         return None
     link = session.get(ParentChildLink, item_id)
     if link is None:
-        result.errors.append(TransferMessage(row_number, "ID", row["ID"], "指定された紐づけが見つかりません。"))
+        result.errors.append(
+            TransferMessage(
+                row_number, "ID", row["ID"], "指定された紐づけが見つかりません。"
+            )
+        )
     return link
 
 
@@ -1222,25 +1661,56 @@ def _resolve_family_reference(
     row_number: int,
     result: ImportPreviewResult,
 ) -> Optional[Family]:
-    family_id = _parse_int(row.get("家庭ID", ""), row_number, "家庭ID", result, required=False, default=None)
+    family_id = _parse_int(
+        row.get("家庭ID", ""),
+        row_number,
+        "家庭ID",
+        result,
+        required=False,
+        default=None,
+    )
     family_name = row.get("家庭名", "")
     if family_id is None and not family_name:
         return None
     if family_id is not None:
         family = session.get(Family, family_id)
         if family is None:
-            result.errors.append(TransferMessage(row_number, "家庭ID", row.get("家庭ID", ""), "指定された家庭が見つかりません。"))
+            result.errors.append(
+                TransferMessage(
+                    row_number,
+                    "家庭ID",
+                    row.get("家庭ID", ""),
+                    "指定された家庭が見つかりません。",
+                )
+            )
             return None
         if family_name and family.family_name != family_name:
-            result.errors.append(TransferMessage(row_number, "家庭名", family_name, "家庭IDの家庭名と一致しません。"))
+            result.errors.append(
+                TransferMessage(
+                    row_number, "家庭名", family_name, "家庭IDの家庭名と一致しません。"
+                )
+            )
         return family
 
-    matches = session.exec(select(Family).where(Family.family_name == family_name)).all()
+    matches = session.exec(
+        select(Family).where(Family.family_name == family_name)
+    ).all()
     if not matches:
-        result.errors.append(TransferMessage(row_number, "家庭名", family_name, "指定された家庭が見つかりません。"))
+        result.errors.append(
+            TransferMessage(
+                row_number, "家庭名", family_name, "指定された家庭が見つかりません。"
+            )
+        )
         return None
     if len(matches) > 1:
-        result.errors.append(TransferMessage(row_number, "家庭名", family_name, "同じ家庭名の家庭が複数あります。家庭IDを指定してください。"))
+        result.errors.append(
+            TransferMessage(
+                row_number,
+                "家庭名",
+                family_name,
+                "同じ家庭名の家庭が複数あります。家庭IDを指定してください。",
+            )
+        )
         return None
     return matches[0]
 
@@ -1254,9 +1724,18 @@ def _resolve_classroom_reference(
     classroom_name = row.get("クラス名", "")
     if not classroom_name:
         return None
-    classroom = session.exec(select(Classroom).where(Classroom.name == classroom_name)).first()
+    classroom = session.exec(
+        select(Classroom).where(Classroom.name == classroom_name)
+    ).first()
     if classroom is None:
-        result.errors.append(TransferMessage(row_number, "クラス名", classroom_name, "指定されたクラスが見つかりません。"))
+        result.errors.append(
+            TransferMessage(
+                row_number,
+                "クラス名",
+                classroom_name,
+                "指定されたクラスが見つかりません。",
+            )
+        )
     return classroom
 
 
@@ -1268,23 +1747,55 @@ def _resolve_parent_reference(
     *,
     required: bool,
 ) -> Optional[ParentAccount]:
-    parent_id = _parse_int(row["保護者ID"], row_number, "保護者ID", result, required=False, default=None)
+    parent_id = _parse_int(
+        row["保護者ID"], row_number, "保護者ID", result, required=False, default=None
+    )
     email = row["保護者メールアドレス"]
     if parent_id is None and not email:
         if required:
-            result.errors.append(TransferMessage(row_number, "保護者", "", "保護者IDまたは保護者メールアドレスが必須です。"))
+            result.errors.append(
+                TransferMessage(
+                    row_number,
+                    "保護者",
+                    "",
+                    "保護者IDまたは保護者メールアドレスが必須です。",
+                )
+            )
         return None
     if parent_id is not None:
         account = session.get(ParentAccount, parent_id)
         if account is None:
-            result.errors.append(TransferMessage(row_number, "保護者ID", row["保護者ID"], "指定された保護者が見つかりません。"))
+            result.errors.append(
+                TransferMessage(
+                    row_number,
+                    "保護者ID",
+                    row["保護者ID"],
+                    "指定された保護者が見つかりません。",
+                )
+            )
             return None
         if email and account.email != email:
-            result.errors.append(TransferMessage(row_number, "保護者メールアドレス", email, "保護者IDのメールアドレスと一致しません。"))
+            result.errors.append(
+                TransferMessage(
+                    row_number,
+                    "保護者メールアドレス",
+                    email,
+                    "保護者IDのメールアドレスと一致しません。",
+                )
+            )
         return account
-    account = session.exec(select(ParentAccount).where(ParentAccount.email == email)).first()
+    account = session.exec(
+        select(ParentAccount).where(ParentAccount.email == email)
+    ).first()
     if account is None:
-        result.errors.append(TransferMessage(row_number, "保護者メールアドレス", email, "指定された保護者が見つかりません。"))
+        result.errors.append(
+            TransferMessage(
+                row_number,
+                "保護者メールアドレス",
+                email,
+                "指定された保護者が見つかりません。",
+            )
+        )
     return account
 
 
@@ -1296,12 +1807,23 @@ def _resolve_child_reference(
     *,
     required: bool,
 ) -> Optional[Child]:
-    child_id = _parse_int(row["園児ID"], row_number, "園児ID", result, required=False, default=None)
-    birth_date = _parse_date(row["園児生年月日"], row_number, "園児生年月日", result, required=False)
+    child_id = _parse_int(
+        row["園児ID"], row_number, "園児ID", result, required=False, default=None
+    )
+    birth_date = _parse_date(
+        row["園児生年月日"], row_number, "園児生年月日", result, required=False
+    )
     if child_id is None:
         if not row["園児姓カナ"] or not row["園児名カナ"] or birth_date is None:
             if required:
-                result.errors.append(TransferMessage(row_number, "園児", "", "園児IDまたは園児姓カナ・園児名カナ・園児生年月日が必須です。"))
+                result.errors.append(
+                    TransferMessage(
+                        row_number,
+                        "園児",
+                        "",
+                        "園児IDまたは園児姓カナ・園児名カナ・園児生年月日が必須です。",
+                    )
+                )
             return None
         start_errors = len(result.errors)
         child = _resolve_unique_child_by_natural(
@@ -1313,19 +1835,51 @@ def _resolve_child_reference(
             result,
         )
         if child is None and len(result.errors) == start_errors:
-            result.errors.append(TransferMessage(row_number, "園児", f"{row['園児姓カナ']} {row['園児名カナ']}", "指定された園児が見つかりません。"))
+            result.errors.append(
+                TransferMessage(
+                    row_number,
+                    "園児",
+                    f"{row['園児姓カナ']} {row['園児名カナ']}",
+                    "指定された園児が見つかりません。",
+                )
+            )
         return child
 
     child = session.get(Child, child_id)
     if child is None:
-        result.errors.append(TransferMessage(row_number, "園児ID", row["園児ID"], "指定された園児が見つかりません。"))
+        result.errors.append(
+            TransferMessage(
+                row_number, "園児ID", row["園児ID"], "指定された園児が見つかりません。"
+            )
+        )
         return None
     if row["園児姓カナ"] and child.last_name_kana != row["園児姓カナ"]:
-        result.errors.append(TransferMessage(row_number, "園児姓カナ", row["園児姓カナ"], "園児IDの姓カナと一致しません。"))
+        result.errors.append(
+            TransferMessage(
+                row_number,
+                "園児姓カナ",
+                row["園児姓カナ"],
+                "園児IDの姓カナと一致しません。",
+            )
+        )
     if row["園児名カナ"] and child.first_name_kana != row["園児名カナ"]:
-        result.errors.append(TransferMessage(row_number, "園児名カナ", row["園児名カナ"], "園児IDの名カナと一致しません。"))
+        result.errors.append(
+            TransferMessage(
+                row_number,
+                "園児名カナ",
+                row["園児名カナ"],
+                "園児IDの名カナと一致しません。",
+            )
+        )
     if birth_date and child.birth_date != birth_date:
-        result.errors.append(TransferMessage(row_number, "園児生年月日", row["園児生年月日"], "園児IDの生年月日と一致しません。"))
+        result.errors.append(
+            TransferMessage(
+                row_number,
+                "園児生年月日",
+                row["園児生年月日"],
+                "園児IDの生年月日と一致しません。",
+            )
+        )
     return child
 
 
@@ -1354,7 +1908,9 @@ def _resolve_unique_child_by_natural(
     row_number: int,
     result: ImportPreviewResult,
 ) -> Optional[Child]:
-    matches = _find_children_by_natural(session, last_name_kana, first_name_kana, birth_date)
+    matches = _find_children_by_natural(
+        session, last_name_kana, first_name_kana, birth_date
+    )
     if len(matches) > 1:
         result.errors.append(
             TransferMessage(
@@ -1379,12 +1935,16 @@ def _parse_int(
 ) -> Optional[int]:
     if not value:
         if required:
-            result.errors.append(TransferMessage(row_number, column, value, "数値を入力してください。"))
+            result.errors.append(
+                TransferMessage(row_number, column, value, "数値を入力してください。")
+            )
         return default
     try:
         return int(value)
     except ValueError:
-        result.errors.append(TransferMessage(row_number, column, value, "数値で入力してください。"))
+        result.errors.append(
+            TransferMessage(row_number, column, value, "数値で入力してください。")
+        )
         return default
 
 
@@ -1398,7 +1958,9 @@ def _parse_date(
 ) -> Optional[date]:
     if not value:
         if required:
-            result.errors.append(TransferMessage(row_number, column, value, "日付を入力してください。"))
+            result.errors.append(
+                TransferMessage(row_number, column, value, "日付を入力してください。")
+            )
         return None
     normalized = value.strip()
     for date_format in ("%Y-%m-%d", "%Y/%m/%d"):
@@ -1409,22 +1971,43 @@ def _parse_date(
     try:
         numeric_value = float(normalized)
     except ValueError:
-        result.errors.append(TransferMessage(row_number, column, value, "日付は YYYY-MM-DD 形式で入力してください。"))
+        result.errors.append(
+            TransferMessage(
+                row_number, column, value, "日付は YYYY-MM-DD 形式で入力してください。"
+            )
+        )
         return None
     if 1 <= numeric_value <= 100000:
         return (datetime(1899, 12, 30) + timedelta(days=numeric_value)).date()
-    result.errors.append(TransferMessage(row_number, column, value, "日付は YYYY-MM-DD 形式で入力してください。"))
+    result.errors.append(
+        TransferMessage(
+            row_number, column, value, "日付は YYYY-MM-DD 形式で入力してください。"
+        )
+    )
     return None
 
 
-def _parse_child_status(value: str, row_number: int, result: ImportPreviewResult, *, required: bool) -> Optional[ChildStatus]:
+def _parse_child_status(
+    value: str, row_number: int, result: ImportPreviewResult, *, required: bool
+) -> Optional[ChildStatus]:
     if not value:
         if required:
-            result.errors.append(TransferMessage(row_number, "在園状態", value, "在園状態を入力してください。"))
+            result.errors.append(
+                TransferMessage(
+                    row_number, "在園状態", value, "在園状態を入力してください。"
+                )
+            )
         return None
     status = _parse_child_status_value(value)
     if status is None:
-        result.errors.append(TransferMessage(row_number, "在園状態", value, "在園、卒園、退園のいずれかで入力してください。"))
+        result.errors.append(
+            TransferMessage(
+                row_number,
+                "在園状態",
+                value,
+                "在園、卒園、退園のいずれかで入力してください。",
+            )
+        )
     return status
 
 
@@ -1441,11 +2024,17 @@ def _parse_parent_status(
 ) -> Optional[ParentAccountStatus]:
     if not value:
         if required:
-            result.errors.append(TransferMessage(row_number, "状態", value, "状態を入力してください。"))
+            result.errors.append(
+                TransferMessage(row_number, "状態", value, "状態を入力してください。")
+            )
         return None
     status = _parse_parent_status_value(value)
     if status is None:
-        result.errors.append(TransferMessage(row_number, "状態", value, "有効または停止中で入力してください。"))
+        result.errors.append(
+            TransferMessage(
+                row_number, "状態", value, "有効または停止中で入力してください。"
+            )
+        )
     return status
 
 
@@ -1513,14 +2102,22 @@ def _parse_bool(
 ) -> Optional[bool]:
     if not value:
         if required:
-            result.errors.append(TransferMessage(row_number, column, value, "true または false で入力してください。"))
+            result.errors.append(
+                TransferMessage(
+                    row_number, column, value, "true または false で入力してください。"
+                )
+            )
         return None
     normalized = value.strip().lower()
     if normalized in TRUE_INPUTS:
         return True
     if normalized in FALSE_INPUTS:
         return False
-    result.errors.append(TransferMessage(row_number, column, value, "true または false で入力してください。"))
+    result.errors.append(
+        TransferMessage(
+            row_number, column, value, "true または false で入力してください。"
+        )
+    )
     return None
 
 
@@ -1559,15 +2156,26 @@ def _check_duplicate_key(
 ) -> None:
     if not key.endswith(":key:"):
         if key in seen:
-            result.errors.append(TransferMessage(row_number, column, value, "ファイル内で同じデータが重複しています。"))
+            result.errors.append(
+                TransferMessage(
+                    row_number,
+                    column,
+                    value,
+                    "ファイル内で同じデータが重複しています。",
+                )
+            )
         seen.add(key)
 
 
-def _sync_family_ids(session: Session, family_ids: Iterable[int], *, sync_children: bool) -> None:
+def _sync_family_ids(
+    session: Session, family_ids: Iterable[int], *, sync_children: bool
+) -> None:
     for family_id in sorted(set(family_ids)):
         family = session.exec(
             select(Family)
-            .options(selectinload(Family.children), selectinload(Family.parent_accounts))
+            .options(
+                selectinload(Family.children), selectinload(Family.parent_accounts)
+            )
             .where(Family.id == family_id)
         ).first()
         if not family:

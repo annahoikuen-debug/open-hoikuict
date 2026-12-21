@@ -1,4 +1,5 @@
 """連絡帳サービス（日次連絡のコピーおよび一括連絡処理）。"""
+
 from __future__ import annotations
 
 import re
@@ -24,7 +25,9 @@ from pickup_plan_service import load_pickup_record, pickup_revision, save_pickup
 from time_utils import local_today, utc_now
 
 PRESENT_TEMPERATURE_LIMIT = Decimal("37.5")
-PRESENT_TEMPERATURE_ERROR = "37.5℃以上は出席として登録できません。病欠を選択してください。"
+PRESENT_TEMPERATURE_ERROR = (
+    "37.5℃以上は出席として登録できません。病欠を選択してください。"
+)
 TEMPERATURE_FORMAT_ERROR = "体温は 36.5 の形式で入力してください。"
 
 
@@ -68,13 +71,32 @@ def extract_copyable_fields(
     体温、症状、日々のメモ等の可変・健康リスク情報は空欄としてクリアする。
     """
     if not entry and not pickup_record:
-        return {key: "" for key in [
-            "bedtime", "wakeup_time", "breakfast_contents", "stool_consistency", "stool_count",
-            "breakfast_status", "mood", "sleep_notes", "temperature", "cough", "runny_nose",
-            "medication", "condition_note", "contact_note", "absence_temperature",
-            "absence_symptoms", "absence_diagnosis", "absence_note", "planned_pickup_time",
-            "pickup_person", "snack_required",
-        ]}
+        return {
+            key: ""
+            for key in [
+                "bedtime",
+                "wakeup_time",
+                "breakfast_contents",
+                "stool_consistency",
+                "stool_count",
+                "breakfast_status",
+                "mood",
+                "sleep_notes",
+                "temperature",
+                "cough",
+                "runny_nose",
+                "medication",
+                "condition_note",
+                "contact_note",
+                "absence_temperature",
+                "absence_symptoms",
+                "absence_diagnosis",
+                "absence_note",
+                "planned_pickup_time",
+                "pickup_person",
+                "snack_required",
+            ]
+        }
 
     extra = entry.extra_data if entry and entry.extra_data else {}
 
@@ -88,7 +110,6 @@ def extract_copyable_fields(
         "stool_consistency": str(extra.get("stool_consistency") or ""),
         "stool_count": str(extra.get("stool_count") or ""),
         "sleep_notes": str(entry.sleep_notes or "") if entry else "",
-
         # 安全のため常に空欄とする項目（日々の検温・症状・一時的連絡）
         "temperature": "",
         "bowel_movement_status": "",
@@ -101,11 +122,16 @@ def extract_copyable_fields(
         "absence_symptoms": "",
         "absence_diagnosis": "",
         "absence_note": "",
-
         # お迎え予定
-        "planned_pickup_time": str(pickup_record.planned_pickup_time or "") if pickup_record else "",
-        "pickup_person": str(pickup_record.pickup_person or "") if pickup_record else "",
-        "snack_required": ("1" if pickup_record.snack_required else "0") if pickup_record and pickup_record.pickup_snack_confirmed else "",
+        "planned_pickup_time": str(pickup_record.planned_pickup_time or "")
+        if pickup_record
+        else "",
+        "pickup_person": str(pickup_record.pickup_person or "")
+        if pickup_record
+        else "",
+        "snack_required": ("1" if pickup_record.snack_required else "0")
+        if pickup_record and pickup_record.pickup_snack_confirmed
+        else "",
     }
     return result
 
@@ -131,13 +157,21 @@ def save_bulk_parent_contacts(
     for link in current_parent_user.child_links or []:
         if link.child and link.child.id:
             accessible_child_ids.add(link.child.id)
-    if not accessible_child_ids and current_parent_user.family and current_parent_user.family.children:
-        accessible_child_ids = {c.id for c in current_parent_user.family.children if c.id}
+    if (
+        not accessible_child_ids
+        and current_parent_user.family
+        and current_parent_user.family.children
+    ):
+        accessible_child_ids = {
+            c.id for c in current_parent_user.family.children if c.id
+        }
 
     target_child_ids = [c["child_id"] for c in children_data]
     for cid in target_child_ids:
         if cid not in accessible_child_ids:
-            raise HTTPException(status_code=403, detail=f"園児ID {cid} へのアクセス権限がありません。")
+            raise HTTPException(
+                status_code=403, detail=f"園児ID {cid} へのアクセス権限がありません。"
+            )
 
     all_target_ids = list(target_child_ids)
 
@@ -175,7 +209,9 @@ def save_bulk_parent_contacts(
                     if err:
                         raise ValueError(f"{child.full_name}: {err}")
                 if not str(cdata.get("absence_symptoms") or "").strip():
-                    raise ValueError(f"{child.full_name}: 病欠の場合は症状を入力してください。")
+                    raise ValueError(
+                        f"{child.full_name}: 病欠の場合は症状を入力してください。"
+                    )
             elif absence_reason == "absent_private":
                 contact_type = ParentContactType.absent_private
             else:
@@ -187,22 +223,25 @@ def save_bulk_parent_contacts(
         care_payload = {
             "bedtime": cdata.get("bedtime", ""),
             "wakeup_time": cdata.get("wakeup_time", ""),
-            "breakfast_contents": cdata.get("breakfast_contents") or common_breakfast_contents,
+            "breakfast_contents": cdata.get("breakfast_contents")
+            or common_breakfast_contents,
             "stool_consistency": cdata.get("stool_consistency", ""),
             "stool_count": cdata.get("stool_count", ""),
         }
         care_values = validate_home_care(care_payload)
 
-        validated_specs.append({
-            "child": child,
-            "cid": cid,
-            "mode": mode,
-            "contact_type": contact_type,
-            "temp": temp,
-            "absence_temp": absence_temp,
-            "care_values": care_values,
-            "cdata": cdata,
-        })
+        validated_specs.append(
+            {
+                "child": child,
+                "cid": cid,
+                "mode": mode,
+                "contact_type": contact_type,
+                "temp": temp,
+                "absence_temp": absence_temp,
+                "care_values": care_values,
+                "cdata": cdata,
+            }
+        )
 
     # Pass 2: DBへの作成・更新
     saved_entries: list[DailyContactEntry] = []
@@ -219,7 +258,11 @@ def save_bulk_parent_contacts(
             cdata = spec["cdata"]
 
             # お迎え予定の保存（出席時かつ登録可能日）
-            if mode == "present" and target_date >= local_today() and child.status == ChildStatus.enrolled:
+            if (
+                mode == "present"
+                and target_date >= local_today()
+                and child.status == ChildStatus.enrolled
+            ):
                 pickup_rec = load_pickup_record(session, cid, target_date)
                 if not (pickup_rec and pickup_rec.check_out_at):
                     rev = pickup_revision(pickup_rec)
@@ -230,7 +273,9 @@ def save_bulk_parent_contacts(
                         revision=rev,
                         planned_pickup_time=planned_pickup_time,
                         pickup_person=pickup_person,
-                        snack_required=snack_required == "1" if snack_required in {"0", "1"} else None,
+                        snack_required=snack_required == "1"
+                        if snack_required in {"0", "1"}
+                        else None,
                         snack_confirmed=snack_required != "",
                         allow_partial=True,
                         actor_name=current_parent_user.display_name,
@@ -270,7 +315,10 @@ def save_bulk_parent_contacts(
                     medication=cdata.get("medication") or None,
                     condition_note=cdata.get("condition_note") or None,
                     contact_note=entry_contact_note or None,
-                    absence_temperature=absence_temp if mode == "absent" and contact_type == ParentContactType.absent_sick else None,
+                    absence_temperature=absence_temp
+                    if mode == "absent"
+                    and contact_type == ParentContactType.absent_sick
+                    else None,
                     absence_symptoms=cdata.get("absence_symptoms") or None,
                     absence_diagnosis=cdata.get("absence_diagnosis") or None,
                     absence_note=cdata.get("absence_note") or None,
@@ -293,7 +341,12 @@ def save_bulk_parent_contacts(
                 entry.medication = cdata.get("medication") or None
                 entry.condition_note = cdata.get("condition_note") or None
                 entry.contact_note = entry_contact_note or None
-                entry.absence_temperature = absence_temp if mode == "absent" and contact_type == ParentContactType.absent_sick else None
+                entry.absence_temperature = (
+                    absence_temp
+                    if mode == "absent"
+                    and contact_type == ParentContactType.absent_sick
+                    else None
+                )
                 entry.absence_symptoms = cdata.get("absence_symptoms") or None
                 entry.absence_diagnosis = cdata.get("absence_diagnosis") or None
                 entry.absence_note = cdata.get("absence_note") or None

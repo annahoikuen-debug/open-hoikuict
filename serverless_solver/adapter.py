@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import date, time as dt_time, timedelta
+from datetime import date, timedelta
+from datetime import time as dt_time
 
 from shiftai.domain import (
     AgeClass,
@@ -86,7 +87,8 @@ def execute_solve(request: ShiftSolveRequest) -> ShiftSolveResponse:
     for s in request.staff_list:
         emp_type = (
             EmploymentType.SEI
-            if s.employment_type.upper() in ("FULL_TIME", "REGULAR", "SEI", "常勤", "正職員")
+            if s.employment_type.upper()
+            in ("FULL_TIME", "REGULAR", "SEI", "常勤", "正職員")
             else EmploymentType.PART
         )
         roles = frozenset([Role.HOIKUSHI] if s.is_qualified else [Role.SHIENSHIIN])
@@ -135,7 +137,9 @@ def execute_solve(request: ShiftSolveRequest) -> ShiftSolveResponse:
             if slot.code in ("休", "公休", "OFF"):
                 fixed_assignments[(staff_id, slot_date, "all")] = CellState.OFF
             elif slot.start and slot.end:
-                fixed_assignments[(staff_id, slot_date, f"{slot.start}-{slot.end}")] = CellState.WORK
+                fixed_assignments[(staff_id, slot_date, f"{slot.start}-{slot.end}")] = (
+                    CellState.WORK
+                )
             else:
                 fixed_assignments[(staff_id, slot_date, slot.code)] = CellState.WORK
 
@@ -236,15 +240,27 @@ def execute_solve(request: ShiftSolveRequest) -> ShiftSolveResponse:
                 slot_detail: dict[str, str] = {}
                 if isinstance(staff_slots, dict):
                     slot_detail = {
-                        sl_name: c_state.value if isinstance(c_state, CellState) else str(c_state)
+                        sl_name: c_state.value
+                        if isinstance(c_state, CellState)
+                        else str(c_state)
                         for sl_name, c_state in staff_slots.items()
                     }
                     work_slots = [
-                        sl_name for sl_name, c_state in staff_slots.items() if c_state == CellState.WORK
+                        sl_name
+                        for sl_name, c_state in staff_slots.items()
+                        if c_state == CellState.WORK
                     ]
                     if work_slots:
-                        start_str = work_slots[0].split("-")[0] if "-" in work_slots[0] else None
-                        end_str = work_slots[-1].split("-")[1] if "-" in work_slots[-1] else None
+                        start_str = (
+                            work_slots[0].split("-")[0]
+                            if "-" in work_slots[0]
+                            else None
+                        )
+                        end_str = (
+                            work_slots[-1].split("-")[1]
+                            if "-" in work_slots[-1]
+                            else None
+                        )
                         if pinned_info:
                             slot_code = pinned_info.code
                         elif start_str and start_str <= "08:00":
@@ -274,7 +290,11 @@ def execute_solve(request: ShiftSolveRequest) -> ShiftSolveResponse:
             sid_str = str(staff_id)
             d_str = a_date.isoformat() if hasattr(a_date, "isoformat") else str(a_date)
             pinned_info = request.pinned_assignments.get(sid_str, {}).get(d_str)
-            p_code = pinned_info.code if pinned_info else (getattr(pattern, "name", str(pattern)) if pattern else "休")
+            p_code = (
+                pinned_info.code
+                if pinned_info
+                else (getattr(pattern, "name", str(pattern)) if pattern else "休")
+            )
             schedule_matrix.setdefault(sid_str, {})[d_str] = ShiftSlotSchema(
                 code=p_code,
                 is_pinned=bool(pinned_info and pinned_info.is_pinned),
@@ -286,7 +306,9 @@ def execute_solve(request: ShiftSolveRequest) -> ShiftSolveResponse:
     score_soft = 0
     if hasattr(res, "score") and res.score is not None:
         score_hard = getattr(res.score, "hard_score", getattr(res.score, "hard", 0))
-        score_medium = getattr(res.score, "medium_score", getattr(res.score, "medium", 0))
+        score_medium = getattr(
+            res.score, "medium_score", getattr(res.score, "medium", 0)
+        )
         score_soft = getattr(res.score, "soft_score", getattr(res.score, "soft", 0))
 
     violations_str = [str(v) for v in (res.violations or [])]
@@ -296,7 +318,9 @@ def execute_solve(request: ShiftSolveRequest) -> ShiftSolveResponse:
     suggestions = []
     if getattr(res, "overconstrained_shortfalls", None):
         for sf in res.overconstrained_shortfalls:
-            suggestions.append(f"不足コマ検知: {sf}。パート職員の延長または希望休調整を推奨します。")
+            suggestions.append(
+                f"不足コマ検知: {sf}。パート職員の延長または希望休調整を推奨します。"
+            )
 
     return ShiftSolveResponse(
         status=status_str,
@@ -304,7 +328,9 @@ def execute_solve(request: ShiftSolveRequest) -> ShiftSolveResponse:
         score=ScoreReportSchema(hard=score_hard, medium=score_medium, soft=score_soft),
         schedule_matrix=schedule_matrix,
         compliance_report=ComplianceReportSchema(
-            coverage_ratio=1.0 if score_medium == 0 else max(0.0, 1.0 - (abs(score_medium) * 0.01)),
+            coverage_ratio=1.0
+            if score_medium == 0
+            else max(0.0, 1.0 - (abs(score_medium) * 0.01)),
             shortfall_hours=float(abs(score_medium)),
             labor_standards_violations=violations_str,
         ),

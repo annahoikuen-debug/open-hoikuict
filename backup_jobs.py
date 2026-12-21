@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
-
 BACKUP_JOB_SCHEMA_VERSION = 1
 MAX_JOB_FILE_BYTES = 256 * 1024
 JST = timezone(timedelta(hours=9), name="JST")
@@ -112,8 +111,14 @@ def enqueue_backup(
         raise BackupJobError("定期実行の予定枠が必要です")
     retry_source = None
     if retry_of:
-        retry_source = next((job for job in list_backup_jobs(control_dir=root, limit=None)
-                             if job.get("job_id") == retry_of and job.get("status") == "failed"), None)
+        retry_source = next(
+            (
+                job
+                for job in list_backup_jobs(control_dir=root, limit=None)
+                if job.get("job_id") == retry_of and job.get("status") == "failed"
+            ),
+            None,
+        )
         if retry_source is None or trigger != "manual":
             raise BackupJobConflict("再実行元の失敗jobを確認できません")
 
@@ -126,7 +131,12 @@ def enqueue_backup(
         "trigger": trigger,
         "scheduled_slot": scheduled_slot if trigger == "scheduled" else None,
         "retry_of": retry_source["job_id"] if retry_source else None,
-        "retry_scheduled_slot": (retry_source.get("scheduled_slot") or retry_source.get("retry_scheduled_slot")) if retry_source else None,
+        "retry_scheduled_slot": (
+            retry_source.get("scheduled_slot")
+            or retry_source.get("retry_scheduled_slot")
+        )
+        if retry_source
+        else None,
         "requested_at_utc": _iso_utc(now),
         "requested_at_jst": _iso_jst(now),
         "requested_by": {
@@ -150,7 +160,9 @@ def claim_next_backup(control_dir: Path | None = None) -> dict[str, Any] | None:
         try:
             job = _load_job(running_path)
         except BackupJobError:
-            rejected_name = f"{_utc_now().strftime('%Y%m%dT%H%M%S%fZ')}_{running_path.name}"
+            rejected_name = (
+                f"{_utc_now().strftime('%Y%m%dT%H%M%S%fZ')}_{running_path.name}"
+            )
             os.replace(running_path, root / "rejected" / rejected_name)
             continue
         now = _utc_now()
@@ -199,7 +211,9 @@ def recover_interrupted_jobs(control_dir: Path | None = None) -> int:
         try:
             job = _load_job(running_path)
         except BackupJobError:
-            rejected_name = f"{_utc_now().strftime('%Y%m%dT%H%M%S%fZ')}_{running_path.name}"
+            rejected_name = (
+                f"{_utc_now().strftime('%Y%m%dT%H%M%S%fZ')}_{running_path.name}"
+            )
             os.replace(running_path, root / "rejected" / rejected_name)
             continue
         finish_backup_job(
@@ -270,7 +284,9 @@ def worker_status(
         return {"status": "offline", "reason": "not_started"}
     try:
         payload = json.loads(heartbeat_path.read_text(encoding="utf-8"))
-        seen_at = datetime.fromisoformat(str(payload["seen_at_utc"]).replace("Z", "+00:00"))
+        seen_at = datetime.fromisoformat(
+            str(payload["seen_at_utc"]).replace("Z", "+00:00")
+        )
     except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError):
         return {"status": "offline", "reason": "invalid_heartbeat"}
     age_seconds = max(0, (_utc_now() - seen_at.astimezone(UTC)).total_seconds())

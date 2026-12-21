@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import csv
 import io
-from uuid import UUID
 from datetime import datetime
 from typing import Optional
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
@@ -12,6 +12,7 @@ from sqlalchemy.orm import selectinload
 from sqlmodel import Session, select
 
 from auth import get_current_staff_user, require_can_edit
+from common.csv_utils import sanitize_csv_cell
 from database import commit_with_retry, get_session
 from models import (
     Child,
@@ -23,14 +24,17 @@ from models import (
     SurveyAnswerUnit,
     SurveyAudienceType,
     SurveyQuestion,
+    SurveyResultViewer,
     SurveyStatus,
     SurveyTargetType,
-    SurveyResultViewer,
     User,
 )
-from survey_result_access import can_view_survey_results, require_survey_results, viewer_ids
-from common.csv_utils import sanitize_csv_cell
 from staff_user_service import list_active_staff_users
+from survey_result_access import (
+    can_view_survey_results,
+    require_survey_results,
+    viewer_ids,
+)
 from survey_service import (
     answer_value_for_display,
     eligible_staff_users_for_survey,
@@ -43,12 +47,11 @@ from survey_service import (
     survey_effective_status_key,
     survey_effective_status_label,
     target_label,
-    validate_survey_definition,
     unanswered_parent_survey_count,
+    validate_survey_definition,
 )
 from template_utils import create_templates
 from time_utils import parse_local_datetime_input, utc_now
-
 
 router = APIRouter(prefix="/surveys", tags=["surveys"])
 templates = create_templates()
@@ -83,9 +86,15 @@ def _load_survey(session: Session, survey_id: int) -> Survey:
     return survey
 
 
-def _load_reference_data(session: Session) -> tuple[list[Classroom], list[Child], list[User]]:
-    classrooms = session.exec(select(Classroom).order_by(Classroom.display_order, Classroom.id)).all()
-    children = session.exec(select(Child).order_by(Child.last_name_kana, Child.first_name_kana)).all()
+def _load_reference_data(
+    session: Session,
+) -> tuple[list[Classroom], list[Child], list[User]]:
+    classrooms = session.exec(
+        select(Classroom).order_by(Classroom.display_order, Classroom.id)
+    ).all()
+    children = session.exec(
+        select(Child).order_by(Child.last_name_kana, Child.first_name_kana)
+    ).all()
     users = list_active_staff_users(session)
     return classrooms, children, users
 
@@ -94,9 +103,15 @@ def _normalize_target_type_for_audience(
     audience_type: SurveyAudienceType,
     target_type: SurveyTargetType,
 ) -> SurveyTargetType:
-    if audience_type == SurveyAudienceType.staff and target_type == SurveyTargetType.all:
+    if (
+        audience_type == SurveyAudienceType.staff
+        and target_type == SurveyTargetType.all
+    ):
         return SurveyTargetType.all_staff
-    if audience_type == SurveyAudienceType.parent and target_type == SurveyTargetType.all_staff:
+    if (
+        audience_type == SurveyAudienceType.parent
+        and target_type == SurveyTargetType.all_staff
+    ):
         return SurveyTargetType.all
     return target_type
 
@@ -118,7 +133,9 @@ def _target_labels(session: Session, surveys: list[Survey]) -> dict[int, str]:
     }
 
 
-def _answer_scope_labels(session: Session, answers: list[SurveyAnswer]) -> dict[int, str]:
+def _answer_scope_labels(
+    session: Session, answers: list[SurveyAnswer]
+) -> dict[int, str]:
     families = {item.id: item for item in session.exec(select(Family)).all()}
     children = {item.id: item for item in session.exec(select(Child)).all()}
     users = {item.id: item for item in session.exec(select(User)).all()}
@@ -134,7 +151,9 @@ def _answer_scope_labels(session: Session, answers: list[SurveyAnswer]) -> dict[
             labels[answer.id] = f"園児: {child.full_name}" if child else "園児"
         elif answer.staff_user_id is not None:
             staff_user = users.get(answer.staff_user_id)
-            labels[answer.id] = f"職員: {staff_user.display_name}" if staff_user else "職員"
+            labels[answer.id] = (
+                f"職員: {staff_user.display_name}" if staff_user else "職員"
+            )
     return labels
 
 
@@ -200,17 +219,31 @@ def _form_context(
     classrooms, children, users = _load_reference_data(session)
     question_rows = []
     if survey and survey.questions:
-        for question in sorted(survey.questions, key=lambda item: (item.order, item.id or 0)):
+        for question in sorted(
+            survey.questions, key=lambda item: (item.order, item.id or 0)
+        ):
             question_rows.append(
                 {
                     "label": question.label,
                     "question_type": question.question_type.value,
                     "is_required": question.is_required,
-                    "options": "\n".join(option.label for option in sorted(question.options, key=lambda item: item.order)),
+                    "options": "\n".join(
+                        option.label
+                        for option in sorted(
+                            question.options, key=lambda item: item.order
+                        )
+                    ),
                 }
             )
     while len(question_rows) < QUESTION_ROW_COUNT:
-        question_rows.append({"label": "", "question_type": QuestionType.text_short.value, "is_required": False, "options": ""})
+        question_rows.append(
+            {
+                "label": "",
+                "question_type": QuestionType.text_short.value,
+                "is_required": False,
+                "options": "",
+            }
+        )
 
     selected_target_type = SurveyTargetType.all.value
     selected_target_value = ""
@@ -269,7 +302,9 @@ def survey_list(
     )
     if audience_type:
         try:
-            statement = statement.where(Survey.audience_type == SurveyAudienceType(audience_type))
+            statement = statement.where(
+                Survey.audience_type == SurveyAudienceType(audience_type)
+            )
         except ValueError:
             pass
     surveys = session.exec(statement).all()
@@ -280,7 +315,11 @@ def survey_list(
         SurveyStatus.closed.value,
     }
     if status in valid_status_filters:
-        surveys = [survey for survey in surveys if survey_effective_status_key(survey) == status]
+        surveys = [
+            survey
+            for survey in surveys
+            if survey_effective_status_key(survey) == status
+        ]
     labels = _target_labels(session, surveys)
     status_labels = {
         survey.id: survey_effective_status_label(survey)
@@ -294,11 +333,16 @@ def survey_list(
             unanswered_count = 0
             for user in eligible_users:
                 scope = resolve_staff_answer_scope(survey, user)
-                if scope is None or load_existing_survey_answer(session, survey, scope) is None:
+                if (
+                    scope is None
+                    or load_existing_survey_answer(session, survey, scope) is None
+                ):
                     unanswered_count += 1
             unanswered_counts[survey.id] = unanswered_count
         else:
-            unanswered_counts[survey.id] = unanswered_parent_survey_count(session, survey)
+            unanswered_counts[survey.id] = unanswered_parent_survey_count(
+                session, survey
+            )
 
     return templates.TemplateResponse(
         request,
@@ -306,7 +350,10 @@ def survey_list(
         {
             "request": request,
             "surveys": surveys,
-            "result_access": {survey.id: can_view_survey_results(session, survey.id, current_user) for survey in surveys},
+            "result_access": {
+                survey.id: can_view_survey_results(session, survey.id, current_user)
+                for survey in surveys
+            },
             "target_labels": labels,
             "status_labels": status_labels,
             "unanswered_counts": unanswered_counts,
@@ -401,8 +448,14 @@ def create_survey(
     try:
         normalized_target_type = SurveyTargetType(target_type)
     except ValueError:
-        normalized_target_type = SurveyTargetType.all if normalized_audience == SurveyAudienceType.parent else SurveyTargetType.all_staff
-    normalized_target_type = _normalize_target_type_for_audience(normalized_audience, normalized_target_type)
+        normalized_target_type = (
+            SurveyTargetType.all
+            if normalized_audience == SurveyAudienceType.parent
+            else SurveyTargetType.all_staff
+        )
+    normalized_target_type = _normalize_target_type_for_audience(
+        normalized_audience, normalized_target_type
+    )
 
     target_value = {
         SurveyTargetType.classroom: target_classroom_id,
@@ -470,7 +523,9 @@ def create_survey(
                 "question_rows": [
                     {
                         "label": spec.get("label", ""),
-                        "question_type": spec.get("question_type", QuestionType.text_short.value),
+                        "question_type": spec.get(
+                            "question_type", QuestionType.text_short.value
+                        ),
                         "is_required": spec.get("is_required", False),
                         "options": "\n".join(spec.get("options", [])),
                     }
@@ -494,8 +549,13 @@ def create_survey(
     session.flush()
     replace_survey_target(session, survey, normalized_target_type, target_value)
     replace_survey_questions(session, survey, question_specs)
-    _maybe_notify_survey_published(session, survey, normalized_audience,
-                                   normalized_status, actor_name=current_user.name)
+    _maybe_notify_survey_published(
+        session,
+        survey,
+        normalized_audience,
+        normalized_status,
+        actor_name=current_user.name,
+    )
     commit_with_retry(session)
     return RedirectResponse(url="/surveys/", status_code=303)
 
@@ -576,27 +636,43 @@ def update_survey(
     survey.updated_by = current_user.name
     survey.updated_at = utc_now()
     session.add(survey)
-    _maybe_notify_survey_published(session, survey, survey.audience_type,
-                                   normalized_status, actor_name=current_user.name)
+    _maybe_notify_survey_published(
+        session,
+        survey,
+        survey.audience_type,
+        normalized_status,
+        actor_name=current_user.name,
+    )
     commit_with_retry(session)
     return RedirectResponse(url="/surveys/", status_code=303)
 
 
-def _maybe_notify_survey_published(session, survey, audience_type, new_status, *, actor_name):
+def _maybe_notify_survey_published(
+    session, survey, audience_type, new_status, *, actor_name
+):
     """保護者向けアンケートが新たに公開されたときだけ通知する（改善案6）。"""
     from models import SurveyAudienceType, SurveyStatus, SurveyTarget, SurveyTargetType
     from notification_hub import notify_survey_published
 
-    if audience_type != SurveyAudienceType.parent or new_status != SurveyStatus.published:
+    if (
+        audience_type != SurveyAudienceType.parent
+        or new_status != SurveyStatus.published
+    ):
         return
     child_ids: list[int] = []
     classroom_ids: list[int] = []
     for target in session.exec(
         select(SurveyTarget).where(SurveyTarget.survey_id == survey.id)
     ).all():
-        if target.target_type == SurveyTargetType.child and str(target.target_value or "").isdigit():
+        if (
+            target.target_type == SurveyTargetType.child
+            and str(target.target_value or "").isdigit()
+        ):
             child_ids.append(int(target.target_value))
-        elif target.target_type == SurveyTargetType.classroom and str(target.target_value or "").isdigit():
+        elif (
+            target.target_type == SurveyTargetType.classroom
+            and str(target.target_value or "").isdigit()
+        ):
             classroom_ids.append(int(target.target_value))
     notify_survey_published(
         session,
@@ -665,20 +741,31 @@ def survey_answers_csv(
                 sanitize_csv_cell(staff_user.display_name) if staff_user else "",
                 sanitize_csv_cell(staff_user.staff_role) if staff_user else "",
             ]
-            + [sanitize_csv_cell(answer_value_for_display(question, responses.get(question.id))) for question in questions]
+            + [
+                sanitize_csv_cell(
+                    answer_value_for_display(question, responses.get(question.id))
+                )
+                for question in questions
+            ]
         )
 
     csv_text = "\ufeff" + output.getvalue()
     return StreamingResponse(
         iter([csv_text]),
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="survey-{survey_id}-answers.csv"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="survey-{survey_id}-answers.csv"'
+        },
     )
 
 
 @router.post("/{survey_id}/result-viewers")
-def update_result_viewers(survey_id: int, user_ids: list[str] = Form([]),
-                          session: Session = Depends(get_session), current_user=Depends(get_current_staff_user)):
+def update_result_viewers(
+    survey_id: int,
+    user_ids: list[str] = Form([]),
+    session: Session = Depends(get_session),
+    current_user=Depends(get_current_staff_user),
+):
     if not current_user.is_admin:
         raise HTTPException(403, "結果閲覧者の設定は管理者だけが変更できます")
     _load_survey(session, survey_id)
@@ -689,11 +776,17 @@ def update_result_viewers(survey_id: int, user_ids: list[str] = Form([]),
     active_ids = {user.id for user in list_active_staff_users(session)}
     if not selected <= active_ids:
         raise HTTPException(400, "利用可能な職員を選択してください")
-    for row in session.exec(select(SurveyResultViewer).where(SurveyResultViewer.survey_id == survey_id)).all():
+    for row in session.exec(
+        select(SurveyResultViewer).where(SurveyResultViewer.survey_id == survey_id)
+    ).all():
         session.delete(row)
     session.flush()
     for user_id in selected:
-        session.add(SurveyResultViewer(survey_id=survey_id, user_id=user_id, granted_by=current_user.name))
+        session.add(
+            SurveyResultViewer(
+                survey_id=survey_id, user_id=user_id, granted_by=current_user.name
+            )
+        )
     commit_with_retry(session)
     return RedirectResponse(f"/surveys/{survey_id}/edit", status_code=303)
 
@@ -708,6 +801,7 @@ def trigger_survey_reminders(
     if not getattr(current_user, "can_edit", False):
         raise HTTPException(403, "編集権限が必要です")
     from notification_hub import send_survey_deadline_reminders
+
     notifications = send_survey_deadline_reminders(session, threshold_hours=hours)
     commit_with_retry(session)
     return {"status": "ok", "sent_count": len(notifications)}

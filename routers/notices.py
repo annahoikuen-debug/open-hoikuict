@@ -1,7 +1,16 @@
 from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+)
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from sqlalchemy import case, or_
 from sqlalchemy.orm import selectinload
@@ -37,7 +46,9 @@ from template_utils import create_templates
 from time_utils import ensure_utc_from_local, utc_now
 
 
-def _claim_notice_lock(session: Session, notice_id: int, expected_lock_version: int) -> None:
+def _claim_notice_lock(
+    session: Session, notice_id: int, expected_lock_version: int
+) -> None:
     """Atomically increment lock_version, or raise if it has changed.
 
     Delegates to :func:`common.optimistic_lock.claim_lock`.
@@ -49,6 +60,7 @@ def _claim_notice_lock(session: Session, notice_id: int, expected_lock_version: 
         id_val=notice_id,
         expected_version=expected_lock_version,
     )
+
 
 router = APIRouter(prefix="/notices", tags=["notices"])
 templates = create_templates()
@@ -83,11 +95,15 @@ def _target_id(raw: Optional[str]) -> Optional[int]:
         return None
 
 
-def _parse_publish_window(publish_start_at: str, publish_end_at: str) -> tuple[Optional[datetime], Optional[datetime]]:
+def _parse_publish_window(
+    publish_start_at: str, publish_end_at: str
+) -> tuple[Optional[datetime], Optional[datetime]]:
     start_at = _parse_optional_datetime(publish_start_at)
     end_at = _parse_optional_datetime(publish_end_at)
     if start_at and end_at and start_at > end_at:
-        raise HTTPException(status_code=400, detail="公開終了日時は公開開始日時以降にしてください。")
+        raise HTTPException(
+            status_code=400, detail="公開終了日時は公開開始日時以降にしてください。"
+        )
     return start_at, end_at
 
 
@@ -107,7 +123,11 @@ def _load_notice(session: Session, notice_id: int) -> Notice:
     return notice
 
 
-def _target_label(notice: Notice, classrooms_by_id: dict[int, Classroom], children_by_id: dict[int, Child]) -> str:
+def _target_label(
+    notice: Notice,
+    classrooms_by_id: dict[int, Classroom],
+    children_by_id: dict[int, Child],
+) -> str:
     if not notice.targets:
         return "全保護者"
 
@@ -117,7 +137,9 @@ def _target_label(notice: Notice, classrooms_by_id: dict[int, Classroom], childr
             labels.append("全保護者")
         elif target.target_type == NoticeTargetType.classroom:
             classroom_id = _target_id(target.target_value)
-            classroom = classrooms_by_id.get(classroom_id) if classroom_id is not None else None
+            classroom = (
+                classrooms_by_id.get(classroom_id) if classroom_id is not None else None
+            )
             labels.append(f"クラス: {classroom.name}" if classroom else "クラス指定")
         elif target.target_type == NoticeTargetType.child:
             child_id = _target_id(target.target_value)
@@ -130,7 +152,9 @@ def _resolve_target_type(raw: str) -> NoticeTargetType:
     try:
         return NoticeTargetType(raw)
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail="配信対象の種別が正しくありません。") from exc
+        raise HTTPException(
+            status_code=422, detail="配信対象の種別が正しくありません。"
+        ) from exc
 
 
 def _resolve_target_id(raw: Optional[str], *, label: str) -> Optional[int]:
@@ -140,7 +164,9 @@ def _resolve_target_id(raw: Optional[str], *, label: str) -> Optional[int]:
     try:
         return int(value)
     except (TypeError, ValueError) as exc:
-        raise HTTPException(status_code=422, detail=f"{label}の指定が正しくありません。") from exc
+        raise HTTPException(
+            status_code=422, detail=f"{label}の指定が正しくありません。"
+        ) from exc
 
 
 def _resolve_target(
@@ -164,8 +190,15 @@ def _resolve_target(
     if resolved_type is NoticeTargetType.classroom:
         classroom_id = _resolve_target_id(target_classroom_id, label="クラス")
         if classroom_id is None:
-            raise HTTPException(status_code=422, detail="配信対象のクラスを選択してください。")
-        if session.exec(select(Classroom.id).where(Classroom.id == classroom_id)).first() is None:
+            raise HTTPException(
+                status_code=422, detail="配信対象のクラスを選択してください。"
+            )
+        if (
+            session.exec(
+                select(Classroom.id).where(Classroom.id == classroom_id)
+            ).first()
+            is None
+        ):
             raise HTTPException(
                 status_code=422,
                 detail="指定したクラスが見つかりません。配信対象を選び直してください。",
@@ -174,7 +207,9 @@ def _resolve_target(
 
     child_id = _resolve_target_id(target_child_id, label="園児")
     if child_id is None:
-        raise HTTPException(status_code=422, detail="配信対象の園児を選択してください。")
+        raise HTTPException(
+            status_code=422, detail="配信対象の園児を選択してください。"
+        )
     if session.exec(select(Child.id).where(Child.id == child_id)).first() is None:
         raise HTTPException(
             status_code=422,
@@ -207,15 +242,23 @@ def _replace_targets(
 
 
 def _load_reference_data(session: Session) -> tuple[list[Classroom], list[Child]]:
-    classrooms = session.exec(select(Classroom).order_by(Classroom.display_order, Classroom.id)).all()
-    children = session.exec(select(Child).order_by(Child.last_name_kana, Child.first_name_kana)).all()
+    classrooms = session.exec(
+        select(Classroom).order_by(Classroom.display_order, Classroom.id)
+    ).all()
+    children = session.exec(
+        select(Child).order_by(Child.last_name_kana, Child.first_name_kana)
+    ).all()
     return classrooms, children
 
 
 def _editor_body_html(notice: Notice | None) -> str:
     if notice is None:
         return ""
-    return sanitize_notice_html(notice.body_html) if notice.body_html else legacy_notice_body_html(notice.body)
+    return (
+        sanitize_notice_html(notice.body_html)
+        if notice.body_html
+        else legacy_notice_body_html(notice.body)
+    )
 
 
 def _add_stored_attachments(
@@ -260,7 +303,9 @@ def _record_workflow_action(
     )
 
 
-def _require_notice_status(notice: Notice, expected: NoticeStatus, message: str) -> None:
+def _require_notice_status(
+    notice: Notice, expected: NoticeStatus, message: str
+) -> None:
     if notice.status != expected:
         raise HTTPException(status_code=409, detail=message)
 
@@ -276,9 +321,15 @@ def notice_list(
     current_user=Depends(get_current_staff_user),
 ):
     current_query = q.strip()
-    current_status = status_filter if status_filter in {"all", *(item.value for item in NoticeStatus)} else "all"
+    current_status = (
+        status_filter
+        if status_filter in {"all", *(item.value for item in NoticeStatus)}
+        else "all"
+    )
     current_priority = (
-        priority_filter if priority_filter in {"all", *(item.value for item in NoticePriority)} else "all"
+        priority_filter
+        if priority_filter in {"all", *(item.value for item in NoticePriority)}
+        else "all"
     )
     valid_sort_values = {value for value, _label in NOTICE_SORT_OPTIONS}
     current_sort = sort if sort in valid_sort_values else "updated_desc"
@@ -286,9 +337,8 @@ def notice_list(
     classrooms, children = _load_reference_data(session)
     classrooms_by_id = {classroom.id: classroom for classroom in classrooms}
     children_by_id = {child.id: child for child in children}
-    statement = (
-        select(Notice)
-        .options(selectinload(Notice.targets), selectinload(Notice.reads))
+    statement = select(Notice).options(
+        selectinload(Notice.targets), selectinload(Notice.reads)
     )
     if current_query:
         search_filters = [
@@ -318,7 +368,10 @@ def notice_list(
         "title_asc": (Notice.title.asc(), Notice.updated_at.desc()),
     }[current_sort]
     notices = session.exec(statement.order_by(*order_by)).all()
-    target_labels = {notice.id: _target_label(notice, classrooms_by_id, children_by_id) for notice in notices}
+    target_labels = {
+        notice.id: _target_label(notice, classrooms_by_id, children_by_id)
+        for notice in notices
+    }
 
     return templates.TemplateResponse(
         request,
@@ -407,7 +460,9 @@ def create_notice(
     except NoticeContentError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not normalized_body and not stored_attachments:
-        raise HTTPException(status_code=400, detail="本文または添付ファイルを入力してください。")
+        raise HTTPException(
+            status_code=400, detail="本文または添付ファイルを入力してください。"
+        )
 
     notice = Notice(
         title=title.strip(),
@@ -575,7 +630,9 @@ def update_notice(
     normalized_body = notice_plain_text(sanitized_body_html) or body.strip()
     if not normalized_body and kept_count == 0 and not stored_attachments:
         cleanup_notice_uploads(item.storage_path for item in stored_attachments)
-        raise HTTPException(status_code=400, detail="本文または添付ファイルを入力してください。")
+        raise HTTPException(
+            status_code=400, detail="本文または添付ファイルを入力してください。"
+        )
 
     notice.title = title.strip()
     notice.body = normalized_body
@@ -598,14 +655,17 @@ def update_notice(
             removed_storage_paths.append(attachment.storage_path)
             session.delete(attachment)
         _replace_targets(session, notice, resolved_target_type, resolved_target_id)
-        next_order = max(
-            (
-                attachment.display_order
-                for attachment_id, attachment in attachment_by_id.items()
-                if attachment_id not in removable_ids
-            ),
-            default=-1,
-        ) + 1
+        next_order = (
+            max(
+                (
+                    attachment.display_order
+                    for attachment_id, attachment in attachment_by_id.items()
+                    if attachment_id not in removable_ids
+                ),
+                default=-1,
+            )
+            + 1
+        )
         _add_stored_attachments(
             session,
             notice,
@@ -632,7 +692,9 @@ def submit_notice_for_approval(
     notice = _load_notice(session, notice_id)
     _require_notice_status(notice, NoticeStatus.draft, "下書きだけ承認申請できます。")
     if not notice.title.strip() or (not notice.body.strip() and not notice.attachments):
-        raise HTTPException(status_code=400, detail="タイトルと本文または添付を確認してください。")
+        raise HTTPException(
+            status_code=400, detail="タイトルと本文または添付を確認してください。"
+        )
     notice.status = NoticeStatus.pending_approval
     notice.updated_at = utc_now()
     session.add(notice)
@@ -656,7 +718,10 @@ def approve_notice(
 ):
     require_admin(current_user)
     if lock_version is None:
-        raise HTTPException(status_code=422, detail="版番号が送信されていません。画面を再読み込みしてください。")
+        raise HTTPException(
+            status_code=422,
+            detail="版番号が送信されていません。画面を再読み込みしてください。",
+        )
     notice = _load_notice(session, notice_id)
     _require_notice_status(
         notice,
@@ -678,8 +743,16 @@ def approve_notice(
     targets = session.exec(
         select(NoticeTarget).where(NoticeTarget.notice_id == notice_id)
     ).all()
-    classroom_ids = [t.target_value for t in targets if t.target_type == NoticeTargetType.classroom and t.target_value]
-    child_ids = [t.target_value for t in targets if t.target_type == NoticeTargetType.child and t.target_value]
+    classroom_ids = [
+        t.target_value
+        for t in targets
+        if t.target_type == NoticeTargetType.classroom and t.target_value
+    ]
+    child_ids = [
+        t.target_value
+        for t in targets
+        if t.target_type == NoticeTargetType.child and t.target_value
+    ]
     numeric_classroom_ids = [int(v) for v in classroom_ids if str(v).isdigit()]
     numeric_child_ids = [int(v) for v in child_ids if str(v).isdigit()]
     if notice.priority == NoticePriority.high:
@@ -724,7 +797,10 @@ def reject_notice(
 ):
     require_admin(current_user)
     if lock_version is None:
-        raise HTTPException(status_code=422, detail="版番号が送信されていません。画面を再読み込みしてください。")
+        raise HTTPException(
+            status_code=422,
+            detail="版番号が送信されていません。画面を再読み込みしてください。",
+        )
     normalized_reason = reason.strip()
     if not normalized_reason:
         raise HTTPException(status_code=400, detail="差戻し理由を入力してください。")
@@ -785,7 +861,10 @@ def unpublish_notice(
 ):
     require_admin(current_user)
     if lock_version is None:
-        raise HTTPException(status_code=422, detail="版番号が送信されていません。画面を再読み込みしてください。")
+        raise HTTPException(
+            status_code=422,
+            detail="版番号が送信されていません。画面を再読み込みしてください。",
+        )
     notice = _load_notice(session, notice_id)
     _require_notice_status(
         notice,
@@ -820,7 +899,9 @@ def notice_attachment(
         raise HTTPException(status_code=404, detail="添付ファイルが見つかりません。")
     path = notice_attachment_path(attachment.storage_path)
     if path is None or not path.exists():
-        raise HTTPException(status_code=404, detail="添付ファイルの保存先が見つかりません。")
+        raise HTTPException(
+            status_code=404, detail="添付ファイルの保存先が見つかりません。"
+        )
     return FileResponse(
         path,
         media_type=attachment.content_type,

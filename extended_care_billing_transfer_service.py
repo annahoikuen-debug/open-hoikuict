@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from datetime import date
 import json
 import re
-from typing import Optional
 import uuid
+from dataclasses import dataclass, field
+from datetime import date
+from typing import Optional
 
 from sqlalchemy.orm import selectinload
 from sqlmodel import Session, select
@@ -29,10 +29,8 @@ from models import (
     FamilyBillingProfile,
     FeeItem,
 )
-from time_utils import utc_now
-
 from rust_core_bridge import get_core as _get_rust_core
-
+from time_utils import utc_now
 
 EDITABLE_CYCLE_STATUSES = {
     BillingCycleStatus.draft,
@@ -160,7 +158,9 @@ def validate_extended_care_billing_setting(
 ) -> list[str]:
     errors: list[str] = []
     if not re.fullmatch(r"[a-z0-9_-]{1,64}", fee_item_code):
-        errors.append("請求費目コードは英小文字、数字、ハイフン、アンダースコアで入力してください。")
+        errors.append(
+            "請求費目コードは英小文字、数字、ハイフン、アンダースコアで入力してください。"
+        )
     if not description_template.strip():
         errors.append("明細名テンプレートを入力してください。")
     elif len(description_template) > 200:
@@ -169,7 +169,9 @@ def validate_extended_care_billing_setting(
         try:
             description_template.format(year=2026, month=3)
         except (KeyError, ValueError):
-            errors.append("明細名テンプレートでは {year} と {month} だけを使用できます。")
+            errors.append(
+                "明細名テンプレートでは {year} と {month} だけを使用できます。"
+            )
     return errors
 
 
@@ -209,7 +211,9 @@ def build_extended_care_transfer_preview(
         AttendanceRecord.check_out_at.is_not(None),
     )
     if charged_record_ids and len(charged_record_ids) < 500:
-        completed_query = completed_query.where(AttendanceRecord.id.not_in(charged_record_ids))
+        completed_query = completed_query.where(
+            AttendanceRecord.id.not_in(charged_record_ids)
+        )
     completed_records = session.exec(completed_query).all()
     for record in completed_records:
         if record.id in charged_record_ids:
@@ -293,7 +297,9 @@ def build_extended_care_transfer_preview(
     # カウント）は Python に残す。Rust が利用できない場合は既存の Python 実装を
     # フォールバック。
     core = _get_rust_core()
-    use_rust = core is not None and hasattr(core, "extended_care_evaluate_billing_transfer_preview_json")
+    use_rust = core is not None and hasattr(
+        core, "extended_care_evaluate_billing_transfer_preview_json"
+    )
 
     # 各園児の Rust 入力を構築（grouped 内はすでに TRANSFERABLE_CHARGE_STATUSES のみ）。
     rust_children_input: list[dict] = []
@@ -316,7 +322,11 @@ def build_extended_care_transfer_preview(
         )
         related_lines = lines_by_child.get(child_id, [])
         existing_line = next(
-            (line for line in related_lines if line.source_reference == expected_reference),
+            (
+                line
+                for line in related_lines
+                if line.source_reference == expected_reference
+            ),
             None,
         )
         manual_lines = [
@@ -375,7 +385,9 @@ def build_extended_care_transfer_preview(
             rust_raw = core.extended_care_evaluate_billing_transfer_preview_json(
                 json.dumps(rust_payload, ensure_ascii=False, allow_nan=False)
             )
-            rust_result = json.loads(rust_raw) if isinstance(rust_raw, str) else rust_raw
+            rust_result = (
+                json.loads(rust_raw) if isinstance(rust_raw, str) else rust_raw
+            )
             rust_child_rows = rust_result.get("child_rows", [])
 
             for row in rust_child_rows:
@@ -386,9 +398,13 @@ def build_extended_care_transfer_preview(
                     ExtendedCareTransferChildPreview(
                         child_id=cid,
                         child_name=row.get("child_name", meta["child_name"]),
-                        classroom_name=row.get("classroom_name", meta["classroom_name"]),
+                        classroom_name=row.get(
+                            "classroom_name", meta["classroom_name"]
+                        ),
                         family_id=row.get("family_id", meta["family_id"]),
-                        charge_count=row.get("charge_count", len(meta["child_charges"])),
+                        charge_count=row.get(
+                            "charge_count", len(meta["child_charges"])
+                        ),
                         extended_minutes=row.get(
                             "extended_minutes",
                             sum(c.extended_minutes for c in meta["child_charges"]),
@@ -399,7 +415,9 @@ def build_extended_care_transfer_preview(
                         ),
                         current_amount=row.get(
                             "current_amount",
-                            meta["existing_line"].amount if meta["existing_line"] else 0,
+                            meta["existing_line"].amount
+                            if meta["existing_line"]
+                            else 0,
                         ),
                         difference=row.get("difference", 0),
                         state=row.get("state", "新規"),
@@ -410,7 +428,10 @@ def build_extended_care_transfer_preview(
                         else None,
                     )
                 )
-                errors.extend(f"{row.get('child_name', meta['child_name'])}: {msg}" for msg in row_errors)
+                errors.extend(
+                    f"{row.get('child_name', meta['child_name'])}: {msg}"
+                    for msg in row_errors
+                )
 
             if not child_rows and not errors:
                 errors.append("転送対象の延長保育料金がありません。")
@@ -448,7 +469,7 @@ def build_extended_care_transfer_preview(
         except ValueError as exc:
             msg = str(exc)
             if msg.startswith("VALIDATION:"):
-                msg = msg[len("VALIDATION:"):]
+                msg = msg[len("VALIDATION:") :]
             errors.append(msg)
 
     # フォールバック：既存の Python 実装
@@ -474,7 +495,11 @@ def build_extended_care_transfer_preview(
         )
         related_lines = lines_by_child.get(child_id, [])
         existing_line = next(
-            (line for line in related_lines if line.source_reference == expected_reference),
+            (
+                line
+                for line in related_lines
+                if line.source_reference == expected_reference
+            ),
             None,
         )
         manual_lines = [
@@ -485,7 +510,9 @@ def build_extended_care_transfer_preview(
         ]
         if manual_lines:
             manual_amount = sum(line.amount for line in manual_lines)
-            row_errors.append(f"手入力の延長保育料 {manual_amount:,}円と競合しています。")
+            row_errors.append(
+                f"手入力の延長保育料 {manual_amount:,}円と競合しています。"
+            )
 
         if existing_line is not None and (
             existing_line.source_type != BillingChargeSourceType.extension_auto
@@ -498,7 +525,10 @@ def build_extended_care_transfer_preview(
         for charge in child_charges:
             if charge.billing_charge_line_id is None:
                 continue
-            if existing_line is None or charge.billing_charge_line_id != existing_line.id:
+            if (
+                existing_line is None
+                or charge.billing_charge_line_id != existing_line.id
+            ):
                 row_errors.append("別の請求明細に転送済みの料金が含まれています。")
                 break
 
@@ -508,7 +538,8 @@ def build_extended_care_transfer_preview(
         elif existing_line is None:
             state = "新規"
         elif target_amount == current_amount and all(
-            charge.billing_charge_line_id == existing_line.id for charge in child_charges
+            charge.billing_charge_line_id == existing_line.id
+            for charge in child_charges
         ):
             state = "変更なし"
         else:
@@ -521,7 +552,9 @@ def build_extended_care_transfer_preview(
                 classroom_name=classroom_name,
                 family_id=family_id,
                 charge_count=len(child_charges),
-                extended_minutes=sum(charge.extended_minutes for charge in child_charges),
+                extended_minutes=sum(
+                    charge.extended_minutes for charge in child_charges
+                ),
                 target_amount=target_amount,
                 current_amount=current_amount,
                 difference=target_amount - current_amount,
@@ -568,7 +601,9 @@ def transfer_extended_care_charges(
 ) -> ExtendedCareTransferResult:
     preview = build_extended_care_transfer_preview(session, month)
     if not preview.can_transfer or preview.cycle is None or preview.cycle.id is None:
-        raise ExtendedCareBillingTransferError(" ".join(preview.errors) or "請求へ転送できません。")
+        raise ExtendedCareBillingTransferError(
+            " ".join(preview.errors) or "請求へ転送できません。"
+        )
     if not preview.has_changes:
         return ExtendedCareTransferResult(
             action="none",
@@ -590,18 +625,24 @@ def transfer_extended_care_charges(
         if not row.has_changes:
             continue
         if row.family_id is None:
-            raise ExtendedCareBillingTransferError(f"{row.child_name} に家族情報がありません。")
+            raise ExtendedCareBillingTransferError(
+                f"{row.child_name} に家族情報がありません。"
+            )
         claim = _ensure_claim(
             session,
             cycle=preview.cycle,
             family_id=row.family_id,
         )
         if claim.status in {BillingClaimStatus.exported, BillingClaimStatus.paid}:
-            raise ExtendedCareBillingTransferError(f"{row.child_name} の請求は変更できません。")
+            raise ExtendedCareBillingTransferError(
+                f"{row.child_name} の請求は変更できません。"
+            )
 
         reference = _source_reference(preview.cycle.id, row.child_id)
         line = session.exec(
-            select(BillingChargeLine).where(BillingChargeLine.source_reference == reference)
+            select(BillingChargeLine).where(
+                BillingChargeLine.source_reference == reference
+            )
         ).first()
         if line is None:
             line = BillingChargeLine(
@@ -681,13 +722,20 @@ def revert_extended_care_transfer(
     if cycle is None or cycle.id is None:
         raise ExtendedCareBillingTransferError("対象月の請求月が見つかりません。")
     if cycle.status not in EDITABLE_CYCLE_STATUSES:
-        raise ExtendedCareBillingTransferError("全銀データ作成後の請求月は転送解除できません。")
+        raise ExtendedCareBillingTransferError(
+            "全銀データ作成後の請求月は転送解除できません。"
+        )
 
     claims = session.exec(
         select(BillingClaim).where(BillingClaim.billing_cycle_id == cycle.id)
     ).all()
-    if any(claim.status in {BillingClaimStatus.exported, BillingClaimStatus.paid} for claim in claims):
-        raise ExtendedCareBillingTransferError("出力済みまたは入金済みの請求は転送解除できません。")
+    if any(
+        claim.status in {BillingClaimStatus.exported, BillingClaimStatus.paid}
+        for claim in claims
+    ):
+        raise ExtendedCareBillingTransferError(
+            "出力済みまたは入金済みの請求は転送解除できません。"
+        )
     claim_ids = [claim.id for claim in claims if claim.id is not None]
     if not claim_ids:
         raise ExtendedCareBillingTransferError("転送済みの延長保育料金がありません。")
@@ -720,7 +768,9 @@ def revert_extended_care_transfer(
         session.add(charge)
 
     total_amount = sum(line.amount for line in lines)
-    changed_child_ids = sorted({line.child_id for line in lines if line.child_id is not None})
+    changed_child_ids = sorted(
+        {line.child_id for line in lines if line.child_id is not None}
+    )
     touched_claim_ids = {line.billing_claim_id for line in lines}
     for line in lines:
         session.delete(line)
@@ -765,7 +815,9 @@ def remove_manual_extended_care_billing_conflict(
     if cycle is None or cycle.id is None:
         raise ExtendedCareBillingTransferError("対象月の請求月が見つかりません。")
     if cycle.status not in EDITABLE_CYCLE_STATUSES:
-        raise ExtendedCareBillingTransferError("全銀データ作成後の請求明細は修正できません。")
+        raise ExtendedCareBillingTransferError(
+            "全銀データ作成後の請求明細は修正できません。"
+        )
 
     child = session.get(Child, child_id)
     if child is None:
@@ -778,7 +830,9 @@ def remove_manual_extended_care_billing_conflict(
         select(FeeItem).where(FeeItem.code == setting.fee_item_code)
     ).first()
     if not claim_ids or fee_item is None:
-        raise ExtendedCareBillingTransferError("競合する手入力の延長保育料が見つかりません。")
+        raise ExtendedCareBillingTransferError(
+            "競合する手入力の延長保育料が見つかりません。"
+        )
 
     lines = session.exec(
         select(BillingChargeLine).where(
@@ -789,14 +843,18 @@ def remove_manual_extended_care_billing_conflict(
         )
     ).all()
     if not lines:
-        raise ExtendedCareBillingTransferError("競合する手入力の延長保育料が見つかりません。")
+        raise ExtendedCareBillingTransferError(
+            "競合する手入力の延長保育料が見つかりません。"
+        )
     affected_claim_ids = {line.billing_claim_id for line in lines}
     affected_claims = [claim for claim in claims if claim.id in affected_claim_ids]
     if any(
         claim.status in {BillingClaimStatus.exported, BillingClaimStatus.paid}
         for claim in affected_claims
     ):
-        raise ExtendedCareBillingTransferError("出力済みまたは入金済みの請求は修正できません。")
+        raise ExtendedCareBillingTransferError(
+            "出力済みまたは入金済みの請求は修正できません。"
+        )
     if any(line.is_locked for line in lines):
         raise ExtendedCareBillingTransferError("ロック済みの請求明細は削除できません。")
 
@@ -870,7 +928,9 @@ def _recalculate_claims(
             continue
         seen.add(claim.id)
         lines = session.exec(
-            select(BillingChargeLine).where(BillingChargeLine.billing_claim_id == claim.id)
+            select(BillingChargeLine).where(
+                BillingChargeLine.billing_claim_id == claim.id
+            )
         ).all()
         recalculate_claim_total(claim, lines)
         if cycle.status == BillingCycleStatus.confirmed:

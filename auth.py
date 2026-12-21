@@ -114,7 +114,9 @@ class StaffAuthBackend(Protocol):
 
     def resolve_principal(self, connection: HTTPConnection) -> StaffUser | None: ...
 
-    def establish_session(self, response: Response, subject: StaffSessionSubject) -> None: ...
+    def establish_session(
+        self, response: Response, subject: StaffSessionSubject
+    ) -> None: ...
 
     def clear_session(
         self,
@@ -129,7 +131,9 @@ class ParentPortalAuthBackend(Protocol):
 
     def get_parent_account_id(self, request: Request) -> Optional[int]: ...
 
-    def set_parent_session(self, response: Response, parent_account_id: int) -> None: ...
+    def set_parent_session(
+        self, response: Response, parent_account_id: int
+    ) -> None: ...
 
     def clear_parent_session(
         self,
@@ -174,9 +178,13 @@ class MockStaffAuthBackend:
             can_manage_child_records=can_manage_child_records,
         )
 
-    def establish_session(self, response: Response, subject: StaffSessionSubject) -> None:
+    def establish_session(
+        self, response: Response, subject: StaffSessionSubject
+    ) -> None:
         kwargs = _auth_cookie_kwargs()
-        response.set_cookie(MOCK_ROLE_COOKIE, subject.role.value, max_age=60 * 60 * 24, **kwargs)
+        response.set_cookie(
+            MOCK_ROLE_COOKIE, subject.role.value, max_age=60 * 60 * 24, **kwargs
+        )
         response.set_cookie(
             MOCK_STAFF_NAME_COOKIE,
             quote(subject.display_name, safe=""),
@@ -185,7 +193,9 @@ class MockStaffAuthBackend:
         )
         response.set_cookie(
             MOCK_CHILD_RECORDS_PERMISSION_COOKIE,
-            "1" if subject.can_manage_child_records or subject.role == Role.ADMIN else "0",
+            "1"
+            if subject.can_manage_child_records or subject.role == Role.ADMIN
+            else "0",
             max_age=60 * 60 * 24,
             **kwargs,
         )
@@ -227,9 +237,10 @@ class LocalPasswordStaffAuthBackend:
         raw_token = connection.cookies.get(self.cookie_name)
         if not raw_token:
             return None
+        from sqlmodel import Session
+
         import database
         from local_auth import resolve_staff_session
-        from sqlmodel import Session
 
         with Session(database.engine) as session:
             user = resolve_staff_session(session, raw_token)
@@ -246,10 +257,14 @@ class LocalPasswordStaffAuthBackend:
                 can_manage_child_records=user.can_manage_child_records_effective,
             )
 
-    def establish_session(self, response: Response, subject: StaffSessionSubject) -> None:
+    def establish_session(
+        self, response: Response, subject: StaffSessionSubject
+    ) -> None:
         raise RuntimeError("local password sessionには認証済みopaque tokenが必要です")
 
-    def set_session_token(self, response: Response, raw_token: str, *, max_age: int) -> None:
+    def set_session_token(
+        self, response: Response, raw_token: str, *, max_age: int
+    ) -> None:
         response.set_cookie(
             self.cookie_name,
             raw_token,
@@ -266,9 +281,10 @@ class LocalPasswordStaffAuthBackend:
         if connection is not None:
             raw_token = connection.cookies.get(self.cookie_name)
             if raw_token:
+                from sqlmodel import Session
+
                 import database
                 from local_auth import revoke_session_token
-                from sqlmodel import Session
 
                 with Session(database.engine) as session:
                     revoke_session_token(session, raw_token)
@@ -288,7 +304,9 @@ class DisabledStaffAuthBackend:
     def resolve_principal(self, connection: HTTPConnection) -> StaffUser | None:
         return None
 
-    def establish_session(self, response: Response, subject: StaffSessionSubject) -> None:
+    def establish_session(
+        self, response: Response, subject: StaffSessionSubject
+    ) -> None:
         raise RuntimeError("職員認証は無効です")
 
     def clear_session(
@@ -337,15 +355,20 @@ class LocalPasswordParentPortalAuthBackend:
 
     @property
     def cookie_name(self) -> str:
-        return PRODUCTION_PARENT_SESSION_COOKIE if secure_cookie_enabled() else LOCAL_PARENT_SESSION_COOKIE
+        return (
+            PRODUCTION_PARENT_SESSION_COOKIE
+            if secure_cookie_enabled()
+            else LOCAL_PARENT_SESSION_COOKIE
+        )
 
     def get_parent_account_id(self, request: Request) -> Optional[int]:
         raw_token = request.cookies.get(self.cookie_name)
         if not raw_token:
             return None
+        from sqlmodel import Session
+
         import database
         from parent_auth import resolve_parent_session
-        from sqlmodel import Session
 
         with Session(database.engine) as session:
             account = resolve_parent_session(session, raw_token)
@@ -371,9 +394,10 @@ class LocalPasswordParentPortalAuthBackend:
         if connection is not None:
             raw_token = connection.cookies.get(self.cookie_name)
             if raw_token:
+                from sqlmodel import Session
+
                 import database
                 from parent_auth import revoke_parent_session_token
-                from sqlmodel import Session
 
                 with Session(database.engine) as session:
                     revoke_parent_session_token(session, raw_token)
@@ -396,7 +420,9 @@ class DisabledParentPortalAuthBackend:
     def set_parent_session(self, response: Response, parent_account_id: int) -> None:
         raise RuntimeError("保護者認証は無効です")
 
-    def clear_parent_session(self, response: Response, connection: HTTPConnection | None = None) -> None:
+    def clear_parent_session(
+        self, response: Response, connection: HTTPConnection | None = None
+    ) -> None:
         return None
 
 
@@ -505,13 +531,25 @@ async def staff_auth_http_exception_handler(
             original_path = f"{original_path}?{request.url.query}"
         query = urlencode({"redirect": original_path})
         return RedirectResponse(url=f"/staff/login?{query}", status_code=303)
-    if accepts_html and exc.status_code in {400, 403, 404, 409, 410} and not request.url.path.startswith("/api/"):
+    if (
+        accepts_html
+        and exc.status_code in {400, 403, 404, 409, 410}
+        and not request.url.path.startswith("/api/")
+    ):
         from template_utils import create_templates
-        response = create_templates().TemplateResponse(request, "errors/request.html", {
-            "message": str(exc.detail),
-            "parent_portal_mode": request.url.path.startswith("/parent-portal/"),
-            "return_url": "/parent-portal/" if request.url.path.startswith("/parent-portal/") else "/",
-        }, status_code=exc.status_code)
+
+        response = create_templates().TemplateResponse(
+            request,
+            "errors/request.html",
+            {
+                "message": str(exc.detail),
+                "parent_portal_mode": request.url.path.startswith("/parent-portal/"),
+                "return_url": "/parent-portal/"
+                if request.url.path.startswith("/parent-portal/")
+                else "/",
+            },
+            status_code=exc.status_code,
+        )
         response.headers["Cache-Control"] = "no-store"
         return response
     return await http_exception_handler(request, exc)
@@ -521,6 +559,7 @@ def resolve_staff_principal(connection: HTTPConnection) -> StaffUser | None:
     principal = _staff_auth_backend.resolve_principal(connection)
     if principal is not None:
         from security.tenant import set_tenant_context
+
         set_tenant_context(principal.organization_id, principal.facility_id)
     return principal
 
@@ -545,7 +584,9 @@ def set_parent_account_cookie(response: Response, parent_account_id: int) -> Non
 
 
 def set_local_parent_session_cookie(response: Response, raw_token: str) -> None:
-    if not isinstance(_parent_portal_auth_backend, LocalPasswordParentPortalAuthBackend):
+    if not isinstance(
+        _parent_portal_auth_backend, LocalPasswordParentPortalAuthBackend
+    ):
         raise RuntimeError("local password保護者認証が有効ではありません")
     _parent_portal_auth_backend.set_session_token(response, raw_token)
 
@@ -609,7 +650,9 @@ def set_staff_cookies(
     )
 
 
-def set_local_staff_session_cookie(response: Response, raw_token: str, *, max_age: int) -> None:
+def set_local_staff_session_cookie(
+    response: Response, raw_token: str, *, max_age: int
+) -> None:
     if not isinstance(_staff_auth_backend, LocalPasswordStaffAuthBackend):
         raise RuntimeError("local password職員認証が有効ではありません")
     _staff_auth_backend.set_session_token(response, raw_token, max_age=max_age)
@@ -656,7 +699,9 @@ def require_child_record_manager(user: CurrentUser) -> None:
 
 def require_attendance_check_editor(user: CurrentUser) -> None:
     if not user.can_manage_attendance_checks:
-        raise HTTPException(status_code=403, detail="出欠確認を更新できる権限がありません")
+        raise HTTPException(
+            status_code=403, detail="出欠確認を更新できる権限がありません"
+        )
 
 
 def check_facility_access(user: StaffUser, target_facility_id: UUID) -> None:
@@ -666,4 +711,3 @@ def check_facility_access(user: StaffUser, target_facility_id: UUID) -> None:
             status_code=403,
             detail=f"指定された施設（ID: {target_facility_id}）へのアクセス権限がありません",
         )
-
