@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import json
 from calendar import monthrange
 from datetime import date
 from typing import Any
@@ -13,6 +14,7 @@ from typing import Any
 from sqlmodel import Session, select
 
 from models import Child, ChildStatus
+from rust_core_bridge import get_core
 
 
 def _get_month_date_range(target_month: str) -> tuple[date, date]:
@@ -38,6 +40,39 @@ def evaluate_family_sibling_ranks(
             Child.status == ChildStatus.enrolled,
         )
     ).all()
+
+    core = get_core()
+    if core is not None and hasattr(core, "billing_evaluate_sibling_ranks_json"):
+        # DB 取得後の純粋判定（在園フィルタ・ソート・順位付与）を Rust に委譲
+        payload_children = [
+            {
+                "child_id": c.id,
+                "birth_date": c.birth_date.isoformat() if c.birth_date else None,
+                "enrollment_date": c.enrollment_date.isoformat() if c.enrollment_date else None,
+                "withdrawal_date": c.withdrawal_date.isoformat() if c.withdrawal_date else None,
+            }
+            for c in children
+        ]
+        payload = json.dumps({"target_month": target_month, "children": payload_children}, ensure_ascii=False)
+        try:
+            raw_result = core.billing_evaluate_sibling_ranks_json(payload)
+            if isinstance(raw_result, str) and raw_result.startswith("VALIDATION:"):
+                raise ValueError(raw_result.removeprefix("VALIDATION:").strip())
+            rust_results = json.loads(raw_result)
+            name_by_id = {c.id: c.full_name for c in children}
+            return [
+                {**row, "child_name": name_by_id.get(row["child_id"], "")}
+                for row in rust_results
+            ]
+        except ValueError as exc:
+            msg = str(exc)
+            if msg.startswith("VALIDATION:"):
+                raise ValueError(msg.removeprefix("VALIDATION:").strip()) from exc
+            raise
+        except Exception:
+            pass
+
+    # --- Python フォールバック（Rust コア未導入環境） ---
 
     # 指定月に在園しているか判定
     active_children: list[Child] = []

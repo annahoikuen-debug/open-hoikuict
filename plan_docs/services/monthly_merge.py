@@ -8,6 +8,8 @@ from copy import deepcopy
 
 from fastapi import HTTPException
 
+from rust_core_bridge import get_core as _get_rust_core
+
 from ..db_models import PlanRevisionRow
 
 
@@ -67,6 +69,23 @@ def wire_cell(cell):
 
 
 def merge_cells(base, mine, latest):
+    # Rust 優先：hoikuict_core の plandocs_merge_cells_json に委譲。
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "plandocs_merge_cells_json"):
+        import json as _json
+
+        try:
+            got = _json.loads(
+                core.plandocs_merge_cells_json(
+                    _json.dumps(base), _json.dumps(mine), _json.dumps(latest)
+                )
+            )
+            merged = got["merged"]
+            conflicts = got["conflicts"]
+            auto_merged = sorted(got["auto_merged"])
+            return merged, conflicts, auto_merged
+        except Exception:
+            pass
     keys = set(base["fields"]) | set(mine["fields"]) | set(latest["fields"]) | {"@owner"}
     def value(record, key):
         return record["owner"] if key == "@owner" else wire_cell(record["fields"].get(key))

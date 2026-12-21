@@ -27,6 +27,7 @@ from models import (
     ReminderMethod,
     User,
 )
+from rust_core_bridge import get_core as _get_rust_core
 from time_utils import ensure_utc, utc_now
 
 NOTIFICATION_WINDOW_DAYS = 120
@@ -263,10 +264,33 @@ def default_create_context(contexts: list[CalendarContext], user: User) -> Calen
 
 
 def start_of_week(value: date) -> date:
+    # Rust 優先：hoikuict_core の calendar_start_of_week_json に委譲。
+    # 利用できない場合は既存の Python 実装をフォールバック。
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "calendar_start_of_week_json"):
+        import json as _json
+
+        try:
+            got = _json.loads(core.calendar_start_of_week_json(value.isoformat()))
+            return date(got["year"], got["month"], got["day"])
+        except Exception:
+            pass
     return value - timedelta(days=value.weekday())
 
 
 def shift_anchor_date(mode: str, anchor: date, direction: int) -> date:
+    # Rust 優先：hoikuict_core の calendar_shift_anchor_date_json に委譲。
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "calendar_shift_anchor_date_json"):
+        import json as _json
+
+        try:
+            got = _json.loads(
+                core.calendar_shift_anchor_date_json(mode, anchor.isoformat(), direction)
+            )
+            return date(got["year"], got["month"], got["day"])
+        except Exception:
+            pass
     if mode == "day":
         return anchor + timedelta(days=direction)
     if mode == "week":
@@ -285,6 +309,19 @@ def shift_anchor_date(mode: str, anchor: date, direction: int) -> date:
 
 
 def view_window_dates(mode: str, anchor: date) -> tuple[date, date]:
+    # Rust 優先：hoikuict_core の calendar_view_window_dates_json に委譲。
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "calendar_view_window_dates_json"):
+        import json as _json
+
+        try:
+            got = _json.loads(core.calendar_view_window_dates_json(mode, anchor.isoformat()))
+            return (
+                date.fromisoformat(got["start"]),
+                date.fromisoformat(got["end"]),
+            )
+        except Exception:
+            pass
     if mode == "day":
         return anchor, anchor + timedelta(days=1)
     if mode == "week":
@@ -328,12 +365,36 @@ def split_csv_weekdays(value: str | None) -> list[int]:
 
 
 def add_months(year: int, month: int, delta: int) -> tuple[int, int]:
+    # Rust 優先：hoikuict_core の calendar_add_months_json に委譲。
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "calendar_add_months_json"):
+        import json as _json
+
+        try:
+            got = _json.loads(core.calendar_add_months_json(year, month, delta))
+            return got["year"], got["month"]
+        except Exception:
+            pass
     month_index = (year * 12 + (month - 1)) + delta
     new_year, new_month_index = divmod(month_index, 12)
     return new_year, new_month_index + 1
 
 
 def clamp_month_day(year: int, month: int, day_value: int) -> date | None:
+    # Rust 優先：hoikuict_core の calendar_clamp_month_day_json に委譲。
+    # 利用できない場合は既存の Python 実装をフォールバック。
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "calendar_clamp_month_day_json"):
+        import json as _json
+
+        try:
+            got = core.calendar_clamp_month_day_json(year, month, day_value)
+            if got == "null":
+                return None
+            parsed = _json.loads(got)
+            return date(parsed["year"], parsed["month"], parsed["day"])
+        except Exception:
+            pass
     if day_value < 1:
         return None
     last_day = calendar_lib.monthrange(year, month)[1]
@@ -344,6 +405,20 @@ def clamp_month_day(year: int, month: int, day_value: int) -> date | None:
 
 def monthly_weekday_date(year: int, month: int, expression: str) -> date | None:
     """Resolve one ordinal weekday; a missing fifth weekday skips that month."""
+    # Rust 優先：hoikuict_core の calendar_monthly_weekday_date_json に委譲。
+    # 利用できない場合は既存の Python 実装をフォールバック。
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "calendar_monthly_weekday_date_json"):
+        import json as _json
+
+        try:
+            got = core.calendar_monthly_weekday_date_json(year, month, expression)
+            if got == "null":
+                return None
+            parsed = _json.loads(got)
+            return date(parsed["year"], parsed["month"], parsed["day"])
+        except Exception:
+            pass
     weekday_names = {"MO": 0, "TU": 1, "WE": 2, "TH": 3, "FR": 4, "SA": 5, "SU": 6}
     weekday = weekday_names.get(expression[-2:])
     ordinal = expression[:-2]
@@ -385,8 +460,47 @@ def generate_series_instances(
 ) -> list[tuple[datetime, datetime, datetime]]:
     timezone_name = rule.timezone or event.timezone
     local_tz = get_zoneinfo(timezone_name)
-    local_start = normalize_utc(event.start_at).astimezone(local_tz)
-    duration = normalize_utc(event.end_at) - normalize_utc(event.start_at)
+    event_start_utc = normalize_utc(event.start_at)
+    event_end_utc = normalize_utc(event.end_at)
+    range_start_utc = normalize_utc(range_start)
+    range_end_utc = normalize_utc(range_end)
+
+    # Rust 優先：固定オフセットのタイムゾーン（Asia/Tokyo, UTC 等）であれば Rust へ委譲
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "calendar_generate_series_instances_json"):
+        offset_start = event_start_utc.astimezone(local_tz).utcoffset()
+        offset_end = range_end_utc.astimezone(local_tz).utcoffset()
+        if offset_start is not None and offset_start == offset_end and timezone_name in {"Asia/Tokyo", "UTC", "Etc/UTC"}:
+            import json as _json
+
+            try:
+                spec = {
+                    "freq": rule.freq.value if hasattr(rule.freq, "value") else str(rule.freq),
+                    "interval": rule.interval,
+                    "by_weekday": rule.by_weekday,
+                    "by_month_day": rule.by_month_day,
+                    "until_at": normalize_utc(rule.until_at).isoformat() if rule.until_at else None,
+                    "count": rule.count,
+                    "event_start_utc": event_start_utc.isoformat(),
+                    "event_end_utc": event_end_utc.isoformat(),
+                    "range_start_utc": range_start_utc.isoformat(),
+                    "range_end_utc": range_end_utc.isoformat(),
+                    "tz_offset_seconds": int(offset_start.total_seconds()),
+                }
+                got = _json.loads(core.calendar_generate_series_instances_json(_json.dumps(spec)))
+                return [
+                    (
+                        datetime.fromisoformat(slot["original_start_iso"]),
+                        datetime.fromisoformat(slot["generated_start_iso"]),
+                        datetime.fromisoformat(slot["generated_end_iso"]),
+                    )
+                    for slot in got
+                ]
+            except Exception:
+                pass
+
+    local_start = event_start_utc.astimezone(local_tz)
+    duration = event_end_utc - event_start_utc
     results: list[tuple[datetime, datetime, datetime]] = []
     count_seen = 0
 

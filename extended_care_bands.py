@@ -43,7 +43,12 @@ def normalize_plan(raw):
         except TypeError:
             raw_json = None
         if raw_json is not None:
-            return json.loads(core.extended_care_normalize_plan_json(raw_json))
+            try:
+                return json.loads(core.extended_care_normalize_plan_json(raw_json))
+            except ValueError:
+                raise
+            except Exception:
+                pass
     if not isinstance(raw, dict):
         raise ValueError("設定の形式が正しくありません。")
     p = {key: raw.get(key, "") for key in ("name", "from", "to", "normalStart", "normalEnd", "cap")}
@@ -116,9 +121,14 @@ def evaluate_plan(plan, target_date, arrival, departure):
         except TypeError:
             plan_json = None
         if plan_json is not None:
-            return json.loads(
-                core.extended_care_evaluate_plan_json(plan_json, target_date, arrival, departure)
-            )
+            try:
+                return json.loads(
+                    core.extended_care_evaluate_plan_json(plan_json, target_date, arrival, departure)
+                )
+            except ValueError:
+                raise
+            except Exception:
+                pass
     p = normalize_plan(plan)
     if not p["active"] or target_date < p["from"] or (p["to"] and target_date > p["to"]):
         raise ValueError("利用日に有効な料金ルールではありません。")

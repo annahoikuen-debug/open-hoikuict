@@ -16,6 +16,7 @@ from models import (
     FacilitySettings,
     FeeItem,
 )
+from rust_core_bridge import HOIKUICT_CORE_AVAILABLE
 from staff_session_settings import get_staff_session_policy
 
 
@@ -171,6 +172,28 @@ def run_facility_health_check(session: Session) -> dict[str, Any]:
             "level": "ok",
             "action_url": "/settings/staff-sessions",
             "action_label": "設定を確認 →",
+        })
+
+    # 7. Rust コアエンジンのロード状態
+    if HOIKUICT_CORE_AVAILABLE:
+        diagnostics.append({
+            "id": "rust_core",
+            "category": "内部エンジン",
+            "title": "Rust コアエンジン (hoikuict_core)",
+            "description": "Rust 製コアエンジンが正常にロードされています。",
+            "level": "ok",
+            "action_url": None,
+            "action_label": None,
+        })
+    else:
+        diagnostics.append({
+            "id": "rust_core",
+            "category": "内部エンジン",
+            "title": "Rust コアエンジン (hoikuict_core)",
+            "description": "Rust 製コアエンジンがロードされていません。Python フォールバックが動作します。",
+            "level": "warning",
+            "action_url": None,
+            "action_label": None,
         })
 
     # スコアとカウントの集計

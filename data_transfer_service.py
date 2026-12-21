@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import base64
 import csv
+import json
 import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -9,6 +11,8 @@ from io import BytesIO, StringIO
 from typing import Iterable, Optional
 from xml.etree import ElementTree as ET
 from zipfile import ZIP_DEFLATED, ZipFile
+
+from rust_core_bridge import get_core as _get_rust_core
 
 from sqlalchemy import text as sql_text
 from sqlalchemy.orm import selectinload
@@ -203,6 +207,16 @@ def template_rows(dataset: str) -> list[list[str]]:
 
 
 def build_csv_content(rows: list[list[str]]) -> bytes:
+    """CSV 本文を生成する（Rust 優先、失敗時は Python 実装）。
+
+    Rust: tabular_build_csv_bytes（sanitize_csv_cell 込み、utf-8-sig BOM 付き）。
+    """
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "tabular_build_csv_bytes"):
+        try:
+            return base64.b64decode(core.tabular_build_csv_bytes(json.dumps(rows, ensure_ascii=False)))
+        except Exception:
+            pass  # Python フォールバックへ
     buffer = StringIO(newline="")
     writer = csv.writer(buffer, lineterminator="\r\n")
     writer.writerows([[sanitize_csv_cell(cell) for cell in row] for row in rows])
@@ -227,6 +241,18 @@ def _xlsx_column_index(cell_ref: str) -> int:
 
 
 def build_xlsx_content(rows: list[list[str]], sheet_name: str) -> bytes:
+    """XLSX 本文を生成する（Rust 優先、失敗時は Python 実装）。
+
+    Rust: tabular_build_xlsx_bytes（inlineStr、シート名 31 文字切り詰め込み）。
+    """
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "tabular_build_xlsx_bytes"):
+        try:
+            return base64.b64decode(
+                core.tabular_build_xlsx_bytes(json.dumps(rows, ensure_ascii=False), sheet_name)
+            )
+        except Exception:
+            pass  # Python フォールバックへ
     safe_sheet_name = sheet_name[:31] or "Sheet1"
     row_xml_parts = []
 
@@ -557,6 +583,18 @@ def commit_import(session: Session, dataset: str, filename: str, content: bytes,
 
 
 def _read_csv_matrix(content: bytes) -> list[list[str]]:
+    """CSV 本文を行列に読み込む（Rust 優先、失敗時は Python 実装）。
+
+    Rust: tabular_read_csv_matrix_json（utf-8-sig / cp932 フォールバック込み）。
+    """
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "tabular_read_csv_matrix_json"):
+        try:
+            return json.loads(
+                core.tabular_read_csv_matrix_json(base64.b64encode(content).decode("ascii"))
+            )
+        except Exception:
+            pass  # Python フォールバックへ
     try:
         text = content.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -568,6 +606,10 @@ def _read_csv_matrix(content: bytes) -> list[list[str]]:
 _MAX_XLSX_ENTRIES = 500
 _MAX_XLSX_ENTRY_BYTES = 10 * 1024 * 1024
 _MAX_XLSX_TOTAL_BYTES = 20 * 1024 * 1024
+# 疎な列参照によるメモリ枯渇（OOM DoS）対策。Rust 側 tabular.rs の MAX_XLSX_* と同じ値・同じ文言にそろえる。
+_MAX_XLSX_COLS = 16_384  # Excel の最終列 XFD
+_MAX_XLSX_ROWS = 1_048_576
+_MAX_XLSX_TOTAL_CELLS = 2_000_000  # 空欄の埋め草も含む総セル数
 
 
 def _read_zip_member_bounded(archive: ZipFile, path: str, max_bytes: int = _MAX_XLSX_ENTRY_BYTES) -> bytes:
@@ -582,6 +624,22 @@ def _read_zip_member_bounded(archive: ZipFile, path: str, max_bytes: int = _MAX_
 
 
 def _read_xlsx_matrix(content: bytes) -> list[list[str]]:
+    """XLSX 本文を行列に読み込む（Rust 優先、失敗時は Python 実装）。
+
+    Rust: tabular_read_xlsx_matrix_json（Zip ボムガード・1 シート制限・
+    数式チェック込み）。Rust 側は ValueError 相当のメッセージ文字列を
+    PyValueError として送出するため、ValueError はそのまま再送出する。
+    """
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "tabular_read_xlsx_matrix_json"):
+        try:
+            return json.loads(
+                core.tabular_read_xlsx_matrix_json(base64.b64encode(content).decode("ascii"))
+            )
+        except ValueError:
+            raise  # ガードエラーはそのまま伝播（メッセージ一致）
+        except Exception:
+            pass  # その他の失敗は Python フォールバックへ
     try:
         archive = ZipFile(BytesIO(content))
     except Exception as exc:
@@ -607,15 +665,24 @@ def _read_xlsx_matrix(content: bytes) -> list[list[str]]:
     namespace = {"main": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
     root = ET.fromstring(sheet_xml)
     rows: list[list[str]] = []
+    total_cells = 0
     for row in root.findall(".//main:sheetData/main:row", namespace):
+        if len(rows) >= _MAX_XLSX_ROWS:
+            raise ValueError("Excel ファイルの行数が許容上限を超えています。")
         values: list[str] = []
         for cell in row.findall("main:c", namespace):
             cell_ref = cell.attrib.get("r", "")
             column_index = _xlsx_column_index(cell_ref)
+            if column_index >= _MAX_XLSX_COLS:
+                raise ValueError("Excel ファイルの列数が許容上限を超えています。")
             if cell.find("main:f", namespace) is not None and cell.find("main:v", namespace) is None:
                 raise ValueError(f"{cell_ref} に計算結果のない数式があります。Excelで再計算・保存してから取り込んでください。")
-            while len(values) <= column_index:
-                values.append("")
+            needed = column_index + 1 - len(values)
+            if needed > 0:
+                total_cells += needed
+                if total_cells > _MAX_XLSX_TOTAL_CELLS:
+                    raise ValueError("Excel ファイルのセル数が許容上限を超えています。")
+                values.extend([""] * needed)
             values[column_index] = _xlsx_cell_value(cell, shared_strings, namespace)
         rows.append(values)
     return rows

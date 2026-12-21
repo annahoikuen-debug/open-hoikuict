@@ -8,7 +8,6 @@
 from __future__ import annotations
 
 import calendar
-import hashlib
 import sys
 import types
 from datetime import date
@@ -19,7 +18,6 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from rust_core_bridge import call_json_fn  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -85,12 +83,12 @@ def test_proration_rounding_matches_decimal(core, num, den):
 
 
 def test_proration_rounding_zero_denominator(core):
-    with pytest.raises(Exception):
+    with pytest.raises(ValueError):
         core.primitives_apply_proration_rounding(1, 0, "round")
 
 
 def test_proration_rounding_invalid_mode(core):
-    with pytest.raises(Exception):
+    with pytest.raises(ValueError):
         core.primitives_apply_proration_rounding(1, 3, "bankers")
 
 

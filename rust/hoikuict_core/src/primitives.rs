@@ -33,7 +33,7 @@ pub fn days_in_month(year: i32, month: u32) -> Result<u32, String> {
 // ============================================================================
 
 /// 軽量日付構造体（タイムゾーンなし）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub struct SimpleDate {
     pub year: i32,
     pub month: u32,
@@ -129,6 +129,36 @@ impl SimpleDate {
         // 0001-01-01 は月曜（Python datetime.date(1,1,1).weekday() == 0）
         let ordinal = self.to_ordinal_days();
         (((ordinal - 1) % 7 + 7) % 7) as u32
+    }
+
+    /// 検証付きコンストラクタ。
+    pub fn new(year: i32, month: u32, day: u32) -> Result<SimpleDate, String> {
+        if !(1..=12).contains(&month) {
+            return Err(format!("月は1〜12で指定してください (month={month})"));
+        }
+        let last = days_in_month(year, month)?;
+        if !(1..=last).contains(&day) {
+            return Err(format!("日が不正です (day={day}, month={month})"));
+        }
+        Ok(SimpleDate { year, month, day })
+    }
+
+    /// 指定日数を加算した新しい日付を返す（負値可）。
+    pub fn add_days(&self, days: i32) -> SimpleDate {
+        let ordinal = self.to_ordinal_days() as i64 + days as i64;
+        SimpleDate::from_ordinal_days(ordinal).unwrap_or_else(|_| *self)
+    }
+
+    /// 指定日数を減算した新しい日付を返す。
+    pub fn sub_days(&self, days: i32) -> SimpleDate {
+        self.add_days(-days)
+    }
+
+    /// 指定年月の（1日の曜日, 月末日）を返す。
+    pub fn month_range_info(year: i32, month: u32) -> Option<(u32, u32)> {
+        let first = SimpleDate { year, month, day: 1 };
+        let last_day = days_in_month(year, month).ok()?;
+        Some((first.weekday_mon0(), last_day))
     }
 }
 
@@ -291,7 +321,7 @@ pub fn apply_proration_rounding_ratio(
             let twice_r = (r * 2).abs();
             let denom = denominator.abs();
             let bump = twice_r >= denom;
-            if numerator >= 0 {
+            if (numerator < 0) == (denominator < 0) {
                 q + i128::from(bump)
             } else {
                 q - i128::from(bump)
@@ -368,7 +398,10 @@ pub fn sanitize_csv_label(raw: &str) -> String {
     }
     // 先頭の空白類に続く数式トリガー
     let first_nonspace = trimmed.chars().find(|c| !c.is_whitespace());
-    let trigger = matches!(first_nonspace, Some('=') | Some('+') | Some('-') | Some('@') | Some('\t') | Some('\r'));
+    let trigger = matches!(
+        first_nonspace,
+        Some('=') | Some('+') | Some('-') | Some('@') | Some('\t') | Some('\r')
+    );
     if !trigger {
         return trimmed.to_string();
     }

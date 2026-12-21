@@ -16,6 +16,7 @@ from typing import Any, Optional
 from sqlmodel import Session, col, delete, select
 
 from shift_schedule.db_models import ShiftPlanCells, ShiftPlanProposals, ShiftPlans
+from rust_core_bridge import get_core as _get_rust_core
 from time_utils import utc_now
 
 
@@ -24,6 +25,48 @@ def compute_plan_diff(
     proposal_cells: Sequence[ShiftPlanCells],
 ) -> dict[str, Any]:
     """既存シフトセルと求解提案セルを突合し、変更差分を詳細に計算する。"""
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "shift_ops_compute_plan_diff_json"):
+        try:
+            payload = {
+                "existing_cells": [
+                    {
+                        "staff_user_id": str(c.staff_user_id),
+                        "target_date": str(c.target_date),
+                        "slot_label": str(c.slot_label),
+                        "cell_state": c.cell_state,
+                    }
+                    for c in existing_cells
+                ],
+                "proposal_cells": [
+                    {
+                        "staff_user_id": str(c.staff_user_id),
+                        "target_date": str(c.target_date),
+                        "slot_label": str(c.slot_label),
+                        "cell_state": c.cell_state,
+                    }
+                    for c in proposal_cells
+                ],
+            }
+            raw = core.shift_ops_compute_plan_diff_json(json.dumps(payload, ensure_ascii=False))
+            data = json.loads(raw)
+            return {
+                "summary": {
+                    "added_count": data["added_count"],
+                    "removed_count": data["removed_count"],
+                    "modified_count": data["modified_count"],
+                    "unchanged_count": data["unchanged_count"],
+                    "total_proposals": data["total_proposals"],
+                    "affected_staff_count": data["affected_staff_count"],
+                    "affected_staff_ids": data["affected_staff_ids"],
+                },
+                "added": data["added"],
+                "removed": data["removed"],
+                "modified": data["modified"],
+            }
+        except Exception:  # noqa: BLE001 - フォールバックで Python 実装を使う
+            pass
+
     existing_map: dict[tuple[str, str, str], str] = {
         (str(c.staff_user_id), str(c.target_date), str(c.slot_label)): c.cell_state
         for c in existing_cells

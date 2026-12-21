@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-use crate::evaluator::{evaluate_schedule, EvalProblem, EvalScore, CELL_WORK};
+use crate::evaluator::{
+    evaluate_schedule, EvalProblem, EvalScore, CELL_WORK, MAX_PROBLEM_CELLS,
+};
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct PatternSpec {
@@ -28,6 +30,50 @@ pub struct LahcResponse {
     pub best_hard_score: i64,
     pub best_medium_score: f64,
     pub best_soft_score: f64,
+}
+
+/// LAHC の履歴長の上限（`vec![score; lahc_size]` による過大確保を防ぐ）。
+pub const MAX_LAHC_SIZE: usize = 1_000_000;
+/// 候補パターン数の上限。
+pub const MAX_PATTERNS: usize = 10_000;
+
+impl LahcRequest {
+    /// 問題の次元と各配列の長さが一致することを検査する（不一致なら探索前に Err）。
+    pub fn validate(&self) -> Result<(), String> {
+        self.problem.validate_assignments(&self.initial_assignments)?;
+        let cells = self.problem.total_cells()?;
+        if self.fixed.len() != cells {
+            return Err(format!(
+                "fixed の長さが不正です（期待 {cells} / 実際 {}）",
+                self.fixed.len()
+            ));
+        }
+        if self.lahc_size > MAX_LAHC_SIZE {
+            return Err(format!("lahc_size が上限（{MAX_LAHC_SIZE}）を超えています"));
+        }
+        if self.patterns.len() > MAX_PATTERNS {
+            return Err(format!("patterns の数が上限（{MAX_PATTERNS}）を超えています"));
+        }
+        let day_staff = self
+            .problem
+            .num_days
+            .checked_mul(self.problem.num_staff)
+            .and_then(|v| v.checked_mul(self.patterns.len()))
+            .ok_or_else(|| "patterns の組み合わせ数が大きすぎます".to_string())?;
+        if day_staff > MAX_PROBLEM_CELLS {
+            return Err("patterns の組み合わせ数が上限を超えています".to_string());
+        }
+        for (i, pat) in self.patterns.iter().enumerate() {
+            if pat.cells.len() != self.problem.num_slots {
+                return Err(format!(
+                    "patterns[{i}].cells の長さが不正です（期待 {} / 実際 {}）",
+                    self.problem.num_slots,
+                    pat.cells.len()
+                ));
+            }
+        }
+        Ok(())
+    }
 }
 
 pub fn run_lahc(req: &LahcRequest) -> LahcResponse {
@@ -107,18 +153,15 @@ pub fn run_lahc(req: &LahcRequest) -> LahcResponse {
                     if staff_day_fixed[target_day * n_cnt + s1] {
                         continue;
                     }
-                    for j in (i + 1)..working_staff.len() {
-                        let s2 = working_staff[j];
+                    for &s2 in working_staff.iter().skip(i + 1) {
                         if staff_day_fixed[target_day * n_cnt + s2] {
                             continue;
                         }
 
                         let b1 = (target_day * n_cnt + s1) * s_cnt;
                         let b2 = (target_day * n_cnt + s2) * s_cnt;
-                        for k in 0..s_cnt {
-                            trial[b1 + k] = current[b2 + k];
-                            trial[b2 + k] = current[b1 + k];
-                        }
+                        trial[b1..(b1 + s_cnt)].copy_from_slice(&current[b2..(b2 + s_cnt)]);
+                        trial[b2..(b2 + s_cnt)].copy_from_slice(&current[b1..(b1 + s_cnt)]);
 
                         let eval = evaluate_schedule(p, &trial);
                         let hist_idx = step % hist_len;
@@ -247,5 +290,62 @@ pub fn run_lahc(req: &LahcRequest) -> LahcResponse {
         best_hard_score: best_score.hard_score,
         best_medium_score: best_score.medium_score,
         best_soft_score: best_score.soft_score,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::evaluator::tests::problem_json;
+
+    fn request(d: usize, n: usize, s: usize) -> LahcRequest {
+        let cells = d * n * s;
+        let json = format!(
+            r#"{{"problem":{},"initial_assignments":[{}],"fixed":[{}],
+            "patterns":[{{"cells":[{}]}}],"max_iterations":5,"lahc_size":3}}"#,
+            problem_json(d, n, s),
+            vec!["0"; cells].join(","),
+            vec!["false"; cells].join(","),
+            vec!["1"; s].join(",")
+        );
+        serde_json::from_str(&json).expect("テスト用 JSON が不正")
+    }
+
+    #[test]
+    fn valid_request_passes_and_runs() {
+        let req = request(2, 2, 3);
+        req.validate().unwrap();
+        let resp = run_lahc(&req);
+        assert_eq!(resp.assignments.len(), 2 * 2 * 3);
+    }
+
+    #[test]
+    fn rejects_short_fixed_and_assignments() {
+        let mut req = request(2, 2, 3);
+        req.fixed.pop();
+        assert!(req.validate().unwrap_err().contains("fixed"));
+
+        let mut req = request(2, 2, 3);
+        req.initial_assignments.clear();
+        assert!(req.validate().unwrap_err().contains("assignments"));
+    }
+
+    #[test]
+    fn rejects_pattern_with_wrong_slot_count() {
+        let mut req = request(1, 1, 4);
+        req.patterns[0].cells.pop();
+        assert!(req.validate().unwrap_err().contains("patterns[0]"));
+    }
+
+    #[test]
+    fn rejects_huge_lahc_size_and_pattern_count() {
+        let mut req = request(1, 1, 2);
+        req.lahc_size = MAX_LAHC_SIZE + 1;
+        assert!(req.validate().unwrap_err().contains("lahc_size"));
+
+        let mut req = request(1, 1, 2);
+        let pattern = req.patterns[0].clone();
+        req.patterns = vec![pattern; MAX_PATTERNS + 1];
+        assert!(req.validate().unwrap_err().contains("patterns"));
     }
 }

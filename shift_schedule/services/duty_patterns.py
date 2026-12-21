@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import calendar
+import json
 from datetime import date, time
 from typing import TYPE_CHECKING, Sequence
 from sqlmodel import Session, col, select
 
+from rust_core_bridge import get_core as _get_rust_core
 from ..db_models import ShiftDutyPatterns, ShiftFacilityClosedDays, ShiftFacilitySettings, StaffContracts
 
 if TYPE_CHECKING:
@@ -103,6 +105,28 @@ def match_staff_patterns(
     if contract is None:
         return list(duty_patterns)
 
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "shift_ops_match_staff_patterns_json"):
+        try:
+            payload = {
+                "contract": {
+                    "earliest_start": contract.earliest_start,
+                    "latest_end": contract.latest_end,
+                },
+                "duty_patterns": [
+                    {
+                        "start_time": p.start_time,
+                        "end_time": p.end_time,
+                    }
+                    for p in duty_patterns
+                ],
+            }
+            raw = core.shift_ops_match_staff_patterns_json(json.dumps(payload, ensure_ascii=False))
+            indices = json.loads(raw).get("matched_indices", [])
+            return [duty_patterns[i] for i in indices]
+        except Exception:  # noqa: BLE001 - フォールバックで Python 実装を使う
+            pass
+
     matched: list[ShiftDutyPatterns] = []
     for p in duty_patterns:
         if contract.earliest_start and p.start_time < contract.earliest_start:
@@ -132,6 +156,20 @@ def calculate_monthly_holiday_target(
         )
     ).all()
     closed_set = set(closed_days)
+
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "shift_ops_monthly_holiday_target_json"):
+        try:
+            payload = {
+                "target_month": target_month,
+                "closed_days": [d.isoformat() if isinstance(d, date) else str(d) for d in closed_set],
+            }
+            raw = core.shift_ops_monthly_holiday_target_json(json.dumps(payload, ensure_ascii=False))
+            target = json.loads(raw).get("holiday_target")
+            if isinstance(target, int):
+                return target
+        except Exception:  # noqa: BLE001 - フォールバックで Python 実装を使う
+            pass
 
     holidays = 0
     for day in range(1, num_days + 1):

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import base64
 import hashlib
 import io
 import os
@@ -13,6 +14,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from xml.sax.saxutils import escape
 from xml.etree import ElementTree as ET
+
+from rust_core_bridge import get_core as _get_rust_core
 
 from ..auth_adapter import StaffUser
 from ..contracts import (
@@ -274,6 +277,16 @@ def _ensure_facility_table(con: sqlite3.Connection) -> None:
 
 
 def _mask_facility_text(text: str) -> tuple[str, bool]:
+    # Rust 優先：hoikuict_core の plandocs_mask_facility_text_json に委譲。
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "plandocs_mask_facility_text_json"):
+        import json as _json
+
+        try:
+            got = _json.loads(core.plandocs_mask_facility_text_json(text))
+            return got["masked_text"], bool(got["masked"])
+        except Exception:
+            pass
     masked = False
 
     def _name_sub(match: re.Match[str]) -> str:
@@ -364,6 +377,21 @@ def _facility_row_id(
     ryoiki: str | None,
     text: str,
 ) -> str:
+    # Rust 優先：hoikuict_core の plandocs_facility_row_id に委譲。
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "plandocs_facility_row_id"):
+        import json as _json
+
+        try:
+            return str(
+                _json.loads(
+                    core.plandocs_facility_row_id(
+                        nursery_ref, plan_type, age_class, item, text, month=month, ryoiki=ryoiki
+                    )
+                )
+            )
+        except Exception:
+            pass
     key = f"{nursery_ref}|{plan_type}|{age_class}|{month or ''}|{item}|{ryoiki or ''}|{text}"
     return "fac_" + hashlib.sha1(key.encode("utf-8")).hexdigest()[:10]
 
@@ -431,6 +459,29 @@ def _read_facility_import_rows(filename: str, content: bytes) -> list[dict[str, 
 
 
 def _read_csv_rows(content: bytes) -> list[dict[str, str]]:
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "tabular_read_csv_matrix_json"):
+        import json as _json
+
+        try:
+            rows = _json.loads(
+                core.tabular_read_csv_matrix_json(base64.b64encode(content).decode("ascii"))
+            )
+            # csv.DictReader と同様に空行は読み飛ばす
+            rows = [row for row in rows if row]
+            if not rows:
+                return []
+            headers = rows[0]
+            if not headers:
+                return []
+            return [
+                {headers[i]: (row[i] if i < len(row) else "") for i in range(len(headers)) if headers[i]}
+                for row in rows[1:]
+            ]
+        except ValueError:
+            raise  # 入力不正・上限超過は Python 実装へ逃がさずそのまま伝播（Zip ボム対策を迂回させない）
+        except Exception:
+            pass
     for encoding in ("utf-8-sig", "cp932"):
         try:
             text = content.decode(encoding)
@@ -446,6 +497,29 @@ def _read_csv_rows(content: bytes) -> list[dict[str, str]]:
 
 
 def _read_xlsx_rows(content: bytes) -> list[dict[str, str]]:
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "tabular_read_xlsx_matrix_json"):
+        import json as _json
+
+        try:
+            rows = _json.loads(
+                core.tabular_read_xlsx_matrix_json(base64.b64encode(content).decode("ascii"))
+            )
+            if not rows:
+                return []
+            headers = [str(value).strip() for value in rows[0]]
+            return [
+                {
+                    headers[index]: str(value).strip()
+                    for index, value in enumerate(row)
+                    if index < len(headers) and headers[index]
+                }
+                for row in rows[1:]
+            ]
+        except ValueError:
+            raise  # 入力不正・上限超過は Python 実装へ逃がさずそのまま伝播（Zip ボム対策を迂回させない）
+        except Exception:
+            pass
     with zipfile.ZipFile(io.BytesIO(content)) as archive:
         sheet_path = _first_xlsx_sheet_path(archive)
         shared_strings = _xlsx_shared_strings(archive)
@@ -472,6 +546,19 @@ def _read_xlsx_rows(content: bytes) -> list[dict[str, str]]:
 
 
 def _build_xlsx(rows: list[list[str]]) -> bytes:
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "tabular_build_xlsx_bytes"):
+        import json as _json
+
+        try:
+            # Rust 側のシグネチャ: (rows_json: str, sheet_name: str) -> base64 文字列
+            rows_json = _json.dumps(
+                [["" if value is None else str(value) for value in row] for row in rows],
+                ensure_ascii=False,
+            )
+            return base64.b64decode(core.tabular_build_xlsx_bytes(rows_json, "Sheet1"))
+        except Exception:
+            pass
     sheet_rows = []
     for row_index, row in enumerate(rows, start=1):
         cells = "".join(

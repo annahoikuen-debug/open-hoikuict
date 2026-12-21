@@ -113,6 +113,61 @@ pub struct EvalResult {
     pub violated_days: Vec<bool>,
 }
 
+/// 1 回の評価で許容する D*N*S（日数×職員数×時間帯数）の上限。
+/// 通常の月次問題は数十万程度。不正・巨大な入力でのメモリ枯渇を防ぐ。
+pub const MAX_PROBLEM_CELLS: usize = 20_000_000;
+
+fn expect_len(name: &str, actual: usize, expected: usize) -> Result<(), String> {
+    if actual != expected {
+        return Err(format!(
+            "{name} の長さが不正です（期待 {expected} / 実際 {actual}）"
+        ));
+    }
+    Ok(())
+}
+
+impl EvalProblem {
+    /// `D * N * S`（オーバーフロー・上限超過を検査済み）を返す。
+    pub fn total_cells(&self) -> Result<usize, String> {
+        let cells = self
+            .num_days
+            .checked_mul(self.num_staff)
+            .and_then(|v| v.checked_mul(self.num_slots))
+            .ok_or_else(|| "num_days * num_staff * num_slots が大きすぎます".to_string())?;
+        if cells > MAX_PROBLEM_CELLS {
+            return Err(format!(
+                "問題サイズが上限を超えています（{cells} > {MAX_PROBLEM_CELLS}）"
+            ));
+        }
+        Ok(cells)
+    }
+
+    /// 評価・探索が添字アクセスする全配列の長さが次元と一致することを検査する。
+    /// 不一致のまま評価するとスライス範囲外でパニックするため、事前に Err にする。
+    pub fn validate_dimensions(&self) -> Result<(), String> {
+        let dns = self.total_cells()?;
+        let ds = self
+            .num_days
+            .checked_mul(self.num_slots)
+            .ok_or_else(|| "num_days * num_slots が大きすぎます".to_string())?;
+        expect_len("slots", self.slots.len(), self.num_slots)?;
+        expect_len("staff", self.staff.len(), self.num_staff)?;
+        expect_len("needed_staff", self.needed_staff.len(), ds)?;
+        expect_len("needed_qualified", self.needed_qualified.len(), ds)?;
+        expect_len("is_binding", self.is_binding.len(), ds)?;
+        expect_len("is_closed_day", self.is_closed_day.len(), self.num_days)?;
+        expect_len("unavailable", self.unavailable.len(), dns)?;
+        expect_len("day_epochs", self.day_epochs.len(), self.num_days)?;
+        Ok(())
+    }
+
+    /// 次元検査に加えて、割当配列（D*N*S）の長さも検査する。
+    pub fn validate_assignments(&self, assignments: &[u8]) -> Result<(), String> {
+        self.validate_dimensions()?;
+        expect_len("assignments", assignments.len(), self.total_cells()?)
+    }
+}
+
 pub fn evaluate_schedule(problem: &EvalProblem, assignments: &[u8]) -> EvalResult {
     let d_cnt = problem.num_days;
     let n_cnt = problem.num_staff;
@@ -351,8 +406,8 @@ pub fn evaluate_schedule(problem: &EvalProblem, assignments: &[u8]) -> EvalResul
         if st.max_consecutive_days > 0 {
             let mut streak = 0i32;
             let mut worst_streak = 0i32;
-            for d in 0..d_cnt {
-                if worked_day_flags[d] {
+            for &worked in worked_day_flags.iter().take(d_cnt) {
+                if worked {
                     streak += 1;
                     if streak > worst_streak {
                         worst_streak = streak;
@@ -424,5 +479,102 @@ pub fn evaluate_schedule(problem: &EvalProblem, assignments: &[u8]) -> EvalResul
             soft_score: -soft_penalty,
         },
         violated_days,
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    /// D 日 × N 人 × S コマの、配列長がすべて正しい問題 JSON を作る。
+    pub(crate) fn problem_json(d: usize, n: usize, s: usize) -> String {
+        let slots: Vec<String> = (0..s)
+            .map(|i| {
+                format!(
+                    r#"{{"start_minutes":{},"end_minutes":{},"minutes":30,"kind":0}}"#,
+                    480 + i * 30,
+                    510 + i * 30
+                )
+            })
+            .collect();
+        let staff = r#"{"is_placeable":true,"is_hoikushi":true,"is_nurse":false,"daily_cap_minutes":480,"overtime_allowed":false,"has_36_agreement":false,"earliest_start_min":0,"latest_end_min":1440,"min_daily_minutes":0,"max_daily_minutes":600,"max_consecutive_days":6,"max_weekly_days":5,"min_rest_minutes":660,"target_break_minutes":60,"max_work_blocks":2,"avoid_early":false,"max_early_shifts":0,"avoid_late":false,"max_late_shifts":0}"#;
+        let staffs: Vec<&str> = (0..n).map(|_| staff).collect();
+        let zeros = |len: usize| vec!["0"; len].join(",");
+        let falses = |len: usize| vec!["false"; len].join(",");
+        let epochs: Vec<String> = (0..d).map(|i| (20000 + i).to_string()).collect();
+        format!(
+            r#"{{"num_days":{d},"num_staff":{n},"num_slots":{s},
+            "slots":[{}],"staff":[{}],
+            "needed_staff":[{}],"needed_qualified":[{}],"is_binding":[{}],
+            "is_closed_day":[{}],"unavailable":[{}],"day_epochs":[{}],
+            "nurse_as_qualified_cap":0,"qualified_extra_nurses":false,"opening_over_11h":false,
+            "weights":{{"shortfall_penalty":1000.0,"overstaff_penalty":1.0,"break_deficit_penalty":6000.0,
+            "split_duty_penalty":1.0,"preference_miss_penalty":1.0,"break_conflict_penalty":1.0}}}}"#,
+            slots.join(","),
+            staffs.join(","),
+            zeros(d * s),
+            zeros(d * s),
+            falses(d * s),
+            falses(d),
+            falses(d * n * s),
+            epochs.join(",")
+        )
+    }
+
+    fn parse(json: &str) -> EvalProblem {
+        serde_json::from_str(json).expect("テスト用 JSON が不正")
+    }
+
+    #[test]
+    fn valid_problem_passes_validation_and_evaluates() {
+        let problem = parse(&problem_json(2, 3, 4));
+        let assignments = vec![0u8; 2 * 3 * 4];
+        problem.validate_assignments(&assignments).unwrap();
+        let _ = evaluate_schedule(&problem, &assignments);
+    }
+
+    #[test]
+    fn rejects_empty_assignments_for_non_empty_problem() {
+        // 再現ケース: num_days=1, num_staff=1, num_slots=4 なのに assignments が空
+        let problem = parse(&problem_json(1, 1, 4));
+        let err = problem.validate_assignments(&[]).unwrap_err();
+        assert!(err.contains("assignments"));
+    }
+
+    #[test]
+    fn rejects_mismatched_array_lengths() {
+        let mut problem = parse(&problem_json(2, 2, 3));
+        problem.needed_staff.pop();
+        assert!(problem.validate_dimensions().unwrap_err().contains("needed_staff"));
+
+        let mut problem = parse(&problem_json(2, 2, 3));
+        problem.day_epochs.pop();
+        assert!(problem.validate_dimensions().unwrap_err().contains("day_epochs"));
+
+        let mut problem = parse(&problem_json(2, 2, 3));
+        problem.unavailable.push(false);
+        assert!(problem.validate_dimensions().unwrap_err().contains("unavailable"));
+
+        let mut problem = parse(&problem_json(2, 2, 3));
+        problem.slots.pop();
+        assert!(problem.validate_dimensions().unwrap_err().contains("slots"));
+
+        let mut problem = parse(&problem_json(2, 2, 3));
+        problem.staff.pop();
+        assert!(problem.validate_dimensions().unwrap_err().contains("staff"));
+    }
+
+    #[test]
+    fn rejects_overflowing_and_oversized_dimensions() {
+        let mut problem = parse(&problem_json(1, 1, 1));
+        problem.num_days = usize::MAX;
+        problem.num_staff = 2;
+        assert!(problem.validate_dimensions().unwrap_err().contains("大きすぎ"));
+
+        let mut problem = parse(&problem_json(1, 1, 1));
+        problem.num_days = 10_000;
+        problem.num_staff = 10_000;
+        problem.num_slots = 10_000;
+        assert!(problem.validate_dimensions().unwrap_err().contains("上限"));
     }
 }

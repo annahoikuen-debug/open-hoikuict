@@ -6,11 +6,14 @@ scheduled staff when child arrival/pickup plans change.
 from __future__ import annotations
 
 from datetime import date, time
+import json
 import re
 import uuid
 from typing import NamedTuple
 
 from sqlmodel import Session, col, select
+
+from rust_core_bridge import get_core as _get_rust_core
 
 from models import (
     AttendanceRecord,
@@ -214,9 +217,54 @@ def detect_day_gap(
             is_ok = bool(sm and sm.is_placeable)
         placeable_cache[uid_str] = is_ok
 
+    # Rust core（shift_ops_detect_day_gaps_json）経由。失敗時は Python 実装へフォールバック。
+    day_reqs = req_table.for_day(target_date)
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "shift_ops_detect_day_gaps_json"):
+        try:
+            payload = {
+                "target_date": target_date.isoformat(),
+                "requirements": [
+                    {
+                        "slot_label": req.slot.label,
+                        "slot_start": [req.slot.start.hour, req.slot.start.minute],
+                        "slot_end": [req.slot.end.hour, req.slot.end.minute],
+                        "needed_staff": req.needed_staff,
+                    }
+                    for req in day_reqs
+                ],
+                "cells": [
+                    {
+                        "staff_user_id": str(c.staff_user_id),
+                        "slot_label": c.slot_label,
+                        "placeable": placeable_cache.get(str(c.staff_user_id), False),
+                    }
+                    for c in active_cells
+                ],
+                "pattern_map": [
+                    [k, [s.hour, s.minute], [e.hour, e.minute]]
+                    for k, (s, e) in pattern_map.items()
+                ],
+            }
+            raw = core.shift_ops_detect_day_gaps_json(json.dumps(payload, ensure_ascii=False))
+            rust_warnings = json.loads(raw).get("warnings", [])
+            return [
+                GapWarning(
+                    target_date=target_date,
+                    slot_label=w["slot_label"],
+                    required_count=int(w["required_count"]),
+                    actual_count=int(w["actual_count"]),
+                    shortfall=int(w["shortfall"]),
+                    message=w["message"],
+                )
+                for w in rust_warnings
+            ]
+        except Exception:  # noqa: BLE001 - フォールバックで Python 実装を使う
+            pass
+
     warnings: list[GapWarning] = []
     # 各 30 分スロットでの実在勤人員ベースの不足チェック
-    for req in req_table.for_day(target_date):
+    for req in day_reqs:
         needed = req.needed_staff
         covering_staff_ids = {
             str(c.staff_user_id)

@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 from io import BytesIO
+import json
 from posixpath import dirname, join, normpath
 import re
 from typing import Any
@@ -11,6 +12,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from sqlmodel import Session, select
 
+from rust_core_bridge import get_core as _get_rust_core
 from time_utils import local_now, local_today
 
 from models import Child, ChildStatus
@@ -94,6 +96,43 @@ def _summarize_children(session: Session, *, fiscal_year: int, as_of: date) -> N
         .order_by(Child.classroom_id, Child.birth_date, Child.id)
     ).all()
 
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "certification_summarize_ninka_json"):
+        try:
+            payload = {
+                "children": [
+                    {
+                        "birthDate": c.birth_date.isoformat(),
+                        "enrollmentDate": c.enrollment_date.isoformat(),
+                        "withdrawalDate": c.withdrawal_date.isoformat() if c.withdrawal_date else None,
+                        "classroomId": c.classroom_id,
+                        "status": c.status.value if hasattr(c.status, "value") else str(c.status),
+                    }
+                    for c in children
+                ],
+                "fiscalYear": fiscal_year,
+                "asOf": as_of.isoformat(),
+            }
+            raw = core.certification_summarize_ninka_json(json.dumps(payload, ensure_ascii=False))
+            result = json.loads(raw) if isinstance(raw, str) else raw
+            buckets = tuple(
+                NinkaAgeBucket(
+                    age=int(b["age"]),
+                    child_count=int(b["child_count"]),
+                    classroom_count=int(b["classroom_count"]),
+                )
+                for b in result["buckets"]
+            )
+            return NinkaExportSummary(
+                fiscal_year=int(result["fiscal_year"]),
+                as_of=date.fromisoformat(result["as_of"]),
+                total_children=int(result["total_children"]),
+                total_classrooms=int(result["total_classrooms"]),
+                buckets=buckets,
+            )
+        except (ValueError, KeyError, TypeError, json.JSONDecodeError):
+            pass
+
     child_counts = {age: 0 for age in AGE_ROWS}
     classroom_ids = {age: set() for age in AGE_ROWS}
 
@@ -128,6 +167,19 @@ def _fiscal_age(birth_date: date, fiscal_start: date) -> int:
 
 
 def _rewrite_xlsx(template_content: bytes, updates: dict[str, dict[str, Any]]) -> bytes:
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "tabular_rewrite_xlsx_cells"):
+        try:
+            rust_result = core.tabular_rewrite_xlsx_cells(
+                template_content,
+                json.dumps(updates, ensure_ascii=False),
+            )
+            return bytes(rust_result)
+        except ValueError:
+            raise
+        except Exception:
+            pass  # Python フォールバックへ
+
     try:
         source = ZipFile(BytesIO(template_content))
     except Exception as exc:

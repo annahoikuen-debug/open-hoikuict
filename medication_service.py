@@ -8,11 +8,13 @@
 from __future__ import annotations
 
 import re
+from typing import Optional
 
 from fastapi import HTTPException
 from sqlmodel import Session, select
 
 from models import MedicationAdministration
+from rust_core_bridge import _get_rust_core, call_json_fn
 from time_utils import utc_now
 
 TIME_RE = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
@@ -20,6 +22,24 @@ TIME_RE = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 
 class MedicationServiceError(Exception):
     pass
+
+
+def _rust_validate_medication_transition(
+    current_status: str, new_status: str,
+) -> Optional[bool]:
+    """Rust 側 medication_validate_transition_json を呼び出し、遷移の可否を返す。失敗時は None。"""
+    try:
+        if _get_rust_core() is None:
+            return None
+        result = call_json_fn(
+            "medication_validate_transition_json",
+            {"current_status": current_status, "new_status": new_status},
+        )
+        if isinstance(result, dict):
+            return result.get("valid")
+    except Exception:
+        pass
+    return None
 
 
 def load_medications_for_child_date(
@@ -99,6 +119,11 @@ def administer_medication(
     if record.status != "requested":
         raise HTTPException(409, "依頼状態の記録だけ与薬実施できます")
 
+    # Rust 側で遷移を検証（Rust 利用不可時は Python フォールバック）
+    rust_valid = _rust_validate_medication_transition(record.status, "administered")
+    if rust_valid is False:
+        raise HTTPException(409, "与薬実施への遷移が許可されていません")
+
     record.status = "administered"
     record.administered_at = utc_now()
     record.administered_by_name = staff_name
@@ -128,6 +153,11 @@ def confirm_medication(
     if record.administered_by_user_id and record.administered_by_user_id == staff_user_id:
         raise HTTPException(403, "与薬を実施した職員自身は確認できません。別の職員に確認を依頼してください")
 
+    # Rust 側で遷移を検証（Rust 利用不可時は Python フォールバック）
+    rust_valid = _rust_validate_medication_transition(record.status, "confirmed")
+    if rust_valid is False:
+        raise HTTPException(409, "与薬確認への遷移が許可されていません")
+
     record.confirmed_by_name = staff_name
     record.confirmed_by_user_id = staff_user_id
     record.confirmed_at = utc_now()
@@ -153,6 +183,11 @@ def void_medication(
         raise HTTPException(404, "与薬記録が見つかりません")
     if record.status == "void":
         raise HTTPException(409, "既に無効化されています")
+
+    # Rust 側で遷移を検証（Rust 利用不可時は Python フォールバック）
+    rust_valid = _rust_validate_medication_transition(record.status, "void")
+    if rust_valid is False:
+        raise HTTPException(409, "無効化への遷移が許可されていません")
 
     record.status = "void"
     record.voided_at = utc_now()

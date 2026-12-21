@@ -33,7 +33,7 @@ from typing import Any
 
 import pandas as pd
 
-from shiftai import config
+from shiftai import config, rust_bridge
 from shiftai.domain import (
     CellState,
     Slot,
@@ -205,6 +205,63 @@ def counts(
     shift_days = {sd.day: sd for sd in result.shift_days}
     if days is None:
         days = sorted(shift_days)
+    rust_res = rust_bridge.compute_fairness(
+        {
+            "slots": [
+                {
+                    "label": s.label,
+                    "start_minutes": to_minutes(s.start),
+                    "end_minutes": to_minutes(s.end),
+                }
+                for s in slots
+            ],
+            "days": [d.isoformat() for d in days],
+            "staff": [
+                {"staff_id": m.staff_id, "is_placeable": m.is_placeable}
+                for m in staff
+            ],
+            "assignments": [
+                {
+                    "staff_id": m.staff_id,
+                    "day": d.isoformat(),
+                    "slot_label": slot.label,
+                    "state": shift_days[d].get(m.staff_id, slot).value,
+                }
+                for m in staff
+                if m.is_placeable
+                for d in days
+                if d in shift_days
+                for slot in slots
+            ],
+            "early_care_window": (
+                [
+                    standard.early_care_window[0].strftime("%H:%M"),
+                    standard.early_care_window[1].strftime("%H:%M"),
+                ]
+                if standard is not None
+                else None
+            ),
+            "late_care_window": (
+                [
+                    standard.late_care_window[0].strftime("%H:%M"),
+                    standard.late_care_window[1].strftime("%H:%M"),
+                ]
+                if standard is not None
+                else None
+            ),
+            "early_pattern_window": list(early_window) if early_window is not None else None,
+            "late_pattern_window": list(late_window) if late_window is not None else None,
+        }
+    )
+    if rust_res is not None:
+        return {
+            row["staff_id"]: FairnessCounts(
+                staff_id=row["staff_id"],
+                totals=dict(row["totals"]),
+                weekly={k: list(v) for k, v in row["weekly"].items()},
+            )
+            for row in rust_res
+        }
     periods = weekly_periods(list(days)) if days else []
     out: dict[str, FairnessCounts] = {}
     # 配置対象外の職員（園長・主任など ``is_placeable`` が False）は数えない。

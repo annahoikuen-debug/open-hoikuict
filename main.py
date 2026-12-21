@@ -131,6 +131,9 @@ def initialize_application() -> None:
 
     setup_logging()
     validate_runtime_security()
+    from rust_core_bridge import verify_rust_core_requirement
+
+    verify_rust_core_requirement()
     validate_class_kiosk_push_configuration()
     from profile_config import format_profile_banner, should_enable_multi_tenant
 
@@ -207,7 +210,6 @@ async def global_exception_handler(request, exc: Exception):
     """
     from uuid import uuid4
 
-    from logging_config import request_id_var
 
     error_id = str(uuid4())
     logger.exception("Unhandled exception (error_id=%s) on %s %s", error_id, request.method, request.url.path)

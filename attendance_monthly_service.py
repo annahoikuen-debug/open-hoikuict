@@ -18,6 +18,7 @@ from models import (
     AttendanceVerificationStatus, Child, ChildStatus, DailyContactEntry,
     ExtendedCareCharge, ExtendedCareChargeStatus,
 )
+from rust_core_bridge import _get_rust_core, call_json_fn
 from time_utils import format_jst_datetime, local_naive_now, local_today, utc_now
 
 
@@ -40,7 +41,50 @@ def month_days(value):
     return first, last
 
 
+def _rust_on_roll(child, day) -> bool | None:
+    """Rust 側 attendance_on_roll_json を呼び出し、在籍判定を返す。失敗時は None。"""
+    core = _get_rust_core()
+    if core is None or not hasattr(core, "attendance_on_roll_json"):
+        return None
+
+    enrollment_date = child.enrollment_date.isoformat() if child.enrollment_date else None
+    withdrawal_date = child.withdrawal_date.isoformat() if child.withdrawal_date else None
+    payload = {
+        "enrollment_date": enrollment_date,
+        "withdrawal_date": withdrawal_date,
+        "status": child.status.value if hasattr(child.status, "value") else str(child.status),
+        "day": day.isoformat() if isinstance(day, date) else str(day),
+    }
+    try:
+        result = call_json_fn("attendance_on_roll_json", payload)
+        return result.get("on_roll") if isinstance(result, dict) else None
+    except (ValueError, AttributeError, TypeError):
+        return None
+
+
+def _rust_fee_locked(charge) -> bool | None:
+    """Rust 側 attendance_fee_locked_json を呼び出し、料金ロック判定を返す。失敗時は None。"""
+    core = _get_rust_core()
+    if core is None or not hasattr(core, "attendance_fee_locked_json"):
+        return None
+
+    payload = {
+        "billing_charge_line_id": charge.billing_charge_line_id if charge else None,
+        "status": charge.status.value if charge and hasattr(charge.status, "value") else str(charge.status) if charge else "draft",
+    }
+    try:
+        result = call_json_fn("attendance_fee_locked_json", payload)
+        return result.get("fee_locked") if isinstance(result, dict) else None
+    except (ValueError, AttributeError, TypeError):
+        return None
+
+
 def on_roll(child, day):
+    # Rust 優先；利用不可またはエラー時は Python フォールバック
+    rust_result = _rust_on_roll(child, day)
+    if rust_result is not None:
+        return rust_result
+
     if day < child.enrollment_date:
         return False
     if child.withdrawal_date:
@@ -49,6 +93,11 @@ def on_roll(child, day):
 
 
 def fee_locked(charge):
+    # Rust 優先；利用不可またはエラー時は Python フォールバック
+    rust_result = _rust_fee_locked(charge)
+    if rust_result is not None:
+        return rust_result
+
     return bool(charge and (charge.billing_charge_line_id is not None
                            or charge.status != ExtendedCareChargeStatus.draft))
 

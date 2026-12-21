@@ -1,20 +1,22 @@
 from __future__ import annotations
 
+import base64
 import codecs
 import csv
 import io
+import json
 import logging
 import re
 from calendar import monthrange
 from datetime import date, datetime, time
 from typing import Optional, Tuple, List, Dict, Any
 
-from sqlmodel import Session, select
-
 from auth_mail import send_auth_mail
 from common.csv_utils import sanitize_csv_cell
 from models.pims import PunchChild, PunchLog
+from sqlmodel import Session, select
 from time_utils import local_naive_now, local_today
+from rust_core_bridge import get_core as _get_rust_core
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +25,12 @@ VALID_ABSENCE_REASONS = {"病欠等", "都合", "災害"}
 
 def normalize_name(name: str) -> str:
     """全角・半角スペースを完全除去した正規化文字列を返す。"""
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "pims_normalize_name_json"):
+        try:
+            return core.pims_normalize_name_json(name)
+        except Exception:
+            pass  # Python フォールバックへ
     if not name:
         return ""
     return re.sub(r"[\s\u3000]+", "", name)
@@ -30,6 +38,17 @@ def normalize_name(name: str) -> str:
 
 def parse_date_str(val: Any) -> Optional[date]:
     """YYYY/MM/DD や YYYY-MM-DD 等の日付文字列を date オブジェクトに変換。"""
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "pims_parse_date_str_json"):
+        try:
+            result = core.pims_parse_date_str_json(str(val))
+            if result is None:
+                return None
+            parts = result.split("-")
+            if len(parts) == 3:
+                return date(int(parts[0]), int(parts[1]), int(parts[2]))
+        except Exception:
+            pass  # Python フォールバックへ
     if not val or val == "nan":
         return None
     s = str(val).strip()
@@ -48,6 +67,12 @@ def parse_date_str(val: Any) -> Optional[date]:
 
 def parse_time_str(val: Any) -> Optional[str]:
     """HH:mm 形式の時刻文字列を正規化して返す。"""
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "pims_parse_time_str_json"):
+        try:
+            return core.pims_parse_time_str_json(str(val))
+        except Exception:
+            pass  # Python フォールバックへ
     if not val or val == "nan":
         return None
     s = str(val).strip()
@@ -502,6 +527,7 @@ def import_codmon_csv(session: Session, file_content: bytes) -> Dict[str, Any]:
     ヘッダー構成（固定9列）:
     名前, 名前(かな), 生年月日, ベンダCD, 予備, 日付, 欠席理由, 登園時刻, 退園時刻
     """
+    # 氏名正規化・日付/時刻パースは normalize_name / parse_date_str / parse_time_str 経由で Rust コアを利用。
     # エンコーディング判定 (UTF-8 with BOM / UTF-8 / Shift_JIS / CP932)
     text = None
     for enc in ("utf-8-sig", "utf-8", "cp932", "shift_jis"):
@@ -716,6 +742,45 @@ def export_pims_csv(session: Session, year: int, month: int) -> Tuple[bytes, Lis
         d = log.punched_at.date()
         child_daily_logs.setdefault(log.child_id, {}).setdefault(d, []).append(log)
 
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "pims_build_monthly_export_json"):
+        try:
+            rust_children = []
+            for child in children:
+                c_logs_map = child_daily_logs.get(child.child_id, {})
+                daily_inputs = []
+                for cur_date, d_logs in sorted(c_logs_map.items()):
+                    in_log: Optional[PunchLog] = None
+                    out_log: Optional[PunchLog] = None
+                    abs_log: Optional[PunchLog] = None
+                    for l in d_logs:
+                        if l.punch_type == "登園":
+                            if not in_log or l.punched_at < in_log.punched_at:
+                                in_log = l
+                        elif l.punch_type == "降園":
+                            if not out_log or l.punched_at > out_log.punched_at:
+                                out_log = l
+                        elif l.punch_type == "欠席":
+                            abs_log = l
+                    daily_inputs.append({
+                        "date": cur_date.strftime("%Y/%m/%d"),
+                        "check_in": in_log.punched_at.strftime("%H:%M") if in_log else None,
+                        "check_out": out_log.punched_at.strftime("%H:%M") if out_log else None,
+                        "absence_reason": abs_log.absence_reason if abs_log else None,
+                    })
+                rust_children.append({
+                    "child_id": str(child.child_id),
+                    "name": child.name,
+                    "kana": child.kana or "",
+                    "birth_date": child.birth_date.strftime("%Y/%m/%d") if child.birth_date else None,
+                    "daily_logs": daily_inputs,
+                })
+            payload = {"year": year, "month": month, "children": rust_children}
+            out = json.loads(core.pims_build_monthly_export_json(json.dumps(payload, ensure_ascii=False)))
+            return base64.b64decode(out["csv_bytes_b64"]), out["missing_checkouts"]
+        except Exception:
+            pass  # Python フォールバックへ
+
     missing_checkouts: List[Dict[str, Any]] = []
     output_rows: List[List[str]] = []
 
@@ -797,6 +862,15 @@ def export_missing_checkouts_csv(missing_list: List[Dict[str, Any]], year: int, 
 
     カラム定義: 日付, 児童名, 登園時刻, 補完降園時刻, 状態
     """
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "pims_build_missing_checkouts_csv"):
+        try:
+            encoded = core.pims_build_missing_checkouts_csv(
+                json.dumps(missing_list, ensure_ascii=False), year, month
+            )
+            return base64.b64decode(encoded)
+        except Exception:
+            pass  # Python フォールバックへ
     buffer = io.StringIO()
     writer = csv.writer(buffer, lineterminator="\r\n")
     writer.writerow(["日付", "児童名", "登園時刻", "補完降園時刻", "状態"])

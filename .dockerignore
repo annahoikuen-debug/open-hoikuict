@@ -39,3 +39,8 @@ tmp*
 # These two versioned databases are the bundled writing examples.
 !gen_bunnrei/bunrei.sqlite
 !gen_bunnrei/facility.sqlite
+
+# Rust build artifacts (built inside the Docker builder stage)
+rust/**/target
+rust/**/dist
+*.whl

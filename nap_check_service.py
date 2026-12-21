@@ -19,6 +19,7 @@ from models import (
     NapClassroomEnvironment,
     AttendanceRecord,
 )
+from rust_core_bridge import _get_rust_core, call_json_fn
 from time_utils import utc_now
 
 # 体位定義マスター
@@ -35,8 +36,63 @@ POSTURE_CYCLE = ["", "back", "right", "left", "prone", "awake"]
 HOURS_LIST = ["11:00", "12:00", "13:00", "14:00", "15:00"]
 
 
+def _rust_get_next_posture(current: str | None) -> Optional[str]:
+    """Rust 側 nap_check_get_next_posture_json を呼び出し、次の体位を返す。失敗時は None。"""
+    try:
+        core = _get_rust_core()
+        if core is None:
+            return None
+        return call_json_fn("nap_check_get_next_posture_json", {"current": current}).get("next_posture")
+    except Exception:
+        return None
+
+
+def _rust_generate_time_slots(hour_str: str, interval: int) -> Optional[list[str]]:
+    """Rust 側 nap_check_generate_time_slots_json を呼び出し、スロット一覧を返す。失敗時は None。"""
+    try:
+        core = _get_rust_core()
+        if core is None:
+            return None
+        return call_json_fn("nap_check_generate_time_slots_json", {"hour_str": hour_str, "interval": interval}).get("slots")
+    except Exception:
+        return None
+
+
+def _rust_get_current_nearest_slot(hour: int | None, minute: int | None, interval: int) -> Optional[str]:
+    """Rust 側 nap_check_get_current_nearest_slot_json を呼び出し、直近スロットを返す。失敗時は None。"""
+    try:
+        core = _get_rust_core()
+        if core is None:
+            return None
+        return call_json_fn(
+            "nap_check_get_current_nearest_slot_json",
+            {"hour": hour, "minute": minute, "interval": interval},
+        ).get("slot")
+    except Exception:
+        return None
+
+
+def _rust_summarize_nap_sheet_status(
+    rows: list[dict[str, Any]], slots: list[str]
+) -> Optional[dict[str, Any]]:
+    """Rust 側 nap_check_summarize_nap_sheet_status_json を呼び出し、サマリーを返す。失敗時は None。"""
+    try:
+        core = _get_rust_core()
+        if core is None:
+            return None
+        return call_json_fn(
+            "nap_check_summarize_nap_sheet_status_json",
+            {"rows": rows, "slots": slots},
+        )
+    except Exception:
+        return None
+
+
 def get_next_posture(current: str) -> str:
     """現在の体位の次の体位キーを返す（ワンタップサイクル用）。"""
+    rust_result = _rust_get_next_posture(current)
+    if rust_result is not None:
+        return rust_result
     curr = current or ""
     try:
         idx = POSTURE_CYCLE.index(curr)
@@ -48,6 +104,9 @@ def get_next_posture(current: str) -> str:
 
 def generate_time_slots(hour_str: str = "13:00", interval: int = 5) -> list[str]:
     """1時間枠の中の分スロット一覧を返す（例: ['13:00', '13:05', ..., '13:55']）。"""
+    rust_result = _rust_generate_time_slots(hour_str, interval)
+    if rust_result is not None:
+        return rust_result
     try:
         hour = int(hour_str.split(":")[0])
     except Exception:
@@ -61,6 +120,9 @@ def generate_time_slots(hour_str: str = "13:00", interval: int = 5) -> list[str]
 
 def get_current_nearest_slot(local_dt: datetime, interval: int = 5) -> str:
     """現在時刻から直近の午睡スロットキー（HH:MM）を算出する。"""
+    rust_result = _rust_get_current_nearest_slot(local_dt.hour, local_dt.minute, interval)
+    if rust_result is not None:
+        return rust_result
     interval = 10 if interval == 10 else 5
     minute = (local_dt.minute // interval) * interval
     hour = local_dt.hour
@@ -69,6 +131,57 @@ def get_current_nearest_slot(local_dt: datetime, interval: int = 5) -> str:
     if hour > 15:
         return "15:55"
     return f"{hour:02d}:{minute:02d}"
+
+
+def summarize_nap_sheet_status(
+    rows: list[dict[str, Any]],
+    slots: list[str],
+) -> dict[str, Any]:
+    """午睡シートのステータスサマリーを返す。
+
+    - total_children: 対象園児数
+    - recorded_children: 1 スロット以上記録がある園児数
+    - prone_children: 最新スロットがうつ伏せの園児数
+    - total_recorded_slots: 記録済みスロット総数
+    - total_expected_slots: 期待スロット総数（子供数 × スロット数）
+    - record_rate: 記録率（0.0〜1.0）
+    """
+    rust_result = _rust_summarize_nap_sheet_status(rows, slots)
+    if rust_result is not None:
+        return rust_result
+    total_children = len(rows)
+    recorded_children = 0
+    prone_children = 0
+    total_recorded_slots = 0
+
+    for row in rows:
+        row_slots = row.get("slots", []) if isinstance(row, dict) else []
+        has_record = False
+        latest_posture = ""
+        for slot_info in row_slots:
+            if not isinstance(slot_info, dict):
+                continue
+            posture = slot_info.get("posture", "")
+            if posture:
+                has_record = True
+                total_recorded_slots += 1
+            latest_posture = posture
+        if has_record:
+            recorded_children += 1
+        if latest_posture == "prone":
+            prone_children += 1
+
+    total_expected = total_children * len(slots)
+    record_rate = (total_recorded_slots / total_expected) if total_expected > 0 else 0.0
+
+    return {
+        "total_children": total_children,
+        "recorded_children": recorded_children,
+        "prone_children": prone_children,
+        "total_recorded_slots": total_recorded_slots,
+        "total_expected_slots": total_expected,
+        "record_rate": round(record_rate, 4),
+    }
 
 
 def get_or_create_nap_record(

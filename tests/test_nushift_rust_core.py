@@ -187,3 +187,89 @@ def test_ruin_and_recreate_rust_vs_python_and_speed(monkeypatch):
         f"vs Python LAHC: {py_elapsed:.4f}s (hard={py_res.score.hard_score}) "
         f"-> {py_elapsed / max(rust_elapsed, 1e-6):.1f}x faster"
     )
+
+
+# ---------------------------------------------------------------------------
+# REL05: 配列次元の不一致は PanicException（BaseException）ではなく ValueError にする
+# ---------------------------------------------------------------------------
+
+def _eval_problem(num_days: int, num_staff: int, num_slots: int) -> dict:
+    slot = {"start_minutes": 480, "end_minutes": 510, "minutes": 30, "kind": 0}
+    staff = {
+        "is_placeable": True, "is_hoikushi": True, "is_nurse": False,
+        "daily_cap_minutes": 480, "overtime_allowed": False, "has_36_agreement": False,
+        "earliest_start_min": 0, "latest_end_min": 1440, "min_daily_minutes": 0,
+        "max_daily_minutes": 600, "max_consecutive_days": 6, "max_weekly_days": 5,
+        "min_rest_minutes": 660, "target_break_minutes": 60, "max_work_blocks": 2,
+        "avoid_early": False, "max_early_shifts": 0, "avoid_late": False, "max_late_shifts": 0,
+    }
+    ds = num_days * num_slots
+    return {
+        "num_days": num_days, "num_staff": num_staff, "num_slots": num_slots,
+        "slots": [dict(slot) for _ in range(num_slots)],
+        "staff": [dict(staff) for _ in range(num_staff)],
+        "needed_staff": [0] * ds, "needed_qualified": [0] * ds, "is_binding": [False] * ds,
+        "is_closed_day": [False] * num_days,
+        "unavailable": [False] * (num_days * num_staff * num_slots),
+        "day_epochs": [20000 + i for i in range(num_days)],
+        "nurse_as_qualified_cap": 0, "qualified_extra_nurses": False, "opening_over_11h": False,
+        "weights": {
+            "shortfall_penalty": 1000.0, "overstaff_penalty": 1.0, "break_deficit_penalty": 6000.0,
+            "split_duty_penalty": 1.0, "preference_miss_penalty": 1.0, "break_conflict_penalty": 1.0,
+        },
+    }
+
+
+def test_evaluate_schedule_json_valid_payload_still_works():
+    import json
+
+    result = json.loads(
+        _nushift_core.evaluate_schedule_json(
+            json.dumps({"problem": _eval_problem(2, 2, 3), "assignments": [0] * 12})
+        )
+    )
+    assert set(result) == {"hard_score", "medium_score", "soft_score"}
+
+
+def test_evaluate_schedule_json_dimension_mismatch_is_value_error():
+    import json
+
+    # 再現ケース: num_days=1, num_staff=1, num_slots=4 なのに assignments が空
+    payload = {"problem": _eval_problem(1, 1, 4), "assignments": []}
+    with pytest.raises(ValueError, match="assignments"):
+        _nushift_core.evaluate_schedule_json(json.dumps(payload))
+
+    problem = _eval_problem(2, 2, 3)
+    problem["needed_staff"] = problem["needed_staff"][:-1]
+    with pytest.raises(ValueError, match="needed_staff"):
+        _nushift_core.evaluate_schedule_json(
+            json.dumps({"problem": problem, "assignments": [0] * 12})
+        )
+
+
+@pytest.mark.skipif(not RUST_RNR_AVAILABLE, reason="nushift_core wheel lacks ruin_and_recreate_json")
+def test_ruin_and_recreate_json_dimension_mismatch_is_value_error():
+    import json
+
+    base = {
+        "problem": _eval_problem(2, 2, 3),
+        "initial_assignments": [0] * 12,
+        "fixed": [False] * 12,
+        "patterns": [{"cells": [1, 1, 1]}],
+        "max_iterations": 3,
+        "lahc_size": 2,
+    }
+    ok = json.loads(_nushift_core.ruin_and_recreate_json(json.dumps(base)))
+    assert len(ok["assignments"]) == 12
+
+    short_fixed = {**base, "fixed": [False] * 11}
+    with pytest.raises(ValueError, match="fixed"):
+        _nushift_core.ruin_and_recreate_json(json.dumps(short_fixed))
+
+    bad_pattern = {**base, "patterns": [{"cells": [1, 1]}]}
+    with pytest.raises(ValueError, match="patterns"):
+        _nushift_core.ruin_and_recreate_json(json.dumps(bad_pattern))
+
+    huge = {**base, "lahc_size": 10**12}
+    with pytest.raises(ValueError, match="lahc_size"):
+        _nushift_core.ruin_and_recreate_json(json.dumps(huge))

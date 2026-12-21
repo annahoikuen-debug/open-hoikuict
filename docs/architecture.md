@@ -82,3 +82,42 @@ URLを確認するときは[画面一覧](screen-transition-list.md)と、`main.
 2. バックアップ取得後は必ず別ディレクトリへ復元し、`hoikuict.db` と施設文例DB・添付が揃うことを確認します。
 3. 復元後にアプリを起動し、`/health/live`・`/health/ready` が200を返すこと、主要画面の読み込みを確認します。
 4. 秘密値はrecovery kit側で管理し、復元試験の証跡はbackup本体の外へ保存します。
+
+## Rust コアエンジン（hoikuict_core / nushift_core） {#rust-core}
+
+保育ICTプラットフォームの演算コアは、Rust（PyO3）で記述された `hoikuict_core` とシフト求解専用の `nushift_core` で提供します。Python サービスからは `open-hoikuict/rust_core_bridge.py` 経由で透過的に呼び出し、Rust が利用できない場合は既存の Python 実装へフォールバックします。
+
+### 責務
+
+| クレート | 主な責務 | 対応フェーズ |
+| --- | --- | --- |
+| `hoikuict_core` | カレンダー日付計算、アンケートルール、plan_docsコアロジック、施設記録バリデーション、日付・端数・ハッシュ等のプリミティブ、出勤・健康・給与関連ロジックなど | R6-01〜R6-19 |
+| `nushift_core` | シフト自動作成エンジン（勤務パターン照合、診断集計、コンプライアンス検証、基準適用） | R4-19〜R4-24 等 |
+
+### ブリッジとフォールバック
+
+- `rust_core_bridge.get_core()` / `_get_rust_core()` で `hoikuict_core` モジュールを取得（不可時は `None`）。
+- `call_json_fn(fn_name, payload)` で JSON 文字列を Rust 関数へ渡し、結果を Python オブジェクトへ戻す。Rust 側 `Err("VALIDATION: ...")` は `ValueError` に変換。
+- `HOIKUICT_REQUIRE_RUST_CORE=1` を設定すると厳格モードになり、`verify_rust_core_requirement()` で Rust コア未ロード時に `RuntimeError` を送出。
+- `/health/ready` 診断に `rust_core` 項目を追加し、Rust コアのロード有無を確認できる。
+
+### ビルド・再インストール
+
+```text
+python scripts/build_rust_cores.py              # 全クレート（all）
+python scripts/build_rust_cores.py --crate hoikuict_core
+python scripts/build_rust_cores.py --crate nushift_core
+```
+
+`python -m maturin build --release -o dist` で wheel を作成し、`pip install --force-reinstall --no-deps` で再インストールします。
+
+### ベンチマーク
+
+```text
+python scripts/bench_rust_core.py               # 代表的な Rust 関数を計測
+python scripts/bench_rust_core.py --repeat 20   # 繰り返し回数を変更
+```
+
+### 等価テスト
+
+Python 実装と Rust 実装の出力が一致することを `open-hoikuict/tests/rust_equivalence/` で検証します。各モジュールごとに `test_*_equivalence.py` を配置し、`pytest` で実行します。

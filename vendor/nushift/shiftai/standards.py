@@ -40,7 +40,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
 from datetime import date, time
 
-from shiftai import config
+from shiftai import config, rust_bridge
 from shiftai.domain import (
     HEADCOUNT_FACILITY_FORMULA,
     QUALIFIED_RATIO,
@@ -116,6 +116,20 @@ def _is_standard_time_slot(standard: StaffingStandard, slot: Slot) -> bool:
     ことを要求する。粒度が30分のときは全時間帯が正しく判定されるが、60分以上に粗い
     粒度だと保育標準時間の端が丸められて判定が外れるため、30分粒度を推奨する。
     """
+    rust_res = rust_bridge.is_standard_time_slot(
+        {
+            "standard_time": {
+                "start": standard.standard_time[0].strftime("%H:%M"),
+                "end": standard.standard_time[1].strftime("%H:%M"),
+            },
+            "slot": {
+                "start": slot.start.strftime("%H:%M"),
+                "end": slot.end.strftime("%H:%M"),
+            },
+        }
+    )
+    if rust_res is not None:
+        return rust_res
     return standard.is_standard_time(slot)
 
 
@@ -146,6 +160,49 @@ def count_children_by_slot(
       早朝保育・延長保育の在園者数には含めない。
     """
     day_children = [c for c in children if c.day == day]
+    if not day_children:
+        return {}
+    rust_res = rust_bridge.count_children_by_slot(
+        {
+            "children": [
+                {
+                    "age_class": c.age_class.value,
+                    "arrive": c.arrive.strftime("%H:%M"),
+                    "depart": c.depart.strftime("%H:%M"),
+                    "is_short_time": c.is_short_time,
+                    "absent": c.absent,
+                    "uses_early_care": c.uses_early_care,
+                    "uses_late_care": c.uses_late_care,
+                }
+                for c in day_children
+            ],
+            "slots": [
+                {"start": s.start.strftime("%H:%M"), "end": s.end.strftime("%H:%M")}
+                for s in slots
+            ],
+            "standard": {
+                "standard_time": {
+                    "start": standard.standard_time[0].strftime("%H:%M"),
+                    "end": standard.standard_time[1].strftime("%H:%M"),
+                },
+                "early_care_window": {
+                    "start": standard.early_care_window[0].strftime("%H:%M"),
+                    "end": standard.early_care_window[1].strftime("%H:%M"),
+                },
+                "late_care_window": {
+                    "start": standard.late_care_window[0].strftime("%H:%M"),
+                    "end": standard.late_care_window[1].strftime("%H:%M"),
+                },
+            },
+        }
+    )
+    if rust_res is not None and "counts" in rust_res:
+        age_map = {a.value: a for a in AgeClass}
+        return {
+            age_map[row["age_class"]]: list(row["slot_counts"])
+            for row in rust_res["counts"]
+            if row.get("age_class") in age_map
+        }
     age_classes = sorted({c.age_class for c in day_children}, key=lambda a: a.sort_key)
     counts: dict[AgeClass, list[int]] = {ac: [0] * len(slots) for ac in age_classes}
     for child in day_children:

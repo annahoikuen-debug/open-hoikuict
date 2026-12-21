@@ -18,9 +18,25 @@ try:
 except Exception:
     FONT = "Helvetica"
 
+from rust_core_bridge import get_core as _get_rust_core
+
 
 def _wrap_text_to_lines(text: str, max_width_pt: float, font_size: float) -> list[str]:
     """与えられた最大幅 (pt) に収まるよう文字列を折り返し、行リストを返す。禁則処理を含む。"""
+    # Rust 優先：hoikuict_core の plandocs_wrap_text_lines_json に委譲（TTF 未ロード時、または等幅換算）。
+    if FONT == "Helvetica":
+        core = _get_rust_core()
+        if core is not None and hasattr(core, "plandocs_wrap_text_lines_json"):
+            import json as _json
+
+            try:
+                max_chars = max(1, int(max_width_pt // max(font_size, 1.0)))
+                got = _json.loads(
+                    core.plandocs_wrap_text_lines_json(text, max_chars)
+                )
+                return [str(line) for line in got]
+            except Exception:
+                pass
     if not text:
         return []
     lines: list[str] = []

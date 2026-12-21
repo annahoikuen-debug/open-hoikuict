@@ -14,6 +14,8 @@ import re
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 
+from rust_core_bridge import get_core as _get_rust_core
+
 from sqlalchemy import text
 from sqlmodel import Session, select
 
@@ -35,6 +37,23 @@ GUARDIAN_KEYS = dict(zip(
 
 
 def parse_date(value, *, epoch1904=False):
+    """日付を "YYYY-MM-DD" へ正規化する（Rust 優先、失敗時は Python 実装）。
+
+    Rust: ledger_parse_excel_date_json（Excel シリアル・西暦文字列・
+    1900 うるう年バグ補正・1904 エポック込み）。エラーメッセージも含め一致。
+    """
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "ledger_parse_excel_date_json"):
+        try:
+            payload = json.dumps({"value": value, "epoch1904": bool(epoch1904)}, ensure_ascii=False)
+            out = json.loads(core.ledger_parse_excel_date_json(payload))
+            if out.get("ok"):
+                return out["value"]
+            raise ValueError(out.get("error", "日付は西暦で入力してください。"))
+        except ValueError:
+            raise
+        except Exception:
+            pass  # Python フォールバックへ
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         if not math.isfinite(value) or not 1 <= value <= 100000 or (not epoch1904 and int(value) == 60):
             raise ValueError("存在する日付を入力してください。")
@@ -156,6 +175,28 @@ def read_workbook(content: bytes) -> list[dict]:
 
 
 def clean_rows(source):
+    """初期台帳行をクレンジングする（Rust 優先、失敗時は Python 実装）。
+
+    Rust: ledger_clean_rows_json（行数上限・_line 検査・値の型検査・
+    1000 文字上限・空行除外込み）。エラーメッセージも含め一致。
+    """
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "ledger_clean_rows_json") and isinstance(source, list):
+        try:
+            payload = json.dumps({"headers": HEADERS, "rows": source}, ensure_ascii=False)
+            out = json.loads(core.ledger_clean_rows_json(payload))
+            if out.get("error"):
+                raise ValueError(out["error"])
+            rebuilt = []
+            for item in out["rows"]:
+                row = dict(zip(HEADERS, item["values"]))
+                row["_line"] = item["_line"]
+                rebuilt.append(row)
+            return rebuilt
+        except ValueError:
+            raise
+        except Exception:
+            pass  # Python フォールバックへ
     if not isinstance(source, list) or len(source) > MAX_ROWS:
         raise ValueError("園児は1000行以内で指定してください。")
     rows, lines = [], set()

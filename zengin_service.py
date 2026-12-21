@@ -24,7 +24,7 @@ from models import (
     ZenginExportStatus,
 )
 from models.core import Child, Family
-from rust_core_bridge import get_core as _get_rust_core
+from rust_core_bridge import call_json_fn, call_str_fn, get_core as _get_rust_core
 from time_utils import utc_now
 
 
@@ -217,6 +217,36 @@ def validate_billing_setting(settings: BillingSetting) -> None:
 
 
 def validate_profile_for_zengin(profile: FamilyBillingProfile) -> None:
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "zengin_validate_profile_for_zengin_json"):
+        def _enum_or_str(val: Any) -> str:
+            if val is None:
+                return ""
+            return val.value if hasattr(val, "value") else str(val)
+
+        try:
+            errors = call_json_fn(
+                "zengin_validate_profile_for_zengin_json",
+                {
+                    "payment_method": _enum_or_str(profile.payment_method),
+                    "direct_debit_status": _enum_or_str(profile.direct_debit_status),
+                    "bank_code": _enum_or_str(profile.bank_code),
+                    "branch_code": _enum_or_str(profile.branch_code),
+                    "account_type": _enum_or_str(profile.account_type),
+                    "account_number": _enum_or_str(profile.account_number),
+                    "account_holder_kana": _enum_or_str(profile.account_holder_kana),
+                    "customer_number": _enum_or_str(profile.customer_number),
+                    "new_code": _enum_or_str(profile.new_code),
+                },
+            )
+            if isinstance(errors, list):
+                if errors:
+                    raise ZenginError(str(errors[0]))
+                return
+        except ZenginError:
+            raise
+        except ValueError as exc:
+            raise ZenginError(str(exc)) from exc
     if profile.payment_method != BillingPaymentMethod.direct_debit:
         raise ZenginError("支払方法が口座振替ではありません")
     if profile.direct_debit_status != DirectDebitStatus.active:
@@ -234,6 +264,27 @@ def validate_profile_for_zengin(profile: FamilyBillingProfile) -> None:
 
 def build_header_record(settings: BillingSetting | dict[str, Any], withdrawal_date: date) -> str:
     encoding = _value(settings, "file_encoding") or "cp932"
+    core = _get_rust_core()
+    if core is not None:
+        try:
+            payload = {
+                "file_encoding": _value(settings, "file_encoding") or "cp932",
+                "code_type": _value(settings, "code_type") or "0",
+                "collector_code": _value(settings, "collector_code"),
+                "collector_name_kana": _value(settings, "collector_name_kana"),
+                "withdrawal_date": withdrawal_date.strftime("%m%d"),
+                "withdrawal_bank_code": _value(settings, "withdrawal_bank_code"),
+                "withdrawal_bank_name_kana": _value(settings, "withdrawal_bank_name_kana"),
+                "withdrawal_branch_code": _value(settings, "withdrawal_branch_code"),
+                "withdrawal_branch_name_kana": _value(settings, "withdrawal_branch_name_kana"),
+                "collector_account_type": _value(settings, "collector_account_type"),
+                "collector_account_number": _value(settings, "collector_account_number"),
+            }
+            record = call_str_fn("zengin_build_header_record_json", payload)
+            if len(record) == 120:
+                return record
+        except ValueError as exc:
+            raise ZenginError(str(exc)) from exc
     record = (
         "1"
         + format_n("91", 2)
@@ -255,6 +306,26 @@ def build_header_record(settings: BillingSetting | dict[str, Any], withdrawal_da
 
 def build_data_record(line: ZenginExportLine, encoding: str = "cp932") -> str:
     snapshot = line.bank_snapshot
+    core = _get_rust_core()
+    if core is not None:
+        try:
+            payload = {
+                "bank_code": snapshot.get("bank_code"),
+                "bank_name_kana": snapshot.get("bank_name_kana"),
+                "branch_code": snapshot.get("branch_code"),
+                "branch_name_kana": snapshot.get("branch_name_kana"),
+                "account_type": snapshot.get("account_type"),
+                "account_number": snapshot.get("account_number"),
+                "account_holder_kana": snapshot.get("account_holder_kana"),
+                "amount": line.amount,
+                "new_code": snapshot.get("new_code"),
+                "customer_number": snapshot.get("customer_number"),
+            }
+            record = call_str_fn("zengin_build_data_record_json", payload)
+            if len(record) == 120:
+                return record
+        except ValueError as exc:
+            raise ZenginError(str(exc)) from exc
     record = (
         "2"
         + format_n(snapshot.get("bank_code"), 4)
@@ -287,6 +358,22 @@ def build_trailer_record(lines: list[ZenginExportLine], encoding: str = "cp932",
         failed_count = sum(1 for record in result_records if record.status_key == "failed")
         failed_amount = sum(record.amount for record in result_records if record.status_key == "failed")
 
+    core = _get_rust_core()
+    if core is not None:
+        try:
+            payload = {
+                "total_count": total_count,
+                "total_amount": total_amount,
+                "paid_count": paid_count,
+                "paid_amount": paid_amount,
+                "failed_count": failed_count,
+                "failed_amount": failed_amount,
+            }
+            record = call_str_fn("zengin_build_trailer_json", payload)
+            if len(record) == 120:
+                return record
+        except ValueError as exc:
+            raise ZenginError(str(exc)) from exc
     record = (
         "8"
         + format_n(total_count, 6)
@@ -302,6 +389,14 @@ def build_trailer_record(lines: list[ZenginExportLine], encoding: str = "cp932",
 
 
 def build_end_record(encoding: str = "cp932") -> str:
+    core = _get_rust_core()
+    if core is not None:
+        try:
+            record = call_str_fn("zengin_build_end_json", {})
+            if len(record) == 120:
+                return record
+        except ValueError as exc:
+            raise ZenginError(str(exc)) from exc
     record = "9" + format_c("", 119, encoding)
     validate_record(record, encoding)
     return record
@@ -472,6 +567,23 @@ def estimate_reopen_delta(session: Session, export_id: int) -> dict[str, Any]:
         if claim.payment_method == BillingPaymentMethod.direct_debit and new_total > 0:
             estimated_count += 1
             estimated_amount += new_total
+    core = _get_rust_core()
+    if core is not None:
+        try:
+            result = call_json_fn(
+                "zengin_compute_reopen_delta_json",
+                {
+                    "current_count": export.total_count,
+                    "current_amount": export.total_amount,
+                    "estimated_count": estimated_count,
+                    "estimated_amount": estimated_amount,
+                    "changed_claims": changed_claims,
+                },
+            )
+            if isinstance(result, dict):
+                return result
+        except ValueError as exc:
+            raise ZenginError(str(exc)) from exc
     delta_amount = estimated_amount - export.total_amount
     delta_count = estimated_count - export.total_count
     level = "L0" if (delta_amount == 0 and delta_count == 0 and changed_claims == 0) else "L1"
@@ -886,6 +998,32 @@ def _parse_trailer(record: str) -> dict[str, int]:
 
 
 def validate_result_trailer(result_records: list[ParsedResultRecord], trailer: dict[str, int], export: ZenginExport) -> list[str]:
+    core = _get_rust_core()
+    if core is not None:
+        try:
+            payload = {
+                "trailer_total_count": trailer["total_count"],
+                "trailer_total_amount": trailer["total_amount"],
+                "trailer_paid_count": trailer["paid_count"],
+                "trailer_paid_amount": trailer["paid_amount"],
+                "trailer_failed_count": trailer["failed_count"],
+                "trailer_failed_amount": trailer["failed_amount"],
+                "export_total_count": export.total_count,
+                "export_total_amount": export.total_amount,
+                "records": [
+                    {
+                        "customer_number": record.customer_number,
+                        "amount": record.amount,
+                        "result_code": record.result_code,
+                    }
+                    for record in result_records
+                ],
+            }
+            rust_errors = call_json_fn("zengin_validate_result_trailer_json", payload)
+            if isinstance(rust_errors, list):
+                return rust_errors
+        except ValueError:
+            pass
     errors = []
     paid = [record for record in result_records if record.status_key == "paid"]
     failed = [record for record in result_records if record.status_key == "failed"]

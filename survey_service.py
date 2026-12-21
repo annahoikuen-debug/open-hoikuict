@@ -28,6 +28,8 @@ from models import (
 from staff_user_service import equivalent_staff_user_ids, list_active_staff_users
 from time_utils import ensure_utc_from_local, utc_now
 from auth import parent_auth_is_mock
+from rust_core_bridge import get_core as _get_rust_core
+import json as _json
 
 
 @dataclass(frozen=True)
@@ -65,14 +67,30 @@ def survey_is_open(survey: Survey, now: datetime | None = None) -> bool:
 
 
 def survey_effective_status_key(survey: Survey, now: datetime | None = None) -> str:
+    current = now or utc_now()
+    opens_at = ensure_utc_from_local(survey.opens_at)
+    closes_at = ensure_utc_from_local(survey.closes_at)
+    # Rust 優先：hoikuict_core の survey_evaluate_status_json に委譲。
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "survey_evaluate_status_json"):
+        try:
+            status_val = survey.status.value if hasattr(survey.status, "value") else str(survey.status)
+            got = _json.loads(
+                core.survey_evaluate_status_json(
+                    status_val,
+                    opens_at.isoformat() if opens_at else None,
+                    closes_at.isoformat() if closes_at else None,
+                    current.isoformat(),
+                )
+            )
+            return str(got)
+        except Exception:
+            pass
     if survey.status == SurveyStatus.draft:
         return SurveyStatus.draft.value
     if survey.status == SurveyStatus.closed:
         return SurveyStatus.closed.value
 
-    current = now or utc_now()
-    opens_at = ensure_utc_from_local(survey.opens_at)
-    closes_at = ensure_utc_from_local(survey.closes_at)
     if opens_at and opens_at > current:
         return "scheduled"
     if closes_at and closes_at < current:
@@ -92,6 +110,21 @@ def survey_effective_status_label(survey: Survey, now: datetime | None = None) -
 def closes_soon(survey: Survey, now: datetime | None = None) -> bool:
     current = now or utc_now()
     closes_at = ensure_utc_from_local(survey.closes_at)
+    if closes_at is None:
+        return False
+    # Rust 優先：hoikuict_core の survey_closes_soon_json に委譲。
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "survey_closes_soon_json"):
+        try:
+            got = _json.loads(
+                core.survey_closes_soon_json(
+                    closes_at.isoformat(),
+                    current.isoformat(),
+                )
+            )
+            return bool(got)
+        except Exception:
+            pass
     return bool(closes_at and current <= closes_at <= current + timedelta(days=3))
 
 
@@ -350,6 +383,37 @@ def validate_survey_definition(
     opens_at: datetime | None = None,
     closes_at: datetime | None = None,
 ) -> list[str]:
+    # Rust 優先：hoikuict_core の survey_validate_definition_json に委譲。
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "survey_validate_definition_json"):
+        try:
+            opens_utc = ensure_utc_from_local(opens_at) if opens_at else None
+            closes_utc = ensure_utc_from_local(closes_at) if closes_at else None
+            payload = {
+                "title": title,
+                "audience_type": audience_type.value if hasattr(audience_type, "value") else str(audience_type),
+                "answer_unit": answer_unit.value if hasattr(answer_unit, "value") else str(answer_unit),
+                "target_type": target_type.value if hasattr(target_type, "value") else str(target_type),
+                "target_value": target_value,
+                "questions": [
+                    {
+                        "label": str(q.get("label", "")),
+                        "question_type": (
+                            q.get("question_type").value
+                            if hasattr(q.get("question_type"), "value")
+                            else str(q.get("question_type", ""))
+                        ),
+                        "options": [str(item) for item in q.get("options", [])],
+                    }
+                    for q in questions
+                ],
+                "opens_at": opens_utc.isoformat() if opens_utc else None,
+                "closes_at": closes_utc.isoformat() if closes_utc else None,
+            }
+            got = _json.loads(core.survey_validate_definition_json(_json.dumps(payload, ensure_ascii=False)))
+            return [str(err) for err in got["errors"]]
+        except Exception:
+            pass
     errors: list[str] = []
     if not title.strip():
         errors.append("タイトルを入力してください。")
@@ -392,6 +456,37 @@ def validate_survey_definition(
 
 
 def normalize_question_specs(question_specs: list[dict]) -> list[dict]:
+    # Rust 優先：hoikuict_core の survey_normalize_questions_json に委譲。
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "survey_normalize_questions_json"):
+        try:
+            payload = [
+                {
+                    "label": str(spec.get("label", "")),
+                    "description": str(spec.get("description", "")) if spec.get("description") is not None else None,
+                    "question_type": (
+                        spec.get("question_type").value
+                        if hasattr(spec.get("question_type"), "value")
+                        else str(spec.get("question_type", QuestionType.text_short.value))
+                    ),
+                    "is_required": bool(spec.get("is_required")),
+                    "options": [str(item) for item in spec.get("options", [])],
+                }
+                for spec in question_specs
+            ]
+            got = _json.loads(core.survey_normalize_questions_json(_json.dumps(payload, ensure_ascii=False)))
+            return [
+                {
+                    "label": item["label"],
+                    "description": item.get("description"),
+                    "question_type": QuestionType(item["question_type"]),
+                    "is_required": bool(item["is_required"]),
+                    "options": list(item.get("options", [])),
+                }
+                for item in got
+            ]
+        except Exception:
+            pass
     normalized: list[dict] = []
     for spec in question_specs:
         label = str(spec.get("label", "")).strip()
@@ -665,7 +760,15 @@ def unanswered_staff_survey_count(session: Session, staff_user: User) -> int:
 
 
 def sanitize_csv_header_label(label: str) -> str:
-    value = unicodedata.normalize("NFKC", label or "")
+    nfkc_value = unicodedata.normalize("NFKC", label or "")
+    # Rust 優先：hoikuict_core の survey_sanitize_csv_header に委譲。
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "survey_sanitize_csv_header"):
+        try:
+            return str(core.survey_sanitize_csv_header(nfkc_value))
+        except Exception:
+            pass
+    value = nfkc_value
     value = value.replace("\n", " ").replace("\t", " ").replace(",", " ")
     value = re.sub(r"[^\w\u3040-\u30ff\u3400-\u9fff ]", "_", value)
     value = re.sub(r"[\s_]+", "_", value).strip("_ ")

@@ -83,6 +83,20 @@ def readiness_probe() -> JSONResponse:
 
     checks["solver"] = "ok" if solver_available() else "unavailable"
 
+    # 5. Rust コアエンジン (hoikuict_core / nushift_core) 可用性（バージョン秘匿）
+    from rust_core_bridge import HOIKUICT_CORE_AVAILABLE
+
+    try:
+        from vendor.nushift.shiftai.rust_bridge import RUST_CORE_AVAILABLE as NUSHIFT_CORE_AVAILABLE
+    except Exception:
+        NUSHIFT_CORE_AVAILABLE = False
+
+    checks["rust_core"] = {
+        "status": "ok" if (HOIKUICT_CORE_AVAILABLE and NUSHIFT_CORE_AVAILABLE) else "fallback",
+        "hoikuict_core": "loaded" if HOIKUICT_CORE_AVAILABLE else "fallback",
+        "nushift_core": "loaded" if NUSHIFT_CORE_AVAILABLE else "fallback",
+    }
+
     http_status = status.HTTP_200_OK if is_healthy else status.HTTP_503_SERVICE_UNAVAILABLE
     return JSONResponse(
         status_code=http_status,

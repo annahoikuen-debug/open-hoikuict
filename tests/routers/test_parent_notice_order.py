@@ -126,7 +126,8 @@ class ParentNoticeOrderTests(unittest.TestCase):
             session.commit()
         self.assertEqual(self.titles('/parent-portal/'),
                          ['unanswered-survey', 'older-attendance-unread', 'old-important-unread', 'new-unread', 'new-read'])
-        self.assertNotIn('unanswered-survey', self.titles('/parent-portal/notices'))
+        # SIM01: お知らせ一覧にも未回答アンケートを統合表示する仕様に変更済み
+        self.assertIn('unanswered-survey', self.titles('/parent-portal/notices'))
         self.assertEqual(self.client.get('/parent-portal/').context['unread_notice_count'], 4)
 
 

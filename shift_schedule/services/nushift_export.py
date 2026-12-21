@@ -10,10 +10,12 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 from datetime import date
 from sqlmodel import Session, col, select
 
 from common.csv_utils import sanitize_csv_cell
+from rust_core_bridge import get_core as _get_rust_core
 from models import (
     AttendanceRecord,
     AttendanceVerification,
@@ -74,6 +76,126 @@ PREFERENCES_HEADERS: list[str] = [
     "終了",
     "理由",
 ]
+
+
+def _rust_csv_line(rust_fn_name: str, payload: dict) -> str | None:
+    """Rust の CSV 行組み立て関数を呼び出し、BOM なしの行文字列を返す（失敗時 None）。
+
+    戻り値は csv.writer へ渡さず ``output.write()`` で生テキストとして書き込む
+    （Rust 側で Python csv.writer 互換のクオート済み）。
+    """
+    core = _get_rust_core()
+    if core is None or not hasattr(core, rust_fn_name):
+        return None
+    try:
+        raw = getattr(core, rust_fn_name)(json.dumps(payload, ensure_ascii=False))
+        csv_str = json.loads(raw).get("csv", "")
+        # BOM 付きヘッダ + 改行 + 行 の形式で返るため先頭ヘッダ行だけを除く（セル内改行を保持）
+        if "\n" not in csv_str:
+            return None
+        _, body = csv_str.split("\n", 1)
+        return body + "\r\n" if body else None
+    except Exception:  # noqa: BLE001 - 失敗時は Python 実装へフォールバック
+        return None
+
+
+def _rust_children_row(
+    child_id: str,
+    name: str,
+    age_years: int,
+    day: str,
+    arrive: str,
+    depart: str,
+    is_short_time: bool,
+    absent: bool,
+    absent_reason: str,
+) -> str | None:
+    return _rust_csv_line(
+        "shift_ops_children_csv_json",
+        {
+            "rows": [
+                {
+                    "child_id": child_id,
+                    "name": name,
+                    "age_years": age_years,
+                    "day": day,
+                    "arrive": arrive,
+                    "depart": depart,
+                    "is_short_time": is_short_time,
+                    "absent": absent,
+                    "absent_reason": absent_reason,
+                }
+            ]
+        },
+    )
+
+
+def _rust_staff_row(
+    staff_user_id: str,
+    display_name: str,
+    main_role: str,
+    sub_role: str,
+    employment_type: str,
+    weekly_h: str,
+    daily_h: str,
+    min_m_h: str,
+    max_m_h: str,
+    max_w_d: str,
+    max_c_d: str,
+    earliest: str,
+    latest: str,
+    has_36: str,
+    variable: str,
+) -> str | None:
+    return _rust_csv_line(
+        "shift_ops_staff_csv_json",
+        {
+            "rows": [
+                {
+                    "staff_user_id": staff_user_id,
+                    "display_name": display_name,
+                    "main_role": main_role,
+                    "sub_role": sub_role,
+                    "employment_type": employment_type,
+                    "weekly_hours": weekly_h,
+                    "daily_hours": daily_h,
+                    "min_monthly_hours": min_m_h,
+                    "max_monthly_hours": max_m_h,
+                    "max_weekly_days": max_w_d,
+                    "max_consecutive_days": max_c_d,
+                    "earliest_start": earliest,
+                    "latest_end": latest,
+                    "has_36_agreement": has_36 == "true" if has_36 in ("true", "false") else None,
+                    "variable_working_hours": variable == "true",
+                }
+            ]
+        },
+    )
+
+
+def _rust_preferences_row(
+    staff_user_id: str,
+    kind: str,
+    target_date: str,
+    start: str,
+    end: str,
+    reason: str,
+) -> str | None:
+    return _rust_csv_line(
+        "shift_ops_preferences_csv_json",
+        {
+            "rows": [
+                {
+                    "staff_user_id": staff_user_id,
+                    "kind": kind,
+                    "target_date": target_date,
+                    "start_time": start or None,
+                    "end_time": end or None,
+                    "reason": reason,
+                }
+            ]
+        },
+    )
 
 
 def children_csv_string(session: Session, start_date: date, end_date: date) -> str:
@@ -222,23 +344,35 @@ def children_csv_string(session: Session, start_date: date, end_date: date) -> s
             # 年齢数値
             age_years = (day - child.birth_date).days // 365
 
-            writer.writerow([
-                sanitize_csv_cell(v)
-                for v in (
-                    cp.child_id,
-                    cp.name,
-                    str(age_years),
-                    day.isoformat(),
-                    cp.arrive.strftime("%H:%M") if cp.arrive else "08:00",
-                    cp.depart.strftime("%H:%M") if cp.depart else "18:00",
-                    "true" if cp.is_short_time else "false",
-                    "true" if cp.absent else "false",
-                    getattr(verif, "status", "") or "",
-                    "false",
-                    "false",
-                    "",
-                )
-            ])
+            _fields = (
+                cp.child_id,
+                cp.name,
+                str(age_years),
+                day.isoformat(),
+                cp.arrive.strftime("%H:%M") if cp.arrive else "08:00",
+                cp.depart.strftime("%H:%M") if cp.depart else "18:00",
+                "true" if cp.is_short_time else "false",
+                "true" if cp.absent else "false",
+                getattr(verif, "status", "") or "",
+                "false",
+                "false",
+                "",
+            )
+            _rust = _rust_children_row(
+                child_id=str(cp.child_id),
+                name=str(cp.name),
+                age_years=age_years,
+                day=day.isoformat(),
+                arrive=_fields[4],
+                depart=_fields[5],
+                is_short_time=cp.is_short_time,
+                absent=cp.absent,
+                absent_reason=_fields[8],
+            )
+            if _rust is not None:
+                output.write(_rust)
+            else:
+                writer.writerow([sanitize_csv_cell(v) for v in _fields])
 
     return "\ufeff" + output.getvalue()
 
@@ -292,28 +426,48 @@ def staff_csv_string(session: Session) -> str:
         has_36 = "true" if (contract is None or contract.has_36_agreement) else "false"
         variable = "true" if (contract and contract.variable_working_hours) else "false"
 
-        writer.writerow([
-            sanitize_csv_cell(v)
-            for v in (
-                u_hex,
-                u.display_name or u.email,
-                main_role,
-                sub_role,
-                emp_type,
-                weekly_h,
-                daily_h,
-                min_m_h,
-                max_m_h,
-                max_w_d,
-                max_c_d,
-                earliest,
-                latest,
-                "",
-                has_36,
-                variable,
-                "",
-            )
-        ])
+        _rust = _rust_staff_row(
+            staff_user_id=u_hex,
+            display_name=str(u.display_name or u.email),
+            main_role=main_role,
+            sub_role=sub_role,
+            employment_type=emp_type,
+            weekly_h=weekly_h,
+            daily_h=daily_h,
+            min_m_h=min_m_h,
+            max_m_h=max_m_h,
+            max_w_d=max_w_d,
+            max_c_d=max_c_d,
+            earliest=earliest,
+            latest=latest,
+            has_36=has_36,
+            variable=variable,
+        )
+        if _rust is not None:
+            output.write(_rust)
+        else:
+            writer.writerow([
+                sanitize_csv_cell(v)
+                for v in (
+                    u_hex,
+                    u.display_name or u.email,
+                    main_role,
+                    sub_role,
+                    emp_type,
+                    weekly_h,
+                    daily_h,
+                    min_m_h,
+                    max_m_h,
+                    max_w_d,
+                    max_c_d,
+                    earliest,
+                    latest,
+                    "",
+                    has_36,
+                    variable,
+                    "",
+                )
+            ])
 
     return "\ufeff" + output.getvalue()
 
@@ -333,17 +487,29 @@ def preferences_csv_string(session: Session, start_date: date, end_date: date) -
         )
     ).all()
     for un in unavails:
-        writer.writerow([
-            sanitize_csv_cell(v)
-            for v in (
-                un.staff_user_id,
-                "出勤不可" if (not un.start_time and not un.end_time) else "希望休",
-                un.target_date.isoformat(),
-                un.start_time or "",
-                un.end_time or "",
-                un.reason or "",
-            )
-        ])
+        _kind = "出勤不可" if (not un.start_time and not un.end_time) else "希望休"
+        _rust = _rust_preferences_row(
+            staff_user_id=str(un.staff_user_id),
+            kind=_kind,
+            target_date=un.target_date.isoformat(),
+            start=un.start_time or "",
+            end=un.end_time or "",
+            reason=un.reason or "",
+        )
+        if _rust is not None:
+            output.write(_rust)
+        else:
+            writer.writerow([
+                sanitize_csv_cell(v)
+                for v in (
+                    un.staff_user_id,
+                    _kind,
+                    un.target_date.isoformat(),
+                    un.start_time or "",
+                    un.end_time or "",
+                    un.reason or "",
+                )
+            ])
 
     # 2. 承認済み有給
     paid_leaves = session.exec(
@@ -355,17 +521,29 @@ def preferences_csv_string(session: Session, start_date: date, end_date: date) -
     ).all()
     for pl in paid_leaves:
         uid_hex = pl.staff_user_id.hex if hasattr(pl.staff_user_id, "hex") else str(pl.staff_user_id)
-        writer.writerow([
-            sanitize_csv_cell(v)
-            for v in (
-                uid_hex,
-                "出勤不可",
-                pl.target_date.isoformat(),
-                "",
-                "",
-                pl.reason or "有給休暇",
-            )
-        ])
+        _reason = pl.reason or "有給休暇"
+        _rust = _rust_preferences_row(
+            staff_user_id=uid_hex,
+            kind="出勤不可",
+            target_date=pl.target_date.isoformat(),
+            start="",
+            end="",
+            reason=_reason,
+        )
+        if _rust is not None:
+            output.write(_rust)
+        else:
+            writer.writerow([
+                sanitize_csv_cell(v)
+                for v in (
+                    uid_hex,
+                    "出勤不可",
+                    pl.target_date.isoformat(),
+                    "",
+                    "",
+                    _reason,
+                )
+            ])
 
     return "\ufeff" + output.getvalue()
 

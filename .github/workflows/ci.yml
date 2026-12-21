@@ -17,17 +17,23 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
+      - uses: dtolnay/rust-toolchain@stable
       - name: Install dependencies
-        run: pip install -r requirements.txt -r requirements-dev.txt
+        run: pip install -r requirements.txt -r requirements-dev.txt maturin
+      - name: Rust unit tests
+        run: |
+          (cd rust/hoikuict_core && cargo test --locked)
+          (cd rust/nushift_core && cargo test --locked)
+      - name: Build and install Rust cores
+        run: python scripts/build_rust_cores.py --crate all
       - name: Build documentation
         run: python -m mkdocs build --strict
       - name: Lint
         run: ruff check .
-      # SEC02: 依存ライブラリの既知脆弱性を報告（--strict なし＝検出しても CI は失敗しない）。
-      # 脆弱性 0 件化（バージョン引き上げ）は TODO SEC03 で対応する。
-      - name: Dependency vulnerability audit (pip-audit, report only)
+      # SEC03 で requirements.txt の既知脆弱性は 0 件化済み。今後は検出時に CI を失敗させる。
+      - name: Dependency vulnerability audit (pip-audit)
         run: |
-          python -m pip_audit -r requirements.txt || true
+          python -m pip_audit -r requirements.txt
           python -m pip_audit -r requirements-dev.txt || true
       - name: Type check (core modules)
         run: python -m mypy security_config.py shift_schedule/ time_utils.py url_utils.py

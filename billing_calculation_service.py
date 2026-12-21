@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import json
 from datetime import timedelta
 from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP
 
 from models import BillingChargeSourceType, BillingClaim, BillingChargeLine, Child, MealFeeRule, MealFeeProrationPolicy, ProrationRounding
+from rust_core_bridge import get_core
 
 
 class BillingCalculationError(ValueError):
@@ -21,6 +23,21 @@ def apply_proration_rounding(value: Decimal, rounding: ProrationRounding | str) 
 
 
 def count_enrolled_days(child: Child, period_start, period_end) -> int:
+    core = get_core()
+    if core is not None and hasattr(core, "billing_count_enrolled_days"):
+        try:
+            withdrawal = child.withdrawal_date.isoformat() if child.withdrawal_date is not None else None
+            return int(
+                core.billing_count_enrolled_days(
+                    child.enrollment_date.isoformat(),
+                    withdrawal,
+                    period_start.isoformat(),
+                    period_end.isoformat(),
+                )
+            )
+        except (TypeError, ValueError):
+            pass  # Rust 側バリデーションエラー時は None 返却不可のため Python へフォールバックせず再送
+    # Python フォールバック
     start = max(child.enrollment_date, period_start)
     end = period_end
     if child.withdrawal_date is not None:
@@ -34,6 +51,38 @@ def calculate_monthly_fixed_meal_fee(child: Child, rule: MealFeeRule, cycle) -> 
     if rule.monthly_amount is None:
         raise BillingCalculationError("月額固定給食費には monthly_amount が必要です")
 
+    core = get_core()
+    if core is not None and hasattr(core, "billing_calculate_monthly_fixed_meal_fee_json"):
+        withdrawal = child.withdrawal_date.isoformat() if child.withdrawal_date is not None else None
+        payload = json.dumps(
+            {
+                "enrollment_date": child.enrollment_date.isoformat(),
+                "withdrawal_date": withdrawal,
+                "period_start": cycle.period_start.isoformat(),
+                "period_end": cycle.period_end.isoformat(),
+                "monthly_amount": int(rule.monthly_amount),
+                "proration_policy": (
+                    rule.proration_policy.value
+                    if isinstance(rule.proration_policy, MealFeeProrationPolicy)
+                    else str(rule.proration_policy)
+                ),
+                "proration_rounding": (
+                    rule.proration_rounding.value
+                    if isinstance(rule.proration_rounding, ProrationRounding)
+                    else str(rule.proration_rounding)
+                ),
+            },
+            ensure_ascii=False,
+        )
+        try:
+            return int(core.billing_calculate_monthly_fixed_meal_fee_json(payload))
+        except ValueError as exc:
+            message = str(exc)
+            if message.startswith("VALIDATION:"):
+                raise BillingCalculationError(message[len("VALIDATION:"):]) from exc
+            raise
+
+    # --- Python フォールバック（Rust コア未導入環境） ---
     if rule.proration_policy == MealFeeProrationPolicy.none:
         return rule.monthly_amount if count_enrolled_days(child, cycle.period_start, cycle.period_end) > 0 else 0
 
@@ -52,10 +101,25 @@ def calculate_monthly_fixed_meal_fee(child: Child, rule: MealFeeRule, cycle) -> 
 
 
 def validate_charge_amount(source_type: BillingChargeSourceType | str, amount: int, *, allow_zero_note: bool = False) -> None:
-    if not isinstance(amount, int):
+    if not isinstance(amount, int) or isinstance(amount, bool):
         raise BillingCalculationError("金額は円単位の整数で指定してください")
 
     source = BillingChargeSourceType(source_type)
+    core = get_core()
+    if core is not None and hasattr(core, "billing_validate_charge_amount"):
+        source_value = source.value if isinstance(source, BillingChargeSourceType) else str(source)
+        try:
+            core.billing_validate_charge_amount(source_value, amount, allow_zero_note)
+            return
+        except ValueError as exc:
+            message = str(exc)
+            if message.startswith("VALIDATION:"):
+                # Rust 側のメッセージ本体は Python 側と同一文言のため素通し
+                raise BillingCalculationError(message[len("VALIDATION:"):]) from exc
+            raise
+        return
+
+    # --- Python フォールバック ---
     if amount == 0 and not allow_zero_note:
         raise BillingCalculationError("0円明細は施設設定で許可された場合のみ登録できます")
 

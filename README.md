@@ -204,8 +204,7 @@ pip install -r requirements.txt -r requirements-dev.txt
 copy .env.example .env
 # .env をエディタで開き、秘密鍵・メール設定・データベースURLを編集
 
-# 5. データベースマイグレーションの実行
-alembic upgrade head
+# 5. データベース初期化（SQLite 通常構成ではアプリ起動時に自動マイグレーションが適用されます）
 ```
 
 #### Linux / macOS
@@ -227,8 +226,7 @@ pip install -r requirements.txt -r requirements-dev.txt
 cp .env.example .env
 # .env をエディタで開き、秘密鍵・メール設定・データベースURLを編集
 
-# 5. データベースマイグレーションの実行
-alembic upgrade head
+# 5. データベース初期化（SQLite 通常構成ではアプリ起動時に自動マイグレーションが適用されます）
 ```
 
 #### Docker (オプション)
@@ -241,7 +239,8 @@ docker run -d -p 8000:8000 --env-file .env open-hoikuict
 ### 3.3 アプリケーションの起動
 
 ```bash
-# 開発サーバー起動
+# 開発サーバー起動（/docs や /redoc を開く場合は development を明示）
+$env:HOIKUICT_ENV="development"  # Linux/macOS の場合は export HOIKUICT_ENV=development
 uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
 
@@ -258,7 +257,7 @@ NuShift コアエンジン単体をデスクトップUIで操作する場合：
 
 ```bash
 # nushift ディレクトリへ移動 (別リポジトリまたは vendor)
-cd vendor/nushift/shiftai  # または e:\nushift\nushift
+cd vendor/nushift/shiftai  # または別チェックアウトの nushift リポジトリ
 python -m streamlit run streamlit_app.py
 ```
 

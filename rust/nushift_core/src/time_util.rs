@@ -43,6 +43,7 @@ pub fn hhmm_to_minutes(raw: &str) -> Result<i32, String> {
 
 /// 分数を `"HH:MM"` へフォーマットする。負数は 0 扱い、24 時を超えても
 /// `25:30` のようにそのまま表記する（日跨ぎ勤務の集計契約）。
+#[allow(dead_code)]
 #[must_use]
 pub fn minutes_to_hhmm(minutes: i32) -> String {
     let m = if minutes < 0 { 0 } else { minutes };

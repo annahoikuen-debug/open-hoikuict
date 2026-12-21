@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
-from typing import Iterable, Optional
+from typing import Any, Iterable, Optional
 
 from sqlmodel import Session, select
 
@@ -24,9 +24,196 @@ from models import (
     ParentNotificationKind,
 )
 from parent_notification_service import queue_push_delivery
+from rust_core_bridge import _get_rust_core, call_json_fn
 from time_utils import local_today, utc_now
 
 GRAPH_CHECK_TYPES = {HealthCheckType.entrance, HealthCheckType.periodic}
+
+
+# ---------------------------------------------------------------------------
+# Rust 委譲ヘルパー（失敗時は None を返し、呼び出し側で Python フォールバック）
+# ---------------------------------------------------------------------------
+
+def _rust_interpolate_standard(table: list[tuple[float, float, float]], months: float) -> Optional[dict[str, Any]]:
+    """Rust 側 health_interpolate_standard_json を呼び出し、補間結果を返す。失敗時は None。"""
+    try:
+        core = _get_rust_core()
+        if core is None:
+            return None
+        return call_json_fn(
+            "health_interpolate_standard_json",
+            {"table": [[m, mean, sd] for m, mean, sd in table], "months": months},
+        )
+    except Exception:
+        return None
+
+
+def _rust_growth_deviation_label(
+    sex: str, attribute: str, value: float, birth_date: date, measured_at: date
+) -> Optional[dict[str, Any]]:
+    """Rust 側 health_growth_deviation_label_json を呼び出し、判定結果を返す。失敗時は None。"""
+    try:
+        core = _get_rust_core()
+        if core is None:
+            return None
+        return call_json_fn(
+            "health_growth_deviation_label_json",
+            {
+                "sex": sex,
+                "attribute": attribute,
+                "value": value,
+                "birth_date": birth_date.isoformat(),
+                "measured_at": measured_at.isoformat(),
+            },
+        )
+    except Exception:
+        return None
+
+
+def _rust_normalize_legacy_allergy_names(extra_data: object) -> Optional[list[str]]:
+    """Rust 側 health_normalize_legacy_allergy_names_json を呼び出し、正規化されたアレルギー名リストを返す。失敗時は None。"""
+    try:
+        core = _get_rust_core()
+        if core is None:
+            return None
+        return call_json_fn("health_normalize_legacy_allergy_names_json", {"extra_data": extra_data}).get("names")
+    except Exception:
+        return None
+
+
+def _rust_health_check_is_stale(
+    records: Iterable[HealthCheckRecord], *, max_age_days: int = 180, today: Optional[date] = None
+) -> Optional[bool]:
+    """Rust 側 health_check_is_stale_json を呼び出し、期限切れ判定を返す。失敗時は None。"""
+    try:
+        core = _get_rust_core()
+        if core is None:
+            return None
+        records_payload = [
+            {
+                "check_type": r.check_type.value if hasattr(r.check_type, "value") else str(r.check_type),
+                "checked_at": r.checked_at.isoformat() if isinstance(r.checked_at, datetime) else str(r.checked_at),
+            }
+            for r in records
+        ]
+        result = call_json_fn(
+            "health_check_is_stale_json",
+            {
+                "records": records_payload,
+                "max_age_days": max_age_days,
+                "today": today.isoformat() if today else local_today().isoformat(),
+            },
+        )
+        return result.get("is_stale")
+    except Exception:
+        return None
+
+
+def _rust_expired_allergy_count(
+    allergies: Iterable[ChildAllergy], *, today: Optional[date] = None
+) -> Optional[int]:
+    """Rust 側 health_expired_allergy_count_json を呼び出し、期限切れアレルギー件数を返す。失敗時は None。"""
+    try:
+        core = _get_rust_core()
+        if core is None:
+            return None
+        allergies_payload = [
+            {"valid_until": a.valid_until.isoformat() if a.valid_until else None}
+            for a in allergies
+        ]
+        result = call_json_fn(
+            "health_expired_allergy_count_json",
+            {
+                "allergies": allergies_payload,
+                "today": today.isoformat() if today else local_today().isoformat(),
+            },
+        )
+        return result.get("count")
+    except Exception:
+        return None
+
+
+def _rust_build_measurement_chart_payload(
+    records: Iterable[HealthCheckRecord],
+) -> Optional[dict[str, list[object]]]:
+    """Rust 側 health_build_measurement_chart_payload_json を呼び出し、成長グラフペイロードを返す。失敗時は None。"""
+    try:
+        core = _get_rust_core()
+        if core is None:
+            return None
+        records_payload = [
+            {
+                "checked_at": r.checked_at.isoformat() if isinstance(r.checked_at, datetime) else str(r.checked_at),
+                "height_cm": r.height_cm,
+                "weight_kg": r.weight_kg,
+                # Python フォールバックと同じく、グラフには日本語ラベル（「入園時」等）を渡す。
+                # Rust は check_type 文字列をそのまま check_types に返すだけで判定には使わない。
+                "check_type": r.check_type.label if hasattr(r.check_type, "label") else str(r.check_type),
+            }
+            for r in records
+        ]
+        return call_json_fn("health_build_measurement_chart_payload_json", records_payload)
+    except Exception:
+        return None
+
+
+def _rust_build_health_attention_labels(
+    *,
+    profile: Optional[ChildHealthProfile],
+    allergies: Iterable[ChildAllergy],
+    check_records: Iterable[HealthCheckRecord],
+    child: Optional[Child] = None,
+    today: Optional[date] = None,
+) -> Optional[list[str]]:
+    """Rust 側 health_build_health_attention_labels_json を呼び出し、注意ラベルリストを返す。失敗時は None。"""
+    try:
+        core = _get_rust_core()
+        if core is None:
+            return None
+
+        def _checked_at_str(r: HealthCheckRecord) -> str:
+            return r.checked_at.isoformat() if isinstance(r.checked_at, datetime) else str(r.checked_at)
+
+        profile_payload = None
+        if profile is not None:
+            profile_payload = {
+                "has_allergy": profile.has_allergy,
+                "has_epipen": profile.has_epipen,
+                "has_anaphylaxis": profile.has_anaphylaxis,
+                "has_febrile_seizure": profile.has_febrile_seizure,
+                "has_nursemaids_elbow": profile.has_nursemaids_elbow,
+                "has_medication": profile.has_medication,
+                "other_management_items": profile.other_management_items,
+            }
+
+        check_records_payload = [
+            {
+                "check_type": r.check_type.value if hasattr(r.check_type, "value") else str(r.check_type),
+                "temperature": r.temperature,
+                "checked_at": _checked_at_str(r),
+                "requires_followup": r.requires_followup,
+            }
+            for r in check_records
+        ]
+
+        allergies_payload = [
+            {"valid_until": a.valid_until.isoformat() if a.valid_until else None}
+            for a in allergies
+        ]
+
+        result = call_json_fn(
+            "health_build_health_attention_labels_json",
+            {
+                "profile": profile_payload,
+                "allergies": allergies_payload,
+                "check_records": check_records_payload,
+                "today": today.isoformat() if today else local_today().isoformat(),
+            },
+        )
+        return result.get("labels")
+    except Exception:
+        return None
+
 
 # 厚生労働省 乳幼児身体発育標準曲線（2010）の概算参考値（目安）。
 # 各エントリ: (か月齢, 平均値, 標準偏差)。0-72か月、線形補間で評価する。
@@ -63,6 +250,10 @@ GROWTH_STANDARDS: dict[ChildSex, dict[str, list[tuple[float, float, float]]]] = 
 
 
 def _interpolate_standard(table: list[tuple[float, float, float]], months: float) -> tuple[float, float]:
+    rust_result = _rust_interpolate_standard(table, months)
+    if rust_result is not None:
+        return rust_result["mean"], rust_result["sd"]
+    # Python フォールバック
     if months <= table[0][0]:
         return table[0][1], table[0][2]
     if months >= table[-1][0]:
@@ -84,6 +275,17 @@ def _growth_deviation_label(
 ) -> Optional[str]:
     if child.sex not in (ChildSex.male, ChildSex.female):
         return None
+    rust_result = _rust_growth_deviation_label(
+        child.sex.value,
+        attribute,
+        value,
+        child.birth_date,
+        measured_at,
+    )
+    if rust_result is not None:
+        label = rust_result.get("label")
+        return label  # type: ignore[return-value]
+    # Python フォールバック
     months = (measured_at - child.birth_date).days / 30.44
     if months < 0 or months > 72:
         return None
@@ -193,6 +395,10 @@ def notify_fever_to_guardians(
 
 
 def _normalized_legacy_allergy_names(extra_data: object) -> list[str]:
+    rust_result = _rust_normalize_legacy_allergy_names(extra_data)
+    if rust_result is not None:
+        return rust_result
+    # Python フォールバック
     if not isinstance(extra_data, dict):
         return []
     raw_value = extra_data.get("allergy", [])
@@ -533,6 +739,10 @@ def build_health_check_chart_records(
 
 
 def build_measurement_chart_payload(records: Iterable[HealthCheckRecord]) -> dict[str, list[object]]:
+    rust_result = _rust_build_measurement_chart_payload(records)
+    if rust_result is not None:
+        return rust_result
+    # Python フォールバック
     ordered = list(records)
     return {
         "labels": [record.checked_at.isoformat() for record in ordered],
@@ -563,6 +773,10 @@ def latest_health_check(records: Iterable[HealthCheckRecord]) -> Optional[Health
 
 
 def health_check_is_stale(records: Iterable[HealthCheckRecord], *, max_age_days: int = 180) -> bool:
+    rust_result = _rust_health_check_is_stale(records, max_age_days=max_age_days)
+    if rust_result is not None:
+        return rust_result
+    # Python フォールバック
     latest_record = latest_health_check(
         record for record in records if record.check_type in GRAPH_CHECK_TYPES
     )
@@ -572,6 +786,10 @@ def health_check_is_stale(records: Iterable[HealthCheckRecord], *, max_age_days:
 
 
 def expired_allergy_count(allergies: Iterable[ChildAllergy], *, today: Optional[date] = None) -> int:
+    rust_result = _rust_expired_allergy_count(allergies, today=today)
+    if rust_result is not None:
+        return rust_result
+    # Python フォールバック
     target_day = today or local_today()
     return sum(1 for allergy in allergies if allergy.valid_until is not None and allergy.valid_until < target_day)
 
@@ -600,6 +818,17 @@ def build_health_attention_labels(
     child: Optional[Child] = None,
     today: Optional[date] = None,
 ) -> list[str]:
+    rust_result = _rust_build_health_attention_labels(
+        profile=profile,
+        allergies=allergies,
+        check_records=check_records,
+        child=child,
+        today=today,
+    )
+    if rust_result is not None:
+        rust_result.extend(build_growth_deviation_labels(child, check_records))
+        return rust_result
+    # Python フォールバック
     labels: list[str] = []
     latest_record = latest_health_check(check_records)
 

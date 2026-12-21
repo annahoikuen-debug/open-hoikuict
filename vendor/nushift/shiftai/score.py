@@ -8,8 +8,10 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
+from datetime import date
 from typing import Any
 
+from shiftai import rust_bridge
 from shiftai.domain import (
     CellState,
     ConstraintMatch,
@@ -45,6 +47,62 @@ def compute_shift_score(
     動作を維持する（後方互換）。
     """
     w = weights or ObjectiveWeights()
+    if not (requirements and shift_days):
+        rust_res = rust_bridge.compute_shift_score(
+            {
+                "violations": [
+                    {
+                        "severity": v.severity.value,
+                        "code": v.code,
+                        "message": v.message,
+                        "day": v.day.isoformat() if v.day else None,
+                        "slot_label": v.slot.label if v.slot else None,
+                        "staff_id": v.staff_id,
+                    }
+                    for v in violations
+                ],
+                "weights": {
+                    "shortfall_penalty": w.shortfall_penalty,
+                    "overstaff_penalty": w.overstaff_penalty,
+                    "preference_miss_penalty": w.preference_miss_penalty,
+                    "break_conflict_penalty": w.break_conflict_penalty,
+                    "break_deficit_penalty": w.break_deficit_penalty,
+                    "split_duty_penalty": w.split_duty_penalty,
+                },
+            }
+        )
+        if rust_res is not None:
+            rust_matches = {
+                code: ConstraintMatch(
+                    constraint_id=m["constraint_id"],
+                    constraint_name=m["constraint_name"],
+                    is_hard=bool(m["is_hard"]),
+                    weight=float(m["weight"]),
+                    match_count=int(m["match_count"]),
+                    score_impact=float(m["score_impact"]),
+                    details=list(m.get("details", [])),
+                )
+                for code, m in rust_res.get("matches", {}).items()
+            }
+            rust_indictments: dict[tuple[str, Any], Indictment] = {}
+            for ind in rust_res.get("indictments", []):
+                raw_day = ind.get("day")
+                parsed_day = date.fromisoformat(raw_day) if isinstance(raw_day, str) and raw_day else None
+                rust_indictments[(ind["staff_id"], parsed_day)] = Indictment(
+                    staff_id=ind["staff_id"],
+                    day=parsed_day,
+                    hard_penalty_count=int(ind["hard_penalty_count"]),
+                    soft_penalty_total=float(ind["soft_penalty_total"]),
+                    violations=list(ind.get("violations", [])),
+                )
+            return ShiftScore(
+                hard_score=int(rust_res["hard_score"]),
+                medium_score=float(rust_res["medium_score"]),
+                soft_score=float(rust_res["soft_score"]),
+                matches=rust_matches,
+                indictments=rust_indictments,
+            )
+
     matches: dict[str, ConstraintMatch] = {}
 
     # 1. 違反一覧からハード/ソフトの個別制約マッチを集計

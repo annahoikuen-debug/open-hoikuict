@@ -19,6 +19,8 @@ DOMAINS = [('care', '生命・情緒'), ('health', '健康'), ('relations', '人
            ('nature', '環境'), ('language', '言葉'), ('expression', '表現')]
 COLUMNS = [('goal', 'ねらい'), ('environment', '環境設定'), ('expected', '予想される子どもの姿'), ('support', '配慮事項')]
 
+from rust_core_bridge import get_core as _get_rust_core
+
 
 def wrapped(text, span):
     """(original slice, displayed line); concatenating slices preserves every char."""
@@ -44,6 +46,19 @@ def wrapped(text, span):
 
 
 def chunks(text, span, lines=12):
+    # TTF フォント未登録時のフォールバック等幅計算のみ Rust へ委譲（通常時は stringWidth で厳密分割）
+    if FONT not in pdfmetrics.getRegisteredFontNames():
+        core = _get_rust_core()
+        if core is not None and hasattr(core, "plandocs_layout_chunks_json"):
+            import json as _json
+
+            try:
+                got = _json.loads(
+                    core.plandocs_layout_chunks_json(text, span, lines)
+                )
+                return [str(line) for line in got]
+            except Exception:
+                pass
     all_lines = wrapped(text, span)
     return [''.join(raw for raw, _ in all_lines[i:i + lines]) for i in range(0, len(all_lines), lines)]
 

@@ -15,6 +15,7 @@ from models import (
     DailyContactEntry,
     ParentContactType,
 )
+from rust_core_bridge import _get_rust_core, call_json_fn
 from time_utils import utc_now
 
 ALARM_REASON_LABELS = {
@@ -34,12 +35,42 @@ def alarm_reason_labels(reasons: Optional[list[str]]) -> list[str]:
     return [ALARM_REASON_LABELS.get(reason, reason) for reason in (reasons or [])]
 
 
+def _rust_build_alarm_reasons(
+    record: Optional[AttendanceRecord],
+    entry: Optional[DailyContactEntry],
+    verification: Optional[AttendanceVerification],
+    confirmation: Optional[AttendanceContactConfirmation],
+) -> list[str] | None:
+    """Rust 側 attendance_build_alarm_reasons_json を呼び出し、理由リストを返す。失敗時は None。"""
+    core = _get_rust_core()
+    if core is None or not hasattr(core, "attendance_build_alarm_reasons_json"):
+        return None
+
+    payload = {
+        "record_check_in_at": record.check_in_at.isoformat() if record and record.check_in_at else None,
+        "entry_contact_type": entry.contact_type.value if entry else None,
+        "verification_status": verification.status.value if verification else None,
+        "confirmation_action": confirmation.action if confirmation else None,
+        "confirmation_status": confirmation.status.value if confirmation else None,
+    }
+    try:
+        result = call_json_fn("attendance_build_alarm_reasons_json", payload)
+        return result.get("reasons", []) if isinstance(result, dict) else None
+    except (ValueError, AttributeError, TypeError):
+        return None
+
+
 def build_alarm_reasons(
     record: Optional[AttendanceRecord],
     entry: Optional[DailyContactEntry],
     verification: Optional[AttendanceVerification],
     confirmation: Optional[AttendanceContactConfirmation] = None,
 ) -> list[str]:
+    # Rust 優先；利用不可またはエラー時は Python フォールバック
+    rust_result = _rust_build_alarm_reasons(record, entry, verification, confirmation)
+    if rust_result is not None:
+        return rust_result
+
     if verification is None or verification.status == AttendanceVerificationStatus.unknown:
         return []
 

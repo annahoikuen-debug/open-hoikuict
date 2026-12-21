@@ -245,6 +245,70 @@ class SecurityControlTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "HOIKUICT_COOKIE_SECURE=1"):
                 validate_runtime_security()
 
+    def test_production_rejects_placeholder_secrets_from_example_files(self):
+        """.env*.example の仮の値のままでは、32文字以上でも本番起動できない（REL03）。"""
+        cases = (
+            ("HOIKUICT_SECRET_KEY", "replace-with-random-secret-key-at-least-32-bytes"),
+            ("HOIKUICT_SECRET_KEY", "replace-with-32-plus-char-random-secret"),
+            ("HOIKUICT_LOGIN_THROTTLE_HMAC_KEY", "replace-with-32-plus-byte-random-hmac-key"),
+            ("HOIKUICT_LOGIN_THROTTLE_HMAC_KEY", "replace-with-random-hmac-key-at-least-32-bytes"),
+            ("HOIKUICT_LOGIN_THROTTLE_HMAC_KEY", "32バイト以上の固定値へ変更"),
+            ("HOIKUICT_LOGIN_THROTTLE_HMAC_KEY", "<random-fixed-value-2-with-padding-xx>"),
+            ("HOIKUICT_ENCRYPTION_KEY", "replace-with-random-encryption-key-at-least-32-bytes"),
+            ("HOIKUICT_METRICS_TOKEN", "replace-with-metrics-token"),
+        )
+        for name, value in cases:
+            with self.subTest(name=name, value=value):
+                settings = {**self._valid_production_settings(), name: value}
+                with (
+                    patch.dict(os.environ, settings, clear=True),
+                    patch("security_config.os.path.isfile", return_value=True),
+                ):
+                    with self.assertRaisesRegex(RuntimeError, f"{name} が設定サンプルの仮の値"):
+                        validate_runtime_security()
+
+    def test_production_rejects_placeholder_kiosk_token_only_in_token_mode(self):
+        base = {
+            **self._valid_production_settings(),
+            "HOIKUICT_KIOSK_TOKEN": "replace-with-kiosk-token",
+        }
+        token_mode = {**base, "HOIKUICT_KIOSK_ACCESS_MODE": "token"}
+        with (
+            patch.dict(os.environ, token_mode, clear=True),
+            patch("security_config.os.path.isfile", return_value=True),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "HOIKUICT_KIOSK_TOKEN が設定サンプルの仮の値"):
+                validate_runtime_security()
+        # token モードでなければ（トークンを使わないので）この値では止めない
+        disabled_mode = {**base, "HOIKUICT_KIOSK_ACCESS_MODE": "disabled"}
+        with (
+            patch.dict(os.environ, disabled_mode, clear=True),
+            patch("security_config.os.path.isfile", return_value=True),
+        ):
+            validate_runtime_security()
+
+    def test_production_accepts_random_looking_secrets(self):
+        settings = {
+            **self._valid_production_settings(),
+            "HOIKUICT_SECRET_KEY": "Zq8r-Xw2mT7vLp0aN4cB9dEfGhJkYuIo5sQe3",
+            "HOIKUICT_LOGIN_THROTTLE_HMAC_KEY": "Hn6-Vb1xC8zM4kPq2wRt7yUiOa9sDfGj0eL",
+            "HOIKUICT_ENCRYPTION_KEY": "Mk3-Ju7yHn5tGb1vFr9cDx2sEw4aQz8pLo6",
+            "HOIKUICT_METRICS_TOKEN": "Pl0-Ok9iJm8uNh7yBg6tVf5rCd4eXs3wZa2",
+        }
+        with (
+            patch.dict(os.environ, settings, clear=True),
+            patch("security_config.os.path.isfile", return_value=True),
+        ):
+            validate_runtime_security()
+
+    def test_placeholder_secrets_are_not_checked_outside_production(self):
+        settings = {
+            "HOIKUICT_ENV": "development",
+            "HOIKUICT_SECRET_KEY": "replace-with-random-secret-key-at-least-32-bytes",
+        }
+        with patch.dict(os.environ, settings, clear=True):
+            validate_runtime_security()
+
     def test_parent_push_transport_defaults_to_capture_outside_production(self):
         with patch.dict(os.environ, {"HOIKUICT_ENV": "development"}, clear=True):
             self.assertEqual(parent_push_transport(), "capture")

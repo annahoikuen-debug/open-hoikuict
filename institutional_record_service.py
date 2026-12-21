@@ -14,6 +14,7 @@ from sqlmodel import Session, select
 
 from auth import StaffUser, require_admin, require_can_edit
 from calendar_service import get_calendar_context, localize_datetime
+from rust_core_bridge import _get_rust_core
 from models import (
     CalendarMemberRole,
     Event,
@@ -72,8 +73,15 @@ class SeriesRecordView:
 def _not_found() -> HTTPException:
     return HTTPException(status_code=404, detail="対象が見つかりません")
 
-
 def _clean_required(value: str, *, field_label: str, max_length: int) -> str:
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "plandocs_institutional_clean_required"):
+        try:
+            return str(core.plandocs_institutional_clean_required(value or "", field_label, max_length))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception:
+            pass
     cleaned = (value or "").strip()
     if not cleaned:
         raise HTTPException(status_code=400, detail=f"{field_label}を入力してください")
@@ -86,6 +94,15 @@ def _clean_required(value: str, *, field_label: str, max_length: int) -> str:
 
 
 def _clean_optional(value: str | None, *, field_label: str, max_length: int) -> str | None:
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "plandocs_institutional_clean_optional"):
+        try:
+            result = core.plandocs_institutional_clean_optional(value or "", field_label, max_length)
+            return None if result is None else str(result)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception:
+            pass
     cleaned = (value or "").strip()
     if not cleaned:
         return None
@@ -106,6 +123,45 @@ def _validate_record_fields(
     revisit_condition: str | None,
     fiscal_year: int | None,
 ) -> dict[str, object]:
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "plandocs_institutional_validate_record_fields"):
+        import json as _json
+
+        # Rust 側の契約: 業務上の入力エラーは接頭辞なしのメッセージ（そのまま HTTP 400 の本文にする）、
+        # 内部エラー（JSON 不正など）は "VALIDATION:" 接頭辞付き（Python 実装へ処理を戻す）。
+        payload = {
+            "title": title or "",
+            "origin": origin.value if hasattr(origin, "value") else str(origin),
+            "background": background or "",
+            "purpose": purpose or "",
+            "revisit_condition": revisit_condition,
+            "fiscal_year": fiscal_year,
+        }
+        raw_result: str | None = None
+        try:
+            raw_result = core.plandocs_institutional_validate_record_fields(
+                _json.dumps(payload, ensure_ascii=False)
+            )
+        except ValueError as exc:
+            msg = str(exc)
+            if not msg.startswith("VALIDATION:"):
+                raise HTTPException(status_code=400, detail=msg) from exc
+        except Exception:
+            pass
+        if raw_result is not None:
+            # 戻り値の解釈に失敗しても、内部エラー文を 400 としてクライアントへ返さず Python 実装へ戻す
+            try:
+                got = _json.loads(raw_result)
+                return {
+                    "title": got["title"],
+                    "origin": origin,
+                    "background": got["background"],
+                    "purpose": got["purpose"],
+                    "revisit_condition": got["revisit_condition"],
+                    "fiscal_year": got["fiscal_year"],
+                }
+            except (ValueError, KeyError, TypeError):
+                pass
     if fiscal_year is not None and not 1900 <= fiscal_year <= 2100:
         raise HTTPException(status_code=400, detail="対象年度は1900〜2100で入力してください")
     if origin == InstitutionalRecordOrigin.retrospective and fiscal_year is None:
@@ -733,6 +789,19 @@ def persistent_records_for_target(
 
 def fiscal_year_for_datetime(value: datetime, timezone_name: str = "Asia/Tokyo") -> int:
     local_value = localize_datetime(value, timezone_name)
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "plandocs_institutional_fiscal_year_json"):
+        import json as _json
+
+        try:
+            got = _json.loads(
+                core.plandocs_institutional_fiscal_year_json(
+                    _json.dumps({"date_iso": local_value.date().isoformat()})
+                )
+            )
+            return int(got["fiscal_year"])
+        except Exception:
+            pass
     return local_value.year if local_value.month >= 4 else local_value.year - 1
 
 

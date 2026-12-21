@@ -7,11 +7,13 @@ staff_contracts, etc.) into shiftai ``ChildPlan`` / ``StaffMember`` /
 
 from __future__ import annotations
 
+import json
 from datetime import date, time
 from typing import Any
 
 from sqlmodel import Session, col, select
 
+from rust_core_bridge import get_core as _get_rust_core
 from shiftai.domain import (
     AgeClass,
     ChildPlan,
@@ -63,6 +65,23 @@ def active_children(session: Session, day: date) -> list[Child]:
 
 def age_class_on(target_date: date, birth_date: date | None) -> AgeClass:
     """対象日が含まれる保育年度基準（4月1日時点の満年齢）の年齢区分を返す。"""
+    # Rust core（shift_ops_age_class_on_json）経由。失敗時は Python 実装へフォールバック。
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "shift_ops_age_class_on_json"):
+        try:
+            raw = core.shift_ops_age_class_on_json(
+                json.dumps(
+                    {
+                        "target_date": target_date.isoformat(),
+                        "birth_date": birth_date.isoformat() if birth_date else None,
+                    }
+                )
+            )
+            label = json.loads(raw).get("age_class")
+            if label:
+                return AgeClass(label)
+        except Exception:  # noqa: BLE001 - フォールバックで Python 実装を使う
+            pass
     return AgeClass.from_birth_date(target_date, birth_date)
 
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
+import json
 import re
 from typing import Optional
 import uuid
@@ -29,6 +30,8 @@ from models import (
     FeeItem,
 )
 from time_utils import utc_now
+
+from rust_core_bridge import get_core as _get_rust_core
 
 
 EDITABLE_CYCLE_STATUSES = {
@@ -284,6 +287,171 @@ def build_extended_care_transfer_preview(
         grouped.setdefault(charge.child_id, []).append(charge)
 
     child_rows: list[ExtendedCareTransferChildPreview] = []
+
+    # Rust 優先：子ごとの集計・状態判定を hoikuict_core に委譲。
+    # DB 依存部分（setting/cycle/children/lines の取得、unconfirmed/excluded/zero
+    # カウント）は Python に残す。Rust が利用できない場合は既存の Python 実装を
+    # フォールバック。
+    core = _get_rust_core()
+    use_rust = core is not None and hasattr(core, "extended_care_evaluate_billing_transfer_preview_json")
+
+    # 各園児の Rust 入力を構築（grouped 内はすでに TRANSFERABLE_CHARGE_STATUSES のみ）。
+    rust_children_input: list[dict] = []
+    child_meta: dict[int, dict] = {}
+    for child_id, child_charges in sorted(grouped.items()):
+        child = children_by_id.get(child_id)
+        if child is None:
+            child_name = f"園児ID {child_id}"
+            classroom_name = ""
+            family_id = None
+        else:
+            child_name = child.full_name
+            classroom_name = child.classroom.name if child.classroom else ""
+            family_id = child.family_id
+
+        expected_reference = (
+            _source_reference(cycle.id, child_id)
+            if cycle is not None and cycle.id is not None
+            else ""
+        )
+        related_lines = lines_by_child.get(child_id, [])
+        existing_line = next(
+            (line for line in related_lines if line.source_reference == expected_reference),
+            None,
+        )
+        manual_lines = [
+            line
+            for line in related_lines
+            if line.id != (existing_line.id if existing_line else None)
+            and line.source_type != BillingChargeSourceType.extension_auto
+        ]
+        manual_amount = sum(line.amount for line in manual_lines)
+
+        existing_line_input: Optional[dict] = None
+        if existing_line is not None:
+            existing_line_input = {
+                "amount": existing_line.amount,
+                "sourceType": existing_line.source_type.value
+                if hasattr(existing_line.source_type, "value")
+                else str(existing_line.source_type),
+                "isLocked": bool(existing_line.is_locked),
+                "id": existing_line.id,
+            }
+
+        rust_children_input.append(
+            {
+                "childId": child_id,
+                "childName": child_name,
+                "classroomName": classroom_name,
+                "familyId": family_id,
+                "childFound": child is not None,
+                "charges": [
+                    {
+                        "finalAmount": charge.final_amount,
+                        "extendedMinutes": charge.extended_minutes,
+                        "billingChargeLineId": charge.billing_charge_line_id,
+                        "status": charge.status.value
+                        if hasattr(charge.status, "value")
+                        else str(charge.status),
+                    }
+                    for charge in child_charges
+                ],
+                "existingLine": existing_line_input,
+                "manualLinesAmount": manual_amount,
+                "manualLinesCount": len(manual_lines),
+            }
+        )
+        child_meta[child_id] = {
+            "child_name": child_name,
+            "classroom_name": classroom_name,
+            "family_id": family_id,
+            "child_charges": child_charges,
+            "existing_line": existing_line,
+        }
+
+    if use_rust and rust_children_input:
+        try:
+            rust_payload = {"children": rust_children_input}
+            rust_raw = core.extended_care_evaluate_billing_transfer_preview_json(
+                json.dumps(rust_payload, ensure_ascii=False, allow_nan=False)
+            )
+            rust_result = json.loads(rust_raw) if isinstance(rust_raw, str) else rust_raw
+            rust_child_rows = rust_result.get("child_rows", [])
+
+            for row in rust_child_rows:
+                cid = row["child_id"]
+                meta = child_meta[cid]
+                row_errors: list[str] = list(row.get("errors", []))
+                child_rows.append(
+                    ExtendedCareTransferChildPreview(
+                        child_id=cid,
+                        child_name=row.get("child_name", meta["child_name"]),
+                        classroom_name=row.get("classroom_name", meta["classroom_name"]),
+                        family_id=row.get("family_id", meta["family_id"]),
+                        charge_count=row.get("charge_count", len(meta["child_charges"])),
+                        extended_minutes=row.get(
+                            "extended_minutes",
+                            sum(c.extended_minutes for c in meta["child_charges"]),
+                        ),
+                        target_amount=row.get(
+                            "target_amount",
+                            sum(c.final_amount for c in meta["child_charges"]),
+                        ),
+                        current_amount=row.get(
+                            "current_amount",
+                            meta["existing_line"].amount if meta["existing_line"] else 0,
+                        ),
+                        difference=row.get("difference", 0),
+                        state=row.get("state", "新規"),
+                        errors=row_errors,
+                        charges=meta["child_charges"],
+                        existing_line_id=meta["existing_line"].id
+                        if meta["existing_line"] is not None
+                        else None,
+                    )
+                )
+                errors.extend(f"{row.get('child_name', meta['child_name'])}: {msg}" for msg in row_errors)
+
+            if not child_rows and not errors:
+                errors.append("転送対象の延長保育料金がありません。")
+            if zero_count:
+                warnings.append(f"0円の料金 {zero_count}件は転送対象外です。")
+            if excluded_count:
+                warnings.append(f"対象外の料金 {excluded_count}件は転送しません。")
+
+            return ExtendedCareTransferPreview(
+                month=normalized_month,
+                start_date=start_date,
+                end_date=end_date,
+                setting=setting,
+                cycle=cycle,
+                child_rows=child_rows,
+                errors=_deduplicate(errors),
+                warnings=warnings,
+                unconfirmed_count=unconfirmed_count,
+                excluded_count=excluded_count,
+                zero_count=zero_count,
+                transferred_charge_count=transferred_charge_count,
+                target_charge_count=rust_result.get(
+                    "target_charge_count", sum(r.charge_count for r in child_rows)
+                ),
+                target_child_count=rust_result.get(
+                    "target_child_count", len(child_rows)
+                ),
+                target_amount=rust_result.get(
+                    "target_amount", sum(r.target_amount for r in child_rows)
+                ),
+                current_amount=rust_result.get(
+                    "current_amount", sum(r.current_amount for r in child_rows)
+                ),
+            )
+        except ValueError as exc:
+            msg = str(exc)
+            if msg.startswith("VALIDATION:"):
+                msg = msg[len("VALIDATION:"):]
+            errors.append(msg)
+
+    # フォールバック：既存の Python 実装
     for child_id, child_charges in sorted(grouped.items()):
         child = children_by_id.get(child_id)
         row_errors: list[str] = []

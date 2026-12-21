@@ -56,6 +56,8 @@ def test_production_boot_and_health_endpoints(tmp_path: Path) -> None:
             assert ready.status_code == 200
             body = ready.json()
             assert "checks" in body
+            assert "rust_core" in body["checks"]
+            assert set(body["checks"]["rust_core"].keys()) == {"status", "hoikuict_core", "nushift_core"}
 
 
 def test_production_hides_docs_openapi_version_and_manual_preview(tmp_path: Path) -> None:

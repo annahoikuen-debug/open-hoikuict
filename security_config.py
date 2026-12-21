@@ -146,6 +146,42 @@ def websocket_runtime_available() -> bool:
     return find_spec("websockets") is not None or find_spec("wsproto") is not None
 
 
+def looks_like_placeholder_secret(value: str) -> bool:
+    """設定サンプル（.env*.example）の仮の値のままかどうかを判定する。
+
+    - `replace-with-...` を含む（.env.example / .env.production.example の仮値）
+    - `<random-fixed-value-1>` のように `<...>` で囲まれている（deploy の example）
+    - 「32バイト以上の固定値へ変更」のような日本語の説明文（.env.beta.example）
+    """
+    text = (value or "").strip()
+    if not text:
+        return False
+    if "replace-with" in text.lower():
+        return True
+    if text.startswith("<") and text.endswith(">"):
+        return True
+    return "変更" in text
+
+
+def _placeholder_secret_errors(kiosk_mode: str) -> list[str]:
+    """本番で仮の値のまま設定されている秘密鍵・トークンのエラー一覧を返す。"""
+    names = [
+        "HOIKUICT_SECRET_KEY",
+        "HOIKUICT_LOGIN_THROTTLE_HMAC_KEY",
+        "HOIKUICT_ENCRYPTION_KEY",
+        "HOIKUICT_METRICS_TOKEN",
+    ]
+    if kiosk_mode == "token":
+        names.append("HOIKUICT_KIOSK_TOKEN")
+    errors: list[str] = []
+    for name in names:
+        if looks_like_placeholder_secret(os.getenv(name, "")):
+            errors.append(
+                f"{name} が設定サンプルの仮の値のままです。ランダムな値を設定してください"
+            )
+    return errors
+
+
 def validate_runtime_security() -> None:
     environment = deployment_environment()
     if environment not in {"development", "production", "test"}:
@@ -194,8 +230,8 @@ def validate_runtime_security() -> None:
         errors.append("HOIKUICT_CSRF_ENFORCE=1 が必要です")
     if len(os.getenv("HOIKUICT_SECRET_KEY", "")) < 32:
         errors.append("32文字以上の HOIKUICT_SECRET_KEY が必要です")
-    if os.getenv("HOIKUICT_SECRET_KEY", "") == "replace-with-random-secret-key-at-least-32-bytes":
-        errors.append("HOIKUICT_SECRET_KEY に .env.example の例値をそのまま使用できません。ランダムな値を設定してください")
+    # 設定サンプルの仮の値（.env.example の例値を含む）のままの鍵・トークンは起動拒否
+    errors.extend(_placeholder_secret_errors(mode))
     if auth_mode != "local_password":
         errors.append("HOIKUICT_STAFF_AUTH_MODE=local_password が必要です")
     if parent_mode != "local_password":

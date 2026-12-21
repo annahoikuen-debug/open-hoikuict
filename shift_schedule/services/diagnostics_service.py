@@ -17,6 +17,7 @@ from typing import Any, cast, Optional
 from sqlmodel import Session, col, select
 
 from models import User
+from rust_core_bridge import get_core as _get_rust_core
 from shift_schedule.db_models import (
     ShiftPlans,
     ShiftSolveJobs,
@@ -33,7 +34,26 @@ def compute_suggestion_id(
     action_staff_ids: Optional[list[str]] = None,
 ) -> str:
     """サジェスト種別・対象日・対象職員IDから決定論的な一意IDを生成する。"""
-    staff_part = ",".join(sorted(str(sid) for sid in (action_staff_ids or [])))
+    staff_ids = [str(sid) for sid in (action_staff_ids or [])]
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "shift_ops_suggestion_id_json"):
+        try:
+            raw = core.shift_ops_suggestion_id_json(
+                json.dumps(
+                    {
+                        "suggestion_type": suggestion_type,
+                        "target_date": target_date,
+                        "action_staff_ids": staff_ids,
+                    },
+                    ensure_ascii=False,
+                )
+            )
+            sid = json.loads(raw).get("suggestion_id")
+            if sid:
+                return str(sid)
+        except Exception:  # noqa: BLE001 - フォールバックで Python 実装を使う
+            pass
+    staff_part = ",".join(sorted(staff_ids))
     raw = f"{suggestion_type}|{target_date}|{staff_part}"
     digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
     return f"sg_{digest}"

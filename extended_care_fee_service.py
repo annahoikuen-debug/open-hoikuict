@@ -23,6 +23,7 @@ from models import (
     ExtendedCareFeeRule,
 )
 from time_utils import local_today, utc_now
+from rust_core_bridge import get_core as _get_rust_core
 from extended_care_bands import evaluate_plan, rule_plan
 
 
@@ -172,48 +173,91 @@ def validate_fee_rule(
     fee_bands_json: Optional[str] = None,
     rule_id: Optional[int] = None,
 ) -> list[str]:
-    errors: list[str] = []
-    if not name.strip():
-        errors.append("ルール名を入力してください。")
-    try:
-        _parse_rule_time(start_time)
-    except ValueError:
-        errors.append("延長開始時刻は HH:MM 形式で入力してください。")
-    if not 0 <= grace_minutes <= 120:
-        errors.append("猶予時間は 0 以上 120 以下で入力してください。")
-    if not 1 <= rounding_minutes <= 120:
-        errors.append("丸め単位は 1 以上 120 以下で入力してください。")
-    if unit_price < 0:
-        errors.append("単価は 0 以上で入力してください。")
-    if daily_cap_amount is not None and daily_cap_amount < 0:
-        errors.append("日別上限額は空欄または 0 以上で入力してください。")
-    if effective_to is not None and effective_to < effective_from:
-        errors.append("適用終了日は適用開始日以降にしてください。")
-    if care_time_category is not None:
+    # Rust 優先：純粋入力検証を hoikuict_core に委譲。DB 依存の既存ルール重複チェックは
+    # Python に残す（Session が必要）。Rust が利用できない場合は既存の Python 実装をフォールバック。
+    errors: Optional[list[str]] = None
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "extended_care_validate_fee_rule_json"):
+        payload = {
+            "name": name,
+            "effectiveFrom": effective_from.isoformat(),
+            "effectiveTo": effective_to.isoformat() if effective_to is not None else None,
+            "startTime": start_time,
+            "graceMinutes": grace_minutes,
+            "roundingMinutes": rounding_minutes,
+            "unitPrice": unit_price,
+            "dailyCapAmount": daily_cap_amount,
+            "isActive": is_active,
+            "careTimeCategory": care_time_category.value if care_time_category is not None else None,
+            "normalStartTime": normal_start_time,
+            "normalEndTime": normal_end_time,
+            "morningEnabled": morning_enabled,
+            "morningGraceMinutes": morning_grace_minutes,
+            "morningRoundingMinutes": morning_rounding_minutes,
+            "morningUnitPrice": morning_unit_price,
+            "eveningEnabled": evening_enabled,
+            "eveningGraceMinutes": evening_grace_minutes,
+            "eveningRoundingMinutes": evening_rounding_minutes,
+            "eveningUnitPrice": evening_unit_price,
+            "feeBandsJson": fee_bands_json,
+        }
         try:
-            normal_start = _parse_rule_time(normal_start_time or "")
-            normal_end = _parse_rule_time(normal_end_time or "")
-            if normal_start >= normal_end:
-                errors.append("通常保育終了時刻は開始時刻より後にしてください。")
+            core.extended_care_validate_fee_rule_json(
+                json.dumps(payload, ensure_ascii=False, allow_nan=False)
+            )
+            rust_errors: list[str] = []
+        except ValueError as exc:
+            msg = str(exc)
+            if msg.startswith("VALIDATION:"):
+                msg = msg[len("VALIDATION:"):]
+            rust_errors = [m for m in msg.split("\n") if m]
+        if rust_errors:
+            return rust_errors
+        errors = []
+
+    if errors is None:
+        errors = []
+        if not name.strip():
+            errors.append("ルール名を入力してください。")
+        try:
+            _parse_rule_time(start_time)
         except ValueError:
-            errors.append("通常保育開始・終了時刻は HH:MM 形式で入力してください。")
-        if not morning_enabled and not evening_enabled:
-            errors.append("朝延長または夕延長のいずれかを有効にしてください。")
-        if not 0 <= morning_grace_minutes <= 120:
-            errors.append("朝猶予時間は 0 以上 120 以下で入力してください。")
-        if not 1 <= morning_rounding_minutes <= 120:
-            errors.append("朝丸め単位は 1 以上 120 以下で入力してください。")
-        if morning_unit_price < 0:
-            errors.append("朝単価は 0 以上で入力してください。")
-        resolved_evening_grace = grace_minutes if evening_grace_minutes is None else evening_grace_minutes
-        resolved_evening_rounding = rounding_minutes if evening_rounding_minutes is None else evening_rounding_minutes
-        resolved_evening_price = unit_price if evening_unit_price is None else evening_unit_price
-        if not 0 <= resolved_evening_grace <= 120:
-            errors.append("夕猶予時間は 0 以上 120 以下で入力してください。")
-        if not 1 <= resolved_evening_rounding <= 120:
-            errors.append("夕丸め単位は 1 以上 120 以下で入力してください。")
-        if resolved_evening_price < 0:
-            errors.append("夕単価は 0 以上で入力してください。")
+            errors.append("延長開始時刻は HH:MM 形式で入力してください。")
+        if not 0 <= grace_minutes <= 120:
+            errors.append("猶予時間は 0 以上 120 以下で入力してください。")
+        if not 1 <= rounding_minutes <= 120:
+            errors.append("丸め単位は 1 以上 120 以下で入力してください。")
+        if unit_price < 0:
+            errors.append("単価は 0 以上で入力してください。")
+        if daily_cap_amount is not None and daily_cap_amount < 0:
+            errors.append("日別上限額は空欄または 0 以上で入力してください。")
+        if effective_to is not None and effective_to < effective_from:
+            errors.append("適用終了日は適用開始日以降にしてください。")
+        if care_time_category is not None:
+            try:
+                normal_start = _parse_rule_time(normal_start_time or "")
+                normal_end = _parse_rule_time(normal_end_time or "")
+                if normal_start >= normal_end:
+                    errors.append("通常保育終了時刻は開始時刻より後にしてください。")
+            except ValueError:
+                errors.append("通常保育開始・終了時刻は HH:MM 形式で入力してください。")
+            if not morning_enabled and not evening_enabled:
+                errors.append("朝延長または夕延長のいずれかを有効にしてください。")
+            if not 0 <= morning_grace_minutes <= 120:
+                errors.append("朝猶予時間は 0 以上 120 以下で入力してください。")
+            if not 1 <= morning_rounding_minutes <= 120:
+                errors.append("朝丸め単位は 1 以上 120 以下で入力してください。")
+            if morning_unit_price < 0:
+                errors.append("朝単価は 0 以上で入力してください。")
+            resolved_evening_grace = grace_minutes if evening_grace_minutes is None else evening_grace_minutes
+            resolved_evening_rounding = rounding_minutes if evening_rounding_minutes is None else evening_rounding_minutes
+            resolved_evening_price = unit_price if evening_unit_price is None else evening_unit_price
+            if not 0 <= resolved_evening_grace <= 120:
+                errors.append("夕猶予時間は 0 以上 120 以下で入力してください。")
+            if not 1 <= resolved_evening_rounding <= 120:
+                errors.append("夕丸め単位は 1 以上 120 以下で入力してください。")
+            if resolved_evening_price < 0:
+                errors.append("夕単価は 0 以上で入力してください。")
 
     if is_active and not errors:
         existing_rules = session.exec(
@@ -254,7 +298,80 @@ def get_active_rule_for_date(
     return sorted(candidates, key=lambda rule: (rule.effective_from, rule.id or 0), reverse=True)[0]
 
 
+def _map_rust_charge_output(result: dict) -> ChargeComputation:
+    def _parse_dt(value: Optional[str]) -> Optional[datetime]:
+        if value is None:
+            return None
+        return datetime.fromisoformat(value)
+
+    charge_start_at_value = _parse_dt(result.get("charge_start_at"))
+    if charge_start_at_value is None:
+        raise ValueError("Rust 側から charge_start_at が返されませんでした。")
+
+    return ChargeComputation(
+        charge_start_at=charge_start_at_value,
+        actual_check_out_at=_parse_dt(result.get("actual_check_out_at")),
+        extended_minutes=int(result.get("extended_minutes", 0)),
+        billable_units=int(result.get("billable_units", 0)),
+        auto_amount=int(result.get("auto_amount", 0)),
+        actual_check_in_at=_parse_dt(result.get("actual_check_in_at")),
+        normal_start_at=_parse_dt(result.get("normal_start_at")),
+        normal_end_at=_parse_dt(result.get("normal_end_at")),
+        morning_extended_minutes=int(result.get("morning_extended_minutes", 0)),
+        morning_billable_units=int(result.get("morning_billable_units", 0)),
+        morning_amount=int(result.get("morning_amount", 0)),
+        evening_extended_minutes=int(result.get("evening_extended_minutes", 0)),
+        evening_billable_units=int(result.get("evening_billable_units", 0)),
+        evening_amount=int(result.get("evening_amount", 0)),
+        fee_breakdown_json=result.get("fee_breakdown_json"),
+    )
+
+
 def calculate_charge(record: AttendanceRecord, rule: ExtendedCareFeeRule) -> ChargeComputation:
+    # Rust 優先：hoikuict_core の compute_attendance_charge に委譲。
+    # 利用できない場合や検証エラーの場合は既存の Python 実装をフォールバック。
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "extended_care_compute_charge_json"):
+        # Python の優先順位（fee_bands_json > care_time_category）に合わせて
+        # careTimeCategory / feeBandsJson のどちらか一方のみを Rust に渡す。
+        care_time_category_value = None
+        fee_bands_value = rule.fee_bands_json
+        if fee_bands_value is None and rule.care_time_category is not None:
+            care_time_category_value = rule.care_time_category.value
+        payload = {
+            "attendanceDate": record.attendance_date.isoformat(),
+            "checkInAt": record.check_in_at.isoformat() if record.check_in_at else None,
+            "checkOutAt": record.check_out_at.isoformat() if record.check_out_at else None,
+            "startTime": rule.start_time,
+            "graceMinutes": rule.grace_minutes,
+            "roundingMinutes": rule.rounding_minutes,
+            "unitPrice": rule.unit_price,
+            "dailyCapAmount": rule.daily_cap_amount,
+            "careTimeCategory": care_time_category_value,
+            "normalStartTime": rule.normal_start_time,
+            "normalEndTime": rule.normal_end_time,
+            "morningEnabled": rule.morning_enabled,
+            "morningGraceMinutes": rule.morning_grace_minutes,
+            "morningRoundingMinutes": rule.morning_rounding_minutes,
+            "morningUnitPrice": rule.morning_unit_price,
+            "eveningEnabled": rule.evening_enabled,
+            "eveningGraceMinutes": rule.evening_grace_minutes,
+            "eveningRoundingMinutes": rule.evening_rounding_minutes,
+            "eveningUnitPrice": rule.evening_unit_price,
+            "feeBandsJson": fee_bands_value,
+        }
+        try:
+            raw = core.extended_care_compute_charge_json(
+                json.dumps(payload, ensure_ascii=False, allow_nan=False)
+            )
+            result = json.loads(raw) if isinstance(raw, str) else raw
+            return _map_rust_charge_output(result)
+        except (ValueError, TypeError, json.JSONDecodeError):
+            # Rust 側でバリデーションエラー（"VALIDATION:" プレフィックス付き）や
+            # シリアライズエラーが発生した場合は Python フォールバックへ
+            pass
+
+    # 既存の Python 実装（フォールバック）
     if rule.fee_bands_json is not None:
         return _calculate_band_charge(record, rule)
     if rule.care_time_category is not None:
@@ -704,7 +821,52 @@ def build_monthly_overview(
     )
 
 
+def _build_monthly_csv_rust(overview: ExtendedCareMonthlyOverview) -> bytes:
+    rows = [
+        {
+            "month": overview.month,
+            "childId": summary.child_id,
+            "childName": summary.child_name,
+            "childNameKana": summary.child_name_kana,
+            "classroomName": summary.classroom_name,
+            "extendedDays": summary.extended_days,
+            "extendedMinutesTotal": summary.extended_minutes_total,
+            "autoAmountTotal": summary.auto_amount_total,
+            "adjustmentAmountTotal": summary.adjustment_amount_total,
+            "finalAmountTotal": summary.final_amount_total,
+            "unconfirmedCount": summary.unconfirmed_count,
+            "standardDays": summary.standard_days,
+            "shortDays": summary.short_days,
+            "morningMinutesTotal": summary.morning_minutes_total,
+            "morningAmountTotal": summary.morning_amount_total,
+            "eveningMinutesTotal": summary.evening_minutes_total,
+            "eveningAmountTotal": summary.evening_amount_total,
+        }
+        for summary in overview.summaries
+    ]
+    core = _get_rust_core()
+    if core is None or not hasattr(core, "extended_care_build_monthly_csv"):
+        raise RuntimeError("hoikuict_core or extended_care_build_monthly_csv is not available")
+    raw = core.extended_care_build_monthly_csv(
+        json.dumps(rows, ensure_ascii=False, allow_nan=False)
+    )
+    if isinstance(raw, (bytes, bytearray)):
+        return bytes(raw)
+    if isinstance(raw, str):
+        return raw.encode("utf-8")
+    return bytes(raw)
+
+
 def build_monthly_csv(overview: ExtendedCareMonthlyOverview) -> bytes:
+    # Rust 優先：hoikuict_core の extended_care_build_monthly_csv に委譲。
+    # 利用できない場合は既存の Python 実装（フォールバック）を使用。
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "extended_care_build_monthly_csv"):
+        try:
+            return _build_monthly_csv_rust(overview)
+        except Exception:
+            # Rust 側でエラー（JSON 形式不正など）が発生した場合は Python フォールバックへ
+            pass
     buffer = StringIO(newline="")
     writer = csv.writer(buffer, lineterminator="\r\n")
     writer.writerow(

@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Optional
 
+from rust_core_bridge import _get_rust_core, call_json_fn
+
 # 解熱後の登園目安日数（丸2日: 解熱日を0日として2日後）
 FEVER_RETURN_DAYS = 2
 # 要注意・要検討の体温しきい値
@@ -49,6 +51,42 @@ def _fever_free_days(fever_free_since: date, target_date: date) -> int:
     return (target_date - fever_free_since).days
 
 
+def _rust_judge_fever(
+    target_date: date,
+    temperature_c: Optional[float],
+    fever_free_since: Optional[date],
+    return_days: int,
+    caution_c: float,
+    review_c: float,
+) -> Optional[EligibilityResult]:
+    """Rust 側 eligibility_judge_fever_json を呼び出し、判定結果を返す。失敗時は None。"""
+    core = _get_rust_core()
+    if core is None or not hasattr(core, "eligibility_judge_fever_json"):
+        return None
+
+    target_date_str = target_date.isoformat() if isinstance(target_date, date) else str(target_date)
+    fever_free_since_str = fever_free_since.isoformat() if fever_free_since else None
+    payload = {
+        "target_date": target_date_str,
+        "temperature_c": temperature_c,
+        "fever_free_since": fever_free_since_str,
+        "return_days": return_days,
+        "caution_c": caution_c,
+        "review_c": review_c,
+    }
+    try:
+        result = call_json_fn("eligibility_judge_fever_json", payload)
+        if not isinstance(result, dict):
+            return None
+        return EligibilityResult(
+            allowed=bool(result.get("allowed", False)),
+            level=str(result.get("level", "ok")),
+            messages=list(result.get("messages", [])),
+        )
+    except (ValueError, AttributeError, TypeError):
+        return None
+
+
 def judge_fever(
     *,
     target_date: date,
@@ -58,12 +96,18 @@ def judge_fever(
     caution_c: float = TEMP_CAUTION_C,
     review_c: float = TEMP_REVIEW_C,
 ) -> EligibilityResult:
-    """体温と解熱経過から登園可否の参考判定を返す。
+    # Rust 優先；利用不可またはエラー時は Python フォールバック
+    rust_result = _rust_judge_fever(
+        target_date=target_date,
+        temperature_c=temperature_c,
+        fever_free_since=fever_free_since,
+        return_days=return_days,
+        caution_c=caution_c,
+        review_c=review_c,
+    )
+    if rust_result is not None:
+        return rust_result
 
-    - temperature_c: 当日の体温（未計測なら None）
-    - fever_free_since: 解熱した日（37.0°C 未満になった日）
-    - return_days / caution_c / review_c: 施設設定で上書き可能（改善案8）
-    """
     messages: list[str] = []
 
     # 当日の体温が高ければ当日の判定を優先
@@ -95,6 +139,37 @@ def judge_fever(
     return EligibilityResult(True, "ok", messages)
 
 
+def _rust_judge_infection(
+    diagnosis: Optional[str],
+    onset_date: Optional[date],
+    fever_free_since: Optional[date],
+    target_date: date,
+) -> Optional[EligibilityResult]:
+    """Rust 側 eligibility_judge_infection_json を呼び出し、判定結果を返す。失敗時は None。"""
+    core = _get_rust_core()
+    if core is None or not hasattr(core, "eligibility_judge_infection_json"):
+        return None
+
+    target_date_str = target_date.isoformat() if isinstance(target_date, date) else str(target_date)
+    payload = {
+        "diagnosis": diagnosis,
+        "onset_date": onset_date.isoformat() if onset_date else None,
+        "fever_free_since": fever_free_since.isoformat() if fever_free_since else None,
+        "target_date": target_date_str,
+    }
+    try:
+        result = call_json_fn("eligibility_judge_infection_json", payload)
+        if not isinstance(result, dict):
+            return None
+        return EligibilityResult(
+            allowed=bool(result.get("allowed", False)),
+            level=str(result.get("level", "ok")),
+            messages=list(result.get("messages", [])),
+        )
+    except (ValueError, AttributeError, TypeError):
+        return None
+
+
 def judge_infection(
     *,
     diagnosis: Optional[str],
@@ -102,6 +177,16 @@ def judge_infection(
     fever_free_since: Optional[date],
     target_date: date,
 ) -> EligibilityResult:
+    # Rust 優先；利用不可またはエラー時は Python フォールバック
+    rust_result = _rust_judge_infection(
+        diagnosis=diagnosis,
+        onset_date=onset_date,
+        fever_free_since=fever_free_since,
+        target_date=target_date,
+    )
+    if rust_result is not None:
+        return rust_result
+
     """診断名から出席停止期間の目安を判定する。
 
     - diagnosis: 保護者が申告した診断名（部分一致で判定）
@@ -150,6 +235,45 @@ def judge_infection(
     return EligibilityResult(True, "caution", messages)
 
 
+def _rust_judge_attendance(
+    target_date: date,
+    temperature_c: Optional[float],
+    fever_free_since: Optional[date],
+    diagnosis: Optional[str],
+    onset_date: Optional[date],
+    return_days: int,
+    caution_c: float,
+    review_c: float,
+) -> Optional[EligibilityResult]:
+    """Rust 側 eligibility_judge_attendance_json を呼び出し、判定結果を返す。失敗時は None。"""
+    core = _get_rust_core()
+    if core is None or not hasattr(core, "eligibility_judge_attendance_json"):
+        return None
+
+    target_date_str = target_date.isoformat() if isinstance(target_date, date) else str(target_date)
+    payload = {
+        "target_date": target_date_str,
+        "temperature_c": temperature_c,
+        "fever_free_since": fever_free_since.isoformat() if fever_free_since else None,
+        "diagnosis": diagnosis,
+        "onset_date": onset_date.isoformat() if onset_date else None,
+        "return_days": return_days,
+        "caution_c": caution_c,
+        "review_c": review_c,
+    }
+    try:
+        result = call_json_fn("eligibility_judge_attendance_json", payload)
+        if not isinstance(result, dict):
+            return None
+        return EligibilityResult(
+            allowed=bool(result.get("allowed", False)),
+            level=str(result.get("level", "ok")),
+            messages=list(result.get("messages", [])),
+        )
+    except (ValueError, AttributeError, TypeError):
+        return None
+
+
 def judge_attendance(
     *,
     target_date: date,
@@ -161,6 +285,20 @@ def judge_attendance(
     caution_c: float = TEMP_CAUTION_C,
     review_c: float = TEMP_REVIEW_C,
 ) -> EligibilityResult:
+    # Rust 優先；利用不可またはエラー時は Python フォールバック
+    rust_result = _rust_judge_attendance(
+        target_date=target_date,
+        temperature_c=temperature_c,
+        fever_free_since=fever_free_since,
+        diagnosis=diagnosis,
+        onset_date=onset_date,
+        return_days=return_days,
+        caution_c=caution_c,
+        review_c=review_c,
+    )
+    if rust_result is not None:
+        return rust_result
+
     """体温・解熱経過・感染症基準を統合した登園可否の参考判定。
 
     return_days / caution_c / review_c に施設設定（FacilitySettings）の値を渡すと

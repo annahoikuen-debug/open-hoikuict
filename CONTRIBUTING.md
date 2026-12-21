@@ -1,6 +1,6 @@
 # コントリビューションガイド
 
-改善提案、Issue、Pull Request を歓迎します。
+本リポジトリは商用プロプライエタリライセンス（[LICENSE](LICENSE)）の下で提供されています。開発・修正に参加する場合は、事前に許諾を得たうえで本ガイドに従ってください。
 
 ## 基本方針
 
@@ -13,7 +13,7 @@
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.txt -r requirements-dev.txt
 pytest
 uvicorn main:app --reload
 ```

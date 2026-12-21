@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import date
 from typing import Optional
 
@@ -14,6 +15,7 @@ from models import (
     ChildCareCertificationAuditLog,
     ChildCareNeedReason,
 )
+from rust_core_bridge import get_core as _get_rust_core
 from time_utils import local_today, utc_now
 
 
@@ -28,11 +30,64 @@ def list_certifications(session: Session, child_id: int) -> list[ChildCareCertif
     )
 
 
+def _to_rust_certification_records(
+    certifications: list[ChildCareCertification],
+) -> list[dict[str, object]]:
+    out: list[dict[str, object]] = []
+    for c in certifications:
+        out.append(
+            {
+                "id": c.id,
+                "childId": c.child_id,
+                "isActive": c.is_active,
+                "effectiveFrom": c.effective_from.isoformat(),
+                "effectiveTo": c.effective_to.isoformat() if c.effective_to else None,
+            }
+        )
+    return out
+
+
 def effective_certification(
     session: Session,
     child_id: int,
     target_date: date,
 ) -> Optional[ChildCareCertification]:
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "certification_effective_json"):
+        try:
+            items = session.exec(
+                select(ChildCareCertification)
+                .where(
+                    ChildCareCertification.child_id == child_id,
+                    ChildCareCertification.is_active == True,  # noqa: E712
+                    ChildCareCertification.effective_from <= target_date,
+                )
+                .order_by(ChildCareCertification.effective_from.desc(), ChildCareCertification.id.desc())
+            ).all()
+            payload = {
+                "certifications": _to_rust_certification_records(items),
+                "targetDate": target_date.isoformat(),
+            }
+            result = core.certification_effective_json(
+                json.dumps(payload, ensure_ascii=False)
+            )
+            if isinstance(result, str):
+                import json as _json
+                result = _json.loads(result)
+            matched_id = result.get("matchedId")
+            is_ambiguous = result.get("isAmbiguous", False)
+            if matched_id is not None and not is_ambiguous:
+                return session.exec(
+                    select(ChildCareCertification)
+                    .options(selectinload(ChildCareCertification.reasons))
+                    .where(ChildCareCertification.id == matched_id)
+                ).first()
+            return None
+        except (ValueError, AttributeError, TypeError, json.JSONDecodeError):
+            # Rust エラーは Python フォールバックへ
+            pass
+
+    # Python フォールバック
     items = session.exec(
         select(ChildCareCertification)
         .options(selectinload(ChildCareCertification.reasons))
@@ -47,6 +102,70 @@ def effective_certification(
     return matches[0] if len(matches) == 1 else None
 
 
+def _to_rust_guardian_reasons(
+    guardian_reasons: list[dict[str, object]],
+) -> list[dict[str, object]]:
+    out: list[dict[str, object]] = []
+    for row in guardian_reasons:
+        reason = row.get("reason")
+        reason_str = reason.value if isinstance(reason, CareNeedReason) else str(reason or "")
+        out.append(
+            {
+                "guardianOrder": int(row.get("guardian_order") or 0),
+                "reason": reason_str,
+                "otherReasonDetail": row.get("other_reason_detail"),
+            }
+        )
+    return out
+
+
+def _py_validate_certification(
+    *,
+    child_id: int,
+    care_time_category: CareTimeCategory,
+    effective_from: date,
+    effective_to: Optional[date],
+    guardian_reasons: list[dict[str, object]],
+) -> list[str]:
+    """validate_certification の Python 側純粋再現（DB非依存バリデーション部分）。"""
+    errors: list[str] = []
+    category = care_time_category.value if isinstance(care_time_category, CareTimeCategory) else str(care_time_category)
+    if category not in ("standard", "short"):
+        errors.append("保育必要量を選択してください。")
+    if effective_to is not None and effective_to < effective_from:
+        errors.append("適用終了日は適用開始日以降にしてください。")
+    if not guardian_reasons:
+        errors.append("少なくとも1人の保護者について、保育を必要とする事由を選択してください。")
+
+    seen_orders: set[int] = set()
+    for idx, row in enumerate(guardian_reasons):
+        guardian_no = idx + 1
+        guardian_order = int(row.get("guardian_order") or 0)
+        if guardian_order <= 0 or guardian_order in seen_orders:
+            errors.append("保護者の指定が不正です。")
+            continue
+        seen_orders.add(guardian_order)
+        reason = row.get("reason")
+        reason_str = reason.value if isinstance(reason, CareNeedReason) else str(reason or "")
+        valid_reasons = {
+            "employment",
+            "pregnancy_childbirth",
+            "illness_disability",
+            "family_care_nursing",
+            "disaster_recovery",
+            "job_search_startup",
+            "education_training",
+            "abuse_dv",
+            "childcare_leave_continuation",
+            "other_municipal",
+        }
+        if reason_str not in valid_reasons:
+            errors.append(f"保護者{guardian_no}の事由を選択してください。")
+        if reason_str == "other_municipal" and not str(row.get("other_reason_detail") or "").strip():
+            errors.append(f"保護者{guardian_no}のその他事由を入力してください。")
+    return errors
+
+
 def validate_certification(
     session: Session,
     *,
@@ -57,30 +176,42 @@ def validate_certification(
     guardian_reasons: list[dict[str, object]],
     certification_id: Optional[int] = None,
 ) -> list[str]:
-    errors: list[str] = []
-    if effective_to is not None and effective_to < effective_from:
-        errors.append("適用終了日は適用開始日以降にしてください。")
-    if not isinstance(care_time_category, CareTimeCategory):
-        errors.append("保育必要量を選択してください。")
-    if not guardian_reasons:
-        errors.append("少なくとも1人の保護者について、保育を必要とする事由を選択してください。")
+    errors: Optional[list[str]] = None
+    core = _get_rust_core()
+    if core is not None and hasattr(core, "certification_validate_spec_json"):
+        try:
+            payload = {
+                "careTimeCategory": (
+                    care_time_category.value if isinstance(care_time_category, CareTimeCategory)
+                    else str(care_time_category)
+                ),
+                "effectiveFrom": effective_from.isoformat(),
+                "effectiveTo": effective_to.isoformat() if effective_to else None,
+                "guardianReasons": _to_rust_guardian_reasons(guardian_reasons),
+            }
+            result = core.certification_validate_spec_json(json.dumps(payload, ensure_ascii=False))
+            if isinstance(result, str):
+                import json as _json
+                result = _json.loads(result)
+            rust_errors = list(result.get("errors", []))
+            if not result.get("is_valid", True) and rust_errors:
+                return rust_errors
+            errors = []
+        except (ValueError, AttributeError, TypeError, json.JSONDecodeError):
+            # Rust エラーや予期しない問題は Python フォールバックへ
+            errors = None
 
-    seen_orders: set[int] = set()
-    for row in guardian_reasons:
-        guardian_order = int(row.get("guardian_order") or 0)
-        if guardian_order <= 0 or guardian_order in seen_orders:
-            errors.append("保護者の指定が不正です。")
-            continue
-        seen_orders.add(guardian_order)
-        reason = row.get("reason")
-        if not isinstance(reason, CareNeedReason):
-            errors.append(f"保護者{guardian_order}の事由を選択してください。")
-        if reason == CareNeedReason.other_municipal and not str(row.get("other_reason_detail") or "").strip():
-            errors.append(f"保護者{guardian_order}のその他事由を入力してください。")
+    if errors is None:
+        # Python フォールバック（DB非依存バリデーション）
+        errors = _py_validate_certification(
+            child_id=child_id,
+            care_time_category=care_time_category,
+            effective_from=effective_from,
+            effective_to=effective_to,
+            guardian_reasons=guardian_reasons,
+        )
 
-    if errors:
-        return errors
-
+    # 既存認定との重複チェック（DB依存のため Rust 委譲対象外）
     existing = session.exec(
         select(ChildCareCertification).where(
             ChildCareCertification.child_id == child_id,

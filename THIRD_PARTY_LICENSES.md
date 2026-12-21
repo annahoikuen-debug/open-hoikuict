@@ -6,7 +6,7 @@
 
 | コンポーネント | 用途 | ライセンス | 備考・原文 |
 | :--- | :--- | :--- | :--- |
-| **NuShift (`shiftai`)** | シフト自動作成 MILP エンジン | MIT License | [vendor/nushift/shiftai](vendor/nushift/shiftai)（`E:\nushift\nushift` 準拠） |
+| **NuShift (`shiftai`)** | シフト自動作成 MILP エンジン | MIT License | [vendor/nushift/shiftai](vendor/nushift/shiftai) |
 | **Caddy** | Windows 構成リバースプロキシ / TLS | Apache-2.0 | [Caddy-LICENSE.txt](assets/windows-components/Caddy-LICENSE.txt) |
 | **cloudflared** | Cloudflare Tunnel クライアント | Apache-2.0 | [cloudflared-LICENSE.txt](assets/windows-components/cloudflared-LICENSE.txt) |
 | **WinSW** | Windows サービスラッパー | MIT License | [WinSW-LICENSE.txt](assets/windows-components/WinSW-LICENSE.txt) |
@@ -43,3 +43,15 @@
 | `requests` | `2.34.2` | Apache-2.0 |
 
 > 注意: `pywebpush` は MPL-2.0（弱いコピーレフト）ですが、ライブラリ単体を改変せずに依存利用しています。商用配布時はパッケージメタデータと本一覧を保持してください。
+
+## 3. 主要 Rust コア依存クレート (`rust/hoikuict_core`, `rust/nushift_core`)
+
+| クレート | 用途 | ライセンス |
+| :--- | :--- | :--- |
+| `pyo3` | Python 拡張モジュールバインディング | MIT / Apache-2.0 |
+| `serde` / `serde_json` | JSON シリアライズ | MIT / Apache-2.0 |
+| `encoding_rs` | CP932 / UTF-8 文字コード変換 | Apache-2.0 / MIT |
+| `zip` | XLSX (ZIP) 読み書き | MIT |
+| `regex` | 正規表現 | MIT / Apache-2.0 |
+| `sha2` | ハッシュ計算 | MIT / Apache-2.0 |
+| `base64` | Base64 変換 | MIT / Apache-2.0 |
