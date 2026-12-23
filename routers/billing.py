@@ -1896,7 +1896,7 @@ def billing_settings_page(
     setting = _ensure_test_billing_setting(session)
     exemptions = session.exec(
         select(BillingExemption)
-        .where(BillingExemption.is_active == True)
+        .where(BillingExemption.is_active.is_(True))
         .order_by(BillingExemption.valid_from.desc(), BillingExemption.id.desc())
     ).all()
     children = session.exec(
@@ -2161,7 +2161,7 @@ def audit_billing_cycle(session: Session, cycle_id: int) -> dict[str, object]:
 
     # 4. 減免・免除措置の適用状況・期限満了チェック (P8-3)
     active_exemptions = session.exec(
-        select(BillingExemption).where(BillingExemption.is_active == True)
+        select(BillingExemption).where(BillingExemption.is_active.is_(True))
     ).all()
     exemptions_count = len(active_exemptions)
     for ex in active_exemptions:
@@ -2273,7 +2273,7 @@ def apply_child_exemptions(
     exemptions = session.exec(
         select(BillingExemption).where(
             BillingExemption.child_id == child_id,
-            BillingExemption.is_active == True,
+            BillingExemption.is_active.is_(True),
             BillingExemption.valid_from <= target_date,
         )
     ).all()

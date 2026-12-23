@@ -217,8 +217,8 @@ def get_document_preview(
 
     if export_type == "attendance":
         active_staff_count = session.exec(
-            select(func.count(col(User.id))).where(User.is_active == True)
-        ).one()  # noqa: E712
+            select(func.count(col(User.id))).where(col(User.is_active).is_(True))
+        ).one()
         preview_data["is_sample"] = True
         preview_data["sample_notice"] = (
             "※表示されている明細行は書式レイアウト確認用のサンプルプレビューです。"

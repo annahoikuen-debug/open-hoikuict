@@ -430,7 +430,7 @@ def _log_form_context(
     staff_options = (
         session.exec(
             select(User)
-            .where(User.is_active == True)
+            .where(User.is_active.is_(True))
             .order_by(User.staff_sort_order, User.display_name)
         ).all()
         if current_user.is_admin
@@ -639,7 +639,7 @@ def _values_from_form(
         )
         active_ids = {
             str(item.id)
-            for item in session.exec(select(User).where(User.is_active == True)).all()
+            for item in session.exec(select(User).where(User.is_active.is_(True))).all()
         }
         if not set(shared_staff_ids) <= active_ids:
             raise ValueError("共有先の職員を選び直してください")

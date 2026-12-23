@@ -137,7 +137,7 @@ def toukouen_punch(
             absence_reason=absence_reason,
             send_email=True,
         )
-        log_ids = [l.log_id for l in logs if l.log_id is not None]
+        log_ids = [log.log_id for log in logs if log.log_id is not None]
         updated_states = pims_service.get_daily_child_states(session)
 
         return JSONResponse(

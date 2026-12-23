@@ -628,8 +628,8 @@ def _setup_wizard_context(
     ).all()
     active_staff = session.exec(
         select(User)
-        .where(User.is_active == True)
-        .order_by(User.staff_sort_order, User.display_name)  # noqa: E712
+        .where(User.is_active.is_(True))
+        .order_by(User.staff_sort_order, User.display_name)
     ).all()
     enrolled_children_count = len(
         session.exec(select(Child.id).where(Child.status == ChildStatus.enrolled)).all()

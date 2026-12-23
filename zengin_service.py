@@ -1388,7 +1388,7 @@ def scan_zengin_preflight(session: Session, cycle_id: int) -> dict[str, Any]:
 
         untransferred_count = session.exec(
             select(func.count(ExtendedCareCharge.id)).where(
-                ExtendedCareCharge.is_transferred == False,
+                ExtendedCareCharge.is_transferred.is_(False),
                 ExtendedCareCharge.status == ExtendedCareChargeStatus.confirmed,
             )
         ).one()

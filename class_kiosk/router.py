@@ -481,7 +481,7 @@ def test_push(session: Session = Depends(get_session), p=Depends(current_device)
     recent = session.exec(
         select(KioskDelivery).where(
             KioskDelivery.device_id == p.device_id,
-            KioskDelivery.change_id == None,
+            KioskDelivery.change_id.is_(None),
             KioskDelivery.created_at > utc_now() - timedelta(seconds=30),
         )
     ).first()
@@ -524,7 +524,7 @@ def admin_state(session: Session = Depends(get_session)):
     subscriptions = {
         s.device_id
         for s in session.exec(
-            select(KioskSubscription).where(KioskSubscription.active == True)
+            select(KioskSubscription).where(KioskSubscription.active.is_(True))
         ).all()
     }
     devices = []
@@ -545,7 +545,7 @@ def admin_state(session: Session = Depends(get_session)):
     pending = session.exec(
         select(KioskEnrollment)
         .where(
-            KioskEnrollment.used_at == None,
+            KioskEnrollment.used_at.is_(None),
             KioskEnrollment.expires_at > utc_now() - timedelta(days=1),
         )
         .order_by(KioskEnrollment.id.desc())

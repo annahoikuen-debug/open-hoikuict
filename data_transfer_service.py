@@ -358,7 +358,7 @@ def export_rows(
                 [str(u.id), u.display_name, u.email, str(u.staff_sort_order)]
                 for u in session.exec(
                     select(User)
-                    .where(User.is_active == True)
+                    .where(User.is_active.is_(True))
                     .order_by(User.staff_sort_order, User.id)
                 ).all()
             ]

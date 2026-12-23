@@ -74,7 +74,7 @@ def validate_configuration():
 def queue_change(session, change, timestamp):
     devices = session.exec(
         select(KioskDevice).where(
-            KioskDevice.account_id == change.account_id, KioskDevice.active == True
+            KioskDevice.account_id == change.account_id, KioskDevice.active.is_(True)
         )
     ).all()
     for device in devices:

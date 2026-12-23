@@ -130,8 +130,8 @@ def render_daily_plan_pdf(plan_data: dict[str, Any]) -> bytes:
     canvas.drawString(margin + 6, cur_y - 12, "【本日のねらい】")
     aim_lines = _wrap_text_to_lines(daily_aims, half_w - 12, 7.5)
     canvas.setFont(FONT, 7.5)
-    for idx, l in enumerate(aim_lines[:3]):
-        canvas.drawString(margin + 6, cur_y - 24 - (idx * 10), l)
+    for idx, line in enumerate(aim_lines[:3]):
+        canvas.drawString(margin + 6, cur_y - 24 - (idx * 10), line)
 
     # 右枠: 健康・安全・環境構成
     rx = margin + half_w + 6
@@ -142,8 +142,8 @@ def render_daily_plan_pdf(plan_data: dict[str, Any]) -> bytes:
     canvas.drawString(rx + 6, cur_y - 12, "【健康・安全・配慮】")
     hs_lines = _wrap_text_to_lines(daily_health_safety, half_w - 12, 7.5)
     canvas.setFont(FONT, 7.5)
-    for idx, l in enumerate(hs_lines[:3]):
-        canvas.drawString(rx + 6, cur_y - 24 - (idx * 10), l)
+    for idx, line in enumerate(hs_lines[:3]):
+        canvas.drawString(rx + 6, cur_y - 24 - (idx * 10), line)
 
     cur_y = cur_y - box_h - 10
 
@@ -232,17 +232,17 @@ def render_daily_plan_pdf(plan_data: dict[str, Any]) -> bytes:
 
         # 本文列
         canvas.setFont(FONT, 7.0)
-        for i, l in enumerate(c_lines[:6]):
-            canvas.drawString(margin + col_w_time + 4, cur_y - 11 - (i * 9), l)
-        for i, l in enumerate(s_lines[:6]):
+        for i, line in enumerate(c_lines[:6]):
+            canvas.drawString(margin + col_w_time + 4, cur_y - 11 - (i * 9), line)
+        for i, line in enumerate(s_lines[:6]):
             canvas.drawString(
-                margin + col_w_time + col_w_child + 4, cur_y - 11 - (i * 9), l
+                margin + col_w_time + col_w_child + 4, cur_y - 11 - (i * 9), line
             )
-        for i, l in enumerate(r_lines[:6]):
+        for i, line in enumerate(r_lines[:6]):
             canvas.drawString(
                 margin + col_w_time + col_w_child + col_w_support + 4,
                 cur_y - 11 - (i * 9),
-                l,
+                line,
             )
 
         cur_y -= row_h
@@ -257,8 +257,8 @@ def render_daily_plan_pdf(plan_data: dict[str, Any]) -> bytes:
     canvas.drawString(margin + 6, cur_y - 12, "【本日の評価・反省（振り返り）】")
     ref_lines = _wrap_text_to_lines(reflection, content_w - 12, 7.0)
     canvas.setFont(FONT, 7.0)
-    for idx, l in enumerate(ref_lines[:4]):
-        canvas.drawString(margin + 6, cur_y - 23 - (idx * 9.5), l)
+    for idx, line in enumerate(ref_lines[:4]):
+        canvas.drawString(margin + 6, cur_y - 23 - (idx * 9.5), line)
 
     # 6. 捺印欄（右下）
     cur_y -= ref_h + 8

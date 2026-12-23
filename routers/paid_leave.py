@@ -145,7 +145,9 @@ def approve_paid_leave(
     ).all()
 
     total_available = sum(
-        l.granted_days - l.used_days for l in leaves if l.granted_days > l.used_days
+        leave.granted_days - leave.used_days
+        for leave in leaves
+        if leave.granted_days > leave.used_days
     )
     if total_available < req.days:
         raise HTTPException(

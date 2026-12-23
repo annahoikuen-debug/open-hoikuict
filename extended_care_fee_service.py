@@ -731,8 +731,8 @@ def resolve_calculation_context(
 def _calculation_lookup(session: Session, records: list[AttendanceRecord]) -> tuple:
     setting = get_calculation_setting(session)
     rules = session.exec(
-        select(ExtendedCareFeeRule).where(ExtendedCareFeeRule.is_active == True)
-    ).all()  # noqa: E712
+        select(ExtendedCareFeeRule).where(ExtendedCareFeeRule.is_active.is_(True))
+    ).all()
     certifications = []
     if setting.mode == "category_aware":
         child_ids = {record.child_id for record in records}

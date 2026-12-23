@@ -393,8 +393,8 @@ def staff_csv_string(session: Session) -> str:
     today = date.today()
     users = session.exec(
         select(User)
-        .where(User.is_active == True)
-        .order_by(col(User.staff_sort_order), col(User.display_name))  # noqa: E712
+        .where(col(User.is_active).is_(True))
+        .order_by(col(User.staff_sort_order), col(User.display_name))
     ).all()
 
     for u in users:

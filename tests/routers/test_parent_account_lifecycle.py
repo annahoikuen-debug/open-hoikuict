@@ -214,8 +214,8 @@ def test_stop_resume_keeps_password_links_and_revokes_every_old_artifact(pilot):
             )
         )
         links_before = [
-            (l.child_id, l.relationship_label, l.is_primary_contact)
-            for l in account.child_links
+            (link.child_id, link.relationship_label, link.is_primary_contact)
+            for link in account.child_links
         ]
         session.commit()
     assert transition(pilot, account_id, "stop").status_code == 303
@@ -249,8 +249,8 @@ def test_stop_resume_keeps_password_links_and_revokes_every_old_artifact(pilot):
             len(session.exec(select(ParentMailDelivery)).all()) == 1
         )  # no normal-resume mail
         assert links_before == [
-            (l.child_id, l.relationship_label, l.is_primary_contact)
-            for l in session.exec(select(ParentChildLink)).all()
+            (link.child_id, link.relationship_label, link.is_primary_contact)
+            for link in session.exec(select(ParentChildLink)).all()
         ]
         assert (
             parent_auth.authenticate_parent(

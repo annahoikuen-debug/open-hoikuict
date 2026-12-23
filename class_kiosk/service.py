@@ -606,7 +606,7 @@ def changes_list(session, p, *, today_only=False, all_classes=False):
     query = query.where(
         KioskChange.day == local_today()
         if today_only
-        else (KioskChange.day == local_today()) | (KioskChange.acknowledged == False)
+        else (KioskChange.day == local_today()) | (KioskChange.acknowledged.is_(False))
     )
     rows = session.exec(
         query.order_by(KioskChange.updated_at.desc(), KioskChange.id.desc())
@@ -679,7 +679,7 @@ def message_json(session, p, message):
 
 
 def timeline(session, p, before=None):
-    query = select(Message).where(Message.parent_message_id == None)
+    query = select(Message).where(Message.parent_message_id.is_(None))
     if before:
         cursor = session.get(Message, before)
         if not cursor or cursor.parent_message_id is not None:
@@ -700,7 +700,7 @@ def home_timeline(session, p):
     """A bounded preview; the full timeline keeps every original post."""
     now = utc_now()
     conditions = (
-        Message.parent_message_id == None,
+        Message.parent_message_id.is_(None),
         Message.created_at >= now - timedelta(hours=3),
         Message.created_at <= now,
     )

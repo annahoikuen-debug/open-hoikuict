@@ -350,15 +350,15 @@ def get_daily_child_states(
         check_out_log: Optional[PunchLog] = None
         absence_log: Optional[PunchLog] = None
 
-        for l in logs_for_child:
-            if l.punch_type == "登園":
-                if not check_in_log or l.punched_at < check_in_log.punched_at:
-                    check_in_log = l
-            elif l.punch_type == "降園":
-                if not check_out_log or l.punched_at > check_out_log.punched_at:
-                    check_out_log = l
-            elif l.punch_type == "欠席":
-                absence_log = l
+        for log in logs_for_child:
+            if log.punch_type == "登園":
+                if not check_in_log or log.punched_at < check_in_log.punched_at:
+                    check_in_log = log
+            elif log.punch_type == "降園":
+                if not check_out_log or log.punched_at > check_out_log.punched_at:
+                    check_out_log = log
+            elif log.punch_type == "欠席":
+                absence_log = log
 
         if absence_log:
             reason = absence_log.absence_reason or "欠席"
@@ -823,15 +823,15 @@ def export_pims_csv(
                     in_log: Optional[PunchLog] = None
                     out_log: Optional[PunchLog] = None
                     abs_log: Optional[PunchLog] = None
-                    for l in d_logs:
-                        if l.punch_type == "登園":
-                            if not in_log or l.punched_at < in_log.punched_at:
-                                in_log = l
-                        elif l.punch_type == "降園":
-                            if not out_log or l.punched_at > out_log.punched_at:
-                                out_log = l
-                        elif l.punch_type == "欠席":
-                            abs_log = l
+                    for log in d_logs:
+                        if log.punch_type == "登園":
+                            if not in_log or log.punched_at < in_log.punched_at:
+                                in_log = log
+                        elif log.punch_type == "降園":
+                            if not out_log or log.punched_at > out_log.punched_at:
+                                out_log = log
+                        elif log.punch_type == "欠席":
+                            abs_log = log
                     daily_inputs.append(
                         {
                             "date": cur_date.strftime("%Y/%m/%d"),
@@ -900,15 +900,15 @@ def export_pims_csv(
             out_log: Optional[PunchLog] = None
             abs_log: Optional[PunchLog] = None
 
-            for l in d_logs:
-                if l.punch_type == "登園":
-                    if not in_log or l.punched_at < in_log.punched_at:
-                        in_log = l
-                elif l.punch_type == "降園":
-                    if not out_log or l.punched_at > out_log.punched_at:
-                        out_log = l
-                elif l.punch_type == "欠席":
-                    abs_log = l
+            for log in d_logs:
+                if log.punch_type == "登園":
+                    if not in_log or log.punched_at < in_log.punched_at:
+                        in_log = log
+                elif log.punch_type == "降園":
+                    if not out_log or log.punched_at > out_log.punched_at:
+                        out_log = log
+                elif log.punch_type == "欠席":
+                    abs_log = log
 
             in_time_str = in_log.punched_at.strftime("%H:%M") if in_log else ""
             out_time_str = out_log.punched_at.strftime("%H:%M") if out_log else ""

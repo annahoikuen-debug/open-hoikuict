@@ -51,8 +51,8 @@ def staff_master_list(
     today = date.today()
     users = repo.session.exec(
         select(User)
-        .where(User.is_active == True)
-        .order_by(col(User.staff_sort_order), col(User.display_name))  # noqa: E712
+        .where(col(User.is_active).is_(True))
+        .order_by(col(User.staff_sort_order), col(User.display_name))
     ).all()
 
     quals = repo.session.exec(

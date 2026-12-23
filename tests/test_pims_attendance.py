@@ -304,7 +304,7 @@ def test_f09_codmon_csv_import(db_session: Session):
 
     # ログが登録されたか確認
     logs = db_session.exec(select(PunchLog).where(PunchLog.child_id == "V001")).all()
-    types = {l.punch_type for l in logs}
+    types = {log.punch_type for log in logs}
     assert "登園" in types
     assert "降園" in types
 
