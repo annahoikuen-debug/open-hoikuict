@@ -645,8 +645,10 @@ def test_recovery_revokes_old_grants_cancels_mail_and_push_and_allows_fresh_logi
     engine = create_engine(f"sqlite:///{runtime.main}")
     password = "Synthetic-recovery-password-42"
     expiry = utc_now() + timedelta(days=1)
+
     def digest(token: str) -> str:
         return hashlib.sha256(token.encode()).hexdigest()
+
     with Session(engine) as session:
         user = models.User(email="staff@example.invalid", display_name="架空職員")
         parent = models.ParentAccount(

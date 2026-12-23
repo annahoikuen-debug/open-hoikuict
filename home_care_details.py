@@ -83,8 +83,10 @@ def care_display_items(extra: dict | None) -> list[tuple[str, str]]:
         sleep = f"{bedtime or '未入力'} → {wakeup or '未入力'}"
         if bedtime and wakeup:
             try:
+
                 def minutes(value: str) -> int:
                     return int(value[:2]) * 60 + int(value[3:])
+
                 duration = (minutes(wakeup) - minutes(bedtime)) % (24 * 60)
                 sleep += f"（{duration // 60}時間{duration % 60}分）"
             except (ValueError, TypeError):

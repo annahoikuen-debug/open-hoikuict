@@ -94,8 +94,10 @@ def main():
         app = code / "app"
         if code.exists() or data.exists():
             raise AssertionError("Verification instance already exists")
+
         def cleanup() -> None:
             cleanup_service_instance(code, data, identifier, workspace)
+
         atexit.register(cleanup)
         from windows_setup.operations import extract_verified_payload
 

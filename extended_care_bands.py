@@ -172,8 +172,10 @@ def evaluate_plan(plan, target_date, arrival, departure):
         )
     start, end = minutes(p["normalStart"]), minutes(p["normalEnd"])
     lines, warnings = [], []
+
     def clock(n: int) -> str:
         return f"{n // 60:02d}:{n % 60:02d}"
+
     for side, label in SIDES.items():
         enabled = p[side + "Enabled"]
         grace = int(p[side + "Grace"]) if enabled else 0

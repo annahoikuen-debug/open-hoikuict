@@ -25,6 +25,8 @@ ignore = [
     "B006",  # mutable default argument
     "B905",  # zip() without explicit strict= (pre-3.10 / standard zip usage)
     "B018",  # useless expression (used intentionally for port validation property access)
+    "E501",  # line too long (handled by ruff format; Japanese UI/error messages exceed 88 chars)
+    "E402",  # module level import not at top of file (intentional dotenv/bootstrap ordering)
 ]
 
 [tool.pytest.ini_options]
